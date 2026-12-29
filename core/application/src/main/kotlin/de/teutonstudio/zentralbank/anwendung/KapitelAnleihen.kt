@@ -14,6 +14,22 @@ private fun SpielZustand.importpreis(ich: SpielerId, ware: Rohstoff, menge: Int=
     return AussenhandelsAuswertung.gesamtpreis(kurs,menge,punkte,AussenhandelsArt.IMPORT,k.importe.getOrDefault(ware,0L))
 }
 
+/** Auch Gebote, die ein Mitspieler vor unserem nächsten Zug annehmen kann,
+ * müssen neben Tilgung und allen noch ausstehenden Zinsen gedeckt sein. */
+internal fun SpielZustand.freiesKaufgeld(ich: SpielerId): Geld {
+    val k = requireNotNull(kapitel)
+    var frei = spieler.first { it.id == ich }.geldkonto
+    for (d in k.schulden) {
+        if (d.von == ich && (!d.inGold || k.standard == Standard.FIAT))
+            frei -= vertragswert(d, d.tilgungsbetrag(d.faellig))
+    }
+    for (g in k.angebote) {
+        if (g.von == ich && g.angebot.vorgang == ANGEBOT && g.angebot.geben == null)
+            frei -= g.angebot.betrag
+    }
+    return maxOf(Geld.NULL, frei)
+}
+
 /** Eine Stegverbindung kann schon am Rundenende entfallen. Die Rücklage muss
  * nach dem Einkauf in Geld verfügbar sein, selbst wenn der Vertrag erst später endet. */
 internal fun SpielZustand.importMitRuecklage(ich: SpielerId, steg: Int, ware: Rohstoff, ruecklage: Geld): List<Auftrag> {
@@ -114,10 +130,9 @@ internal fun SpielZustand.fiatImport(ich: SpielerId, hafen: Int, ware: Rohstoff,
     val bot=spieler.first { it.id==ich }
     val konto=bot.geldkonto
     val kauf=Auftrag(IMPORT,hafen,geben=ware,menge=menge)
-    val schulden=k.schulden.filter { it.von==ich }
-    val reserve=schulden.fold(Geld.NULL) { summe,d -> summe+vertragswert(d,d.tilgungsbetrag(d.faellig)) }
-    if (konto>=preis+reserve) return listOf(kauf)
-    if (schulden.isNotEmpty()) return emptyList()
+    val frei=freiesKaufgeld(ich)
+    if (frei>=preis) return listOf(kauf)
+    if (frei<konto || k.schulden.any { it.von==ich }) return emptyList()
 
     val fehlt=preis-konto
     val verkauf=exportFuerBetrag(ich,fehlt,teilverkauf=false,importware=ware)

@@ -16,6 +16,22 @@ import kotlin.math.hypot
 class KugelnetzTest {
     private val welt = KartenRessourcen.vorlage("kugel-erde.json").alsSpielkarte()
 
+    @Test fun startplatzSucheLiefertDieselbenEntfernungenWieEinzelwege() {
+        for (netz in Kugelnetz.entries) {
+            val ziele = listOf(netz.feld(0), netz.feld(1), netz.feld(netz.anzahl / 2))
+            val abstand = netz.abstandZuFeldern(ziele.asSequence())
+            assertNull(netz.abstandZuFeldern(emptySequence())(netz.ecke(0)))
+            for (start in listOf(netz.ecke(0), netz.ecke(15), netz.ecke(netz.eckenzahl - 1))) {
+                val minimum = ziele.flatMap { it.ecken() }.minOf { start.gitterAbstand(it) }
+                assertEquals(minimum.toInt(), abstand(start))
+                for (radius in 1..4) {
+                    val einzeln = Kugelnetz.umkreis(start, radius).associateWith(start::ring)
+                    assertEquals(einzeln.entries.toList(), Kugelnetz.ringe(start, radius).entries.toList())
+                }
+            }
+        }
+    }
+
     @Test fun amerikaIstVerbundenUndBeideMeerengenSindAufJederKugelBefahrbar() {
         for (netz in Kugelnetz.entries) {
             val suffix = if (netz == Kugelnetz.R30) "" else "-${netz.radius}"

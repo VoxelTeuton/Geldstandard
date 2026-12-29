@@ -355,7 +355,7 @@ internal fun SpielSitzung.beschaffeBedarf(ich: SpielerId, kosten: Map<Rohstoff,I
         if (stand().standard==Standard.ROHSTOFF) {
             val abgabe = tausch.firstOrNull { bestand(it)>3 } ?: continue
             buche(Auftrag(ANGEBOT,geben=abgabe,nehmen=w,laufzeit=2))
-        } else zustand.marktpreise[w]?.takeIf { it>Geld.NULL }?.let {
+        } else zustand.marktpreise[w]?.takeIf { it>Geld.NULL && it<=zustand.freiesKaufgeld(ich) }?.let {
             buche(Auftrag(ANGEBOT,nehmen=w,betrag=it,laufzeit=2))
         }
     }

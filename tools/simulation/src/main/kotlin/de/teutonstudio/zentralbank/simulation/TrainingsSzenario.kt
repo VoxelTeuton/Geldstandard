@@ -119,9 +119,14 @@ class KleineWirtschaftsBaseline(
         } else emptySet()
         val landPositionen = inselPositionen + verbindungsPositionen
         val positionen = allePositionen.filter(landPositionen::contains)
+        // Die Reihenfolge gehört zum Seed der kompakten Trainingskarten.
+        // Neue Geländearten wie Eis würden sonst auch alte Szenarien verschieben.
+        val typen = listOf(
+            GelaendeTyp.EBENE, GelaendeTyp.WALD, GelaendeTyp.GEBIRGE, GelaendeTyp.WUESTE, GelaendeTyp.SUMPF,
+        )
         val gelaende = positionen.mapIndexed { index, feld ->
-            val typIndex = Math.floorMod(seed + index, GelaendeTyp.entries.size.toLong()).toInt()
-            GelaendeFeld(feld, GelaendeTyp.entries[typIndex])
+            val typIndex = Math.floorMod(seed + index, typen.size.toLong()).toInt()
+            GelaendeFeld(feld, typen[typIndex])
         }
         // Format 4 erlaubt Bergbau nur auf ausgewiesenen Vorkommen. Die
         // kompakten Karten brauchen dieselben Metadaten wie echte Vorlagen.

@@ -37,6 +37,18 @@ enum class Kugelnetz(val stufe: Int) {
     internal fun index(f: KartenFeld) = (f.zeile - ersteZeile) * proFlaeche + f.spalte * 2 + f.haelfte.ordinal
     internal fun ecke(i: Int) = KartenEcke(i, eckenZeile, true)
     fun punkt(i: Int) = netz.punkte[i]
+    /** Kürzester Kantenweg zur nächsten Ecke eines Zielfelds, für alle Startorte gemeinsam. */
+    fun abstandZuFeldern(ziele: Sequence<KartenFeld>): (KartenEcke) -> Int? {
+        val d = netz.abstaende(ziele.flatMap { feld ->
+            require(feld.kugel && fuer(feld) == this)
+            feld.ecken().map { it.x }
+        })
+        return { e ->
+            require(e.kugel && fuer(e) == this)
+            d[e.x].toInt().takeIf { it >= 0 }
+        }
+    }
+
     internal fun binnenmeer(land: Collection<KartenFeld>) = netz.binnenmeer(land)
     internal fun seekanten(e: KartenEcke, land: Set<KartenFeld>) = netz.seekanten(e, land)
 
@@ -52,6 +64,7 @@ enum class Kugelnetz(val stufe: Int) {
         internal fun ecken(f: KartenFeld) = fuer(f).let { it.netz.ecken(it.index(f)) }
         internal fun felderAn(e: KartenEcke) = fuer(e).netz.felderAn(e.x)
         internal fun umkreis(e: KartenEcke, radius: Int) = fuer(e).netz.umkreis(e.x, radius)
+        internal fun ringe(e: KartenEcke, radius: Int) = fuer(e).netz.ringe(e.x, radius)
         internal fun abstand(a: KartenEcke, b: KartenEcke) =
             if (a.y != b.y) Int.MAX_VALUE else fuer(a).netz.abstand(a.x, b.x)
     }
@@ -207,40 +220,62 @@ private class Ikosaeder(private val groesse: Kugelnetz) {
         synchronized(wege) {
             wege[a]?.let { return it[b].toInt() }
             wege[b]?.let { return it[a].toInt() }
-            val d = ShortArray(ecken.size) { -1 }
-            val queue = IntArray(ecken.size)
-            var ende = 1
-            var kopf = 0
-            queue[0] = a
-            d[a] = 0
-            while (kopf < ende) {
-                val i = queue[kopf++]
-                for (j in 0 until grad(i)) {
-                    val n = nachbar(umlauf[6*i+j], 1)
-                    if (d[n] < 0) {
-                        d[n] = (d[i]+1).toShort()
-                        queue[ende++] = n
-                    }
-                }
-            }
+            val d = abstaende(sequenceOf(a))
             if (wege.size >= 16) wege.remove(wege.keys.first())
             wege[a] = d
             return d[b].toInt()
         }
     }
 
-    fun umkreis(start: Int, radius: Int): List<KartenFeld> {
-        val erreicht = linkedSetOf(start)
+    fun abstaende(starts: Sequence<Int>): ShortArray {
+        val d = ShortArray(ecken.size) { -1 }
+        val queue = IntArray(ecken.size)
+        var ende = 0
+        var kopf = 0
+        for (start in starts) if (d[start] < 0) {
+            d[start] = 0
+            queue[ende++] = start
+        }
+        while (kopf < ende) {
+            val i = queue[kopf++]
+            for (j in 0 until grad(i)) {
+                val n = nachbar(umlauf[6*i+j], 1)
+                if (d[n] < 0) {
+                    d[n] = (d[i]+1).toShort()
+                    queue[ende++] = n
+                }
+            }
+        }
+        return d
+    }
+
+    private fun eckenImUmkreis(start: Int, radius: Int): Map<Int, Int> {
+        val erreicht = linkedMapOf(start to 0)
         var rand = listOf(start)
         for (r in 1 until radius) {
             if (rand.isEmpty()) break
             rand = buildList {
                 for (i in rand) for (j in 0 until grad(i)) {
                     val n = nachbar(umlauf[6*i+j], 1)
-                    if (erreicht.add(n)) add(n)
+                    if (erreicht.putIfAbsent(n, r) == null) add(n)
                 }
             }
         }
-        return erreicht.flatMap(::felderAn).distinct()
+        return erreicht
+    }
+
+    fun umkreis(start: Int, radius: Int) =
+        eckenImUmkreis(start, radius).keys.flatMap(::felderAn).distinct()
+
+    fun ringe(start: Int, radius: Int): Map<KartenFeld, Int> {
+        val d = eckenImUmkreis(start, radius)
+        // Jedes angrenzende Dreieck hat mindestens eine erreichte Ecke.
+        // Alle noch unbekannten Ecken liegen daher genau im äußersten Ring.
+        val aussen = maxOf(1, radius)
+        return buildMap {
+            for (i in d.keys) for (feld in felderAn(i)) {
+                if (feld !in this) put(feld, feld.ecken().maxOf { d[it.x] ?: aussen })
+            }
+        }
     }
 }

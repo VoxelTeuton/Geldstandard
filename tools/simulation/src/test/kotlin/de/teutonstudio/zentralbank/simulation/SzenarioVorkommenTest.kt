@@ -15,8 +15,14 @@ class SzenarioVorkommenTest {
             val k=requireNotNull(s.karte)
             assertEquals(KARTEN_FORMAT_VERSION_MIT_VORKOMMEN,k.formatVersion)
             assertEquals(k,szenario.startzustand(seed).karte)
-            for((index,feld) in k.gelaendefelder.withIndex())
-                assertEquals(GelaendeTyp.entries[Math.floorMod(seed+index,GelaendeTyp.entries.size.toLong()).toInt()],feld.gelaende)
+            // Festes Referenzmuster der beiden Seeds aus Version 3.2.0.
+            val muster = when (seed) {
+                42L -> listOf(GelaendeTyp.GEBIRGE, GelaendeTyp.WUESTE, GelaendeTyp.SUMPF, GelaendeTyp.EBENE, GelaendeTyp.WALD)
+                43L -> listOf(GelaendeTyp.WUESTE, GelaendeTyp.SUMPF, GelaendeTyp.EBENE, GelaendeTyp.WALD, GelaendeTyp.GEBIRGE)
+                else -> error("Kein Referenzmuster für Seed $seed")
+            }
+            for ((index, feld) in k.gelaendefelder.withIndex())
+                assertEquals(muster[index % muster.size], feld.gelaende)
             for(feld in k.gelaendefelder) when(feld.gelaende) {
                 GelaendeTyp.GEBIRGE -> assertTrue(k.vorkommenAn(feld.position) in setOf(VorkommensArt.KOHLE,VorkommensArt.LEHM,VorkommensArt.EISENERZ))
                 GelaendeTyp.WUESTE -> assertEquals(VorkommensArt.ROHOEL,k.vorkommenAn(feld.position))

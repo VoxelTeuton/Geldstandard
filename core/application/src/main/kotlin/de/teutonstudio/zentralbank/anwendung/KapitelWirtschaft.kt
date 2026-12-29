@@ -50,7 +50,7 @@ internal fun SpielSitzung.industrieAusbauen(hbf: Bau, welt: Spielkarte, gefahr: 
     if (stahlFehlt) {
         if (baustoffe && neubau && errichte(EISENMINE)) return
         if (k.punkte(ich)==0 && k.angebote.none { it.von==ich && it.angebot.nehmen==EISEN }) {
-            zustand.marktpreise[EISEN]?.takeIf { it>Geld.NULL }?.let {
+            zustand.marktpreise[EISEN]?.takeIf { it>Geld.NULL && it<=zustand.freiesKaufgeld(ich) }?.let {
                 baue(Auftrag(ANGEBOT,nehmen=EISEN,betrag=it,laufzeit=2))
             }
         }
@@ -190,7 +190,7 @@ internal fun SpielSitzung.dieselHandeln(ich: SpielerId, bedarf: Map<Int,Int>) {
     val fehlt=if (diesel<schutz) schutz-diesel else schutz+goldfahrt-diesel
     if (fehlt<=0 || k.schulden.any { it.von==ich } || lager.sumOf { it.platz-it.lager.values.sum() }<fehlt+12) return
     val betrag=preis*fehlt
-    if (betrag*4>zustand.spieler.first { it.id==ich }.geldkonto) return
+    if (betrag*4>zustand.freiesKaufgeld(ich)) return
     if (diesel>=schutz) {
         val ertrag=k.handel.ankauf(zustand.marktpreise) ?: return
         if (goldmine==null || ertrag*k.laufzahl(goldmine)<=betrag) return

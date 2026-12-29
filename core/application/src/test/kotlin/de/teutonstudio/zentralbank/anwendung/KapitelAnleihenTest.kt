@@ -26,6 +26,19 @@ class KapitelAnleihenTest {
         kapitel=Kapitelstand(Standard.GOLDSTANDARD,ids.associateWith { Reich() },
             listOf(Bau(1,a,BauteilTyp.HAFEN,ecke=KartenEcke(0,0),lager=mapOf(KOHLE to 10))),muenzamt=amt,gold=Goldbilanz(bank=7),nummer=2))
 
+    @Test fun offeneKaufgeboteDuerfenDieRuecklageFuerBankzahlungenNichtAufbrauchen() {
+        val schuld = Schuld(4,b,null,75,Geld.cent(3992),false,100,bank=2,platz=1,naechsterZins=74)
+        val eisen = Auftrag(ANGEBOT,nehmen=EISEN,betrag=Geld.cent(291))
+        val k = z.kapitel!!.copy(standard=Standard.FIAT,muenzamt=null,schulden=listOf(schuld),
+            angebote=listOf(Gebot(5,b,76,eisen),Gebot(6,c,76,eisen)))
+        val stand = z.copy(kapitel=k,rundenzähler=74,spieler=z.spieler.map {
+            if (it.id==b) it.copy(geldkonto=Geld.cent(4442)) else it
+        })
+        // 44,42 Mark abzüglich 39,92 Tilgung, zweimal 0,40 Zinsen und 2,91 für Eisen.
+        assertEquals(Geld.cent(79),stand.freiesKaufgeld(b))
+        assertEquals(Geld.cent(370),stand.copy(kapitel=k.copy(angebote=emptyList())).freiesKaufgeld(b))
+    }
+
     @Test fun botFinanziertImportMitPrivatenMuenzen() {
         val k=z.kapitel!!
         val ohneReserve=z.copy(kapitel=k.copy(bauten=listOf(k.bauten.single().copy(lager=emptyMap()))))

@@ -1,7 +1,6 @@
 package de.teutonstudio.zentralbank.anwendung
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.radiusFuer
-import de.teutonstudio.zentralbank.fachlogik.auswertung.gitterAbstand
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
@@ -14,6 +13,10 @@ import java.util.ArrayDeque
 /** Begrenzte Zielplanung. Nur der erste Schritt wird ausgeführt, danach wird neu geplant.
  * Alle Baufolgen werden auf Kopien mit der gemeinsamen Engine geprüft. */
 internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler) {
+    private companion object {
+        const val MAX_NEUE_SCHIENEN = 6
+    }
+
     private val k = requireNotNull(s.karte)
     private val BauteilTyp.rezept get() = k.rezept(this)
     private val engine = StandardSpielEngine(false)
@@ -183,6 +186,21 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         felder
     }
 
+    // Der Planer bewertet viele Startorte auf derselben unveränderten Karte.
+    private val kugelAbstaende = mutableMapOf<BauteilTyp, (KartenEcke) -> Int?>()
+
+    private fun wegZurQuelle(ecke: KartenEcke, typ: BauteilTyp): Int {
+        if (ecke.kugel) {
+            val abstand = kugelAbstaende.getOrPut(typ) {
+                Kugelnetz.fuer(ecke).abstandZuFeldern(k.landNachPosition.keys.asSequence().filter { geeignet(it, typ) })
+            }
+            return abstand(ecke)?.let { 2 * it } ?: 1000
+        }
+        return k.landNachPosition.keys.asSequence().filter { geeignet(it, typ) }.minOfOrNull { feld ->
+            feld.ecken().minOf { e -> kotlin.math.abs(e.x - ecke.x) + kotlin.math.abs(e.y - ecke.y) }
+        } ?: 1000
+    }
+
     /** Auswahl verschiedener Flächen verhindert, dass ein einziger Standort mehrfach verplant wird. */
     private fun potential(felder: Set<KartenFeld>, nurStart: Boolean = false): Int {
         val frei = felder.filter { it !in k.belegung.felderNachPosition }.toMutableSet()
@@ -209,12 +227,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             }
             val pflichtAbdeckung = rest.keys.count { typ -> typ.art == BauteilArt.WIRTSCHAFTSREGION && gebiet.any { geeignet(it, typ) } }
             val fehlendeWege = rest.keys.filter { typ -> typ.art == BauteilArt.WIRTSCHAFTSREGION && gebiet.none { geeignet(it, typ) } }
-                .sumOf { typ -> k.landNachPosition.keys.filter { geeignet(it, typ) }.minOfOrNull { feld ->
-                    feld.ecken().minOf { e ->
-                        if (e.kugel) 2 * a.ecke.gitterAbstand(e).toInt()
-                        else kotlin.math.abs(e.x - a.ecke.x) + kotlin.math.abs(e.y - a.ecke.y)
-                    }
-                } ?: 1000 }
+                .sumOf { typ -> wegZurQuelle(a.ecke, typ) }
             (50000 + pflichtAbdeckung * 20000 + grund * 3 + versorgung - fehlendeWege * 1000) to "Hauptbahnhof zuerst: erreichbare Startproduktion sowie Nahrung und Kohle bewerten."
         }
         is SpielAktion.AnlageErrichten -> anlage(a)
@@ -240,6 +253,14 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val faktor = staerke(a.feld)
         if (faktor == 0) return null
         val typ = (a.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
+        // Die Raffinerie kostet fünf Stahl. Solange das Öl noch reicht, muss bei
+        // fehlender Grundversorgung Stahl für den Gleisanschluss verfügbar bleiben.
+        if (!start && (typ == BauteilTyp.RAFFINERIE || typ == BauteilTyp.SYNTHETIK_RAFFINERIE) &&
+            p.rohstoffe.getOrDefault(Rohstoff.STAHL, 0) - typ.kosten.getValue(Rohstoff.STAHL) < MAX_NEUE_SCHIENEN &&
+            p.rohstoffe.getOrDefault(Rohstoff.SCHWEROEL, 0) > bedarf.getOrDefault(Rohstoff.SCHWEROEL, 0) &&
+            p.rohstoffe.getOrDefault(Rohstoff.DIESEL, 0) > 0 &&
+            (ertrag.getOrDefault(Rohstoff.NAHRUNG, 0) < bedarf.getOrDefault(Rohstoff.NAHRUNG, 0) ||
+                ertrag.getOrDefault(Rohstoff.KOHLE, 0) < bedarf.getOrDefault(Rohstoff.KOHLE, 0))) return null
         // Ein zusätzliches Kohlewerk bindet Baumstämme, obwohl die Mine den Bedarf schon deckt.
         if (typ == BauteilTyp.SYNTHETIK_KOHLEWERK &&
             ertrag.getOrDefault(Rohstoff.KOHLE, 0) >= bedarf.getOrDefault(Rohstoff.KOHLE, 0) &&
@@ -781,7 +802,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
      * Null-/Eins-Suche zählt gemeinsame intakte Gleise kostenlos mit. */
     private fun bestehendenStandortAnschliessen(schienen: List<SpielAktion.SchieneBauen>): Pair<SpielAktion,Pair<Int,String>>? {
         val hbf=k.belegung.ecken.firstOrNull { it.besitzer==p.id && it.typ==EckGebaeudeTyp.HAUPTBAHNHOF && it.zustand==BauwerkZustand.INTAKT } ?: return null
-        val budget=minOf(6,p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0),p.rohstoffe.getOrDefault(Rohstoff.STAHL,0))
+        val budget=minOf(MAX_NEUE_SCHIENEN,p.rohstoffe.getOrDefault(Rohstoff.BRETTER,0),p.rohstoffe.getOrDefault(Rohstoff.STAHL,0))
         if(budget==0) return null
         val bestand=k.belegung.kanten.filter { it.zustand==BauwerkZustand.INTAKT }.map { it.position }.toSet()
         val graph=k.moeglicheSchienenkanten().sortedWith(compareBy({it.anfang},{it.ende})).flatMap { listOf(it.anfang to it,it.ende to it) }.groupBy({it.first},{it.second})
@@ -835,8 +856,8 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val hbf = k.belegung.ecken.firstOrNull { it.besitzer == p.id && it.typ == EckGebaeudeTyp.HAUPTBAHNHOF } ?: return null
         val stationTyp = if (start) listOf(BauteilTyp.BAHNHOF, BauteilTyp.HAFEN).firstOrNull { rest.getOrDefault(it, 0) > 0 }
             else BauteilTyp.BAHNHOF
-        val budget = if (start) minOf(6, rest.getOrDefault(BauteilTyp.EISENBAHNLINIE, 0))
-            else minOf(6, p.rohstoffe.getOrDefault(Rohstoff.BRETTER, 0) - 2,
+        val budget = if (start) minOf(MAX_NEUE_SCHIENEN, rest.getOrDefault(BauteilTyp.EISENBAHNLINIE, 0))
+            else minOf(MAX_NEUE_SCHIENEN, p.rohstoffe.getOrDefault(Rohstoff.BRETTER, 0) - 2,
                 p.rohstoffe.getOrDefault(Rohstoff.STAHL, 0) - 1).coerceAtLeast(0)
         if (budget == 0) return null
         val bestand = k.belegung.kanten.filter { it.zustand == BauwerkZustand.INTAKT }.map { it.position }.toSet()

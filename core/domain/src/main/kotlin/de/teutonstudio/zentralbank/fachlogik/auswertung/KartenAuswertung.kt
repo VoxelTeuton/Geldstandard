@@ -422,7 +422,7 @@ object KartenAuswertung {
         land: Set<KartenFeld>, gitterringe: Boolean, ecke: KartenEcke, radius: Int,
     ): Map<KartenFeld, Int> {
         if (gitterringe) {
-            if (ecke.kugel) return Kugelnetz.umkreis(ecke, radius).filter { it in land }.associateWith(ecke::ring)
+            if (ecke.kugel) return Kugelnetz.ringe(ecke, radius).filterKeys { it in land }
             val mitte = ecke.y / 2
             val spalte = (ecke.x - mitte) / 2
             return buildMap {
