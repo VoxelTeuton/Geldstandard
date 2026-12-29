@@ -1,7 +1,9 @@
 package de.teutonstudio.zentralbank.fachlogik.regelwerk
 
+import de.teutonstudio.zentralbank.fachlogik.planung.ohneUngueltigeFahrten
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
+import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ZonenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.karteMitHandelswegen
@@ -41,6 +43,7 @@ internal object ProzugRegelwerk {
         }
         val spieler = beginn.spieler
         var zustand = if (ausgang.zonenwirtschaftAktiv) OffshoreRegelwerk.prozugVorbereiten(ausgang, spieler) else ausgang
+        zustand = zustand.ohneUngueltigeFahrten()
         val zonen = if (zustand.zonenwirtschaftAktiv) ZonenAuswertung.ermittle(zustand, spieler) else emptyList()
         val intakteZonen = zonen.filter { it.standort.zustand == BauwerkZustand.INTAKT }
         val verbunden = intakteZonen.filter { it.angeschlossen }.mapTo(hashSetOf()) { it.standort.position }
@@ -79,7 +82,7 @@ internal object ProzugRegelwerk {
                 typ = standort.typ,
                 bedarf = standort.bedarf,
                 bruttoErtrag = ertraegeNachVerwaltungsstandort[standort.ecke].orEmpty().abbauFuerHolzkette(ereignis.holzkette),
-            )
+            ).copy(fuhrpark = requireNotNull(karte).belegung.eckenNachPosition.getValue(standort.ecke).fuhrpark)
         }
         val automatischVersorgt = verwaltung.filter { !zustand.einzelzug && it.bedarf.isEmpty() }
         val reichsertrag = rohstoffeSummieren(automatischVersorgt.filterNot { it.id.ecke in getrennt }
@@ -88,7 +91,8 @@ internal object ProzugRegelwerk {
             zustand = bucheRohstoffe(zustand, spieler, pflicht.id.ecke, pflicht.auszahlbarerErtrag, 1)
         }
         val verbindlichkeiten = AnleihenAuswertung.faelligeVerbindlichkeiten(zustand, spieler, zug.zugId)
-        val mitSnapshot = zustand.copy(zugStatus = zug.copy(prozug = zug.prozug.copy(
+        val marktwert = if (ereignis.festeBankgrenze) MarktAuswertung.spielerMarktwert(ausgang, spieler) else null
+        val mitSnapshot = zustand.copy(zugStatus = zug.copy(marktwertZuZugbeginn = marktwert, prozug = zug.prozug.copy(
             begonnen = true,
             abbauErtraege = reichsertrag,
             produktionsBuchungen = eigenproduktion.values.flatMap { it.second },
@@ -290,7 +294,7 @@ internal object ProzugRegelwerk {
         }
     }
 
-    private fun versorgungsverpflichtung(
+    internal fun versorgungsverpflichtung(
         id: VerwaltungsVerpflichtungId,
         typ: EckGebaeudeTyp,
         bedarf: Map<Rohstoff, Int>,

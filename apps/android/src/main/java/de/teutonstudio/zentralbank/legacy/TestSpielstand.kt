@@ -73,7 +73,8 @@ internal fun erstelleTestSpielstand(): Pair<Spiel, GespeichertesSpiel> {
             AktionsAuswertung.erlaubteAktionenVomTyp(stand, spieler.id, SpielAktion.VerarbeitungAusfuehren::class)
                 .aktionen.firstOrNull()?.let(::buche)
 
-            val rohstoff = Rohstoff.entries[(runde + index * 2) % Rohstoff.entries.size]
+            val waren = Rohstoff.entries - Rohstoff.GOLD
+            val rohstoff = waren[(runde + index * 2) % waren.size]
             val partner = start.spieler[(index + 1) % start.spieler.size]
             val menge = 1 + (runde + index) % 3
             val preis = Geld.mark((6L + rohstoff.ordinal + (runde * (index + 1)) % 5) * menge)

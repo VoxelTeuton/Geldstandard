@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import android.content.Context
+import de.teutonstudio.zentralbank.fachlogik.modell.Kugelpunkt
+import dev.romainguy.kotlin.math.Quaternion
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -9,15 +11,30 @@ import com.google.android.filament.gltfio.FilamentAsset
 import io.github.sceneview.SceneScope
 import io.github.sceneview.loaders.MaterialLoader
 import io.github.sceneview.loaders.ModelLoader
+import io.github.sceneview.managers.setTransform
 import io.github.sceneview.material.setColor
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
+import io.github.sceneview.math.Transform
 import io.github.sceneview.node.ModelNode
+import io.github.sceneview.node.Node
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
+
+/** Ältere Truppenmodelle haben noch die Materialnamen aus dem Blender-Export. */
+internal fun SpielbrettModellAsset.nutztSpielerfarbe(material: String): Boolean =
+    material == "Spielerfarbe" || when (this) {
+        SpielbrettModellAsset.RITTER -> material == "Indigo" || material == "Zinnober" || material == "Eisen"
+        SpielbrettModellAsset.PANZER, SpielbrettModellAsset.KRIEGSSCHIFF -> material == "Militaer"
+        else -> false
+    }
+
+internal val SpielbrettModellAsset.animiert: Boolean
+    get() = this == SpielbrettModellAsset.ZIEGELBRENNER || this == SpielbrettModellAsset.BRANDRUINE ||
+        this == SpielbrettModellAsset.WINDMUEHLE || this == SpielbrettModellAsset.VIEHHOF
 
 /**
  * Ein Asset je GLB und ein Pool bis zur größten gleichzeitig sichtbaren Instanzzahl.
@@ -43,10 +60,10 @@ internal class SpielbrettModelle(
     private fun spielerMaterialien(asset: SpielbrettModellAsset, farbe: Color): List<List<MaterialInstance>> =
         spielerPaletten.getOrPut(asset to farbe) {
             val basis = gemeinsameMaterialien.getValue(asset)
-            if (basis.none { gruppe -> gruppe.any { it.name == "Spielerfarbe" } }) basis else {
+            if (basis.none { gruppe -> gruppe.any { asset.nutztSpielerfarbe(it.name) } }) basis else {
                 val material = materialLoader.createColorInstance(Color.White, metallic = 0.05f, roughness = 0.7f)
                     .apply { setColor(farbe) }
-                basis.map { gruppe -> gruppe.map { if (it.name == "Spielerfarbe") material else it } }
+                basis.map { gruppe -> gruppe.map { if (asset.nutztSpielerfarbe(it.name)) material else it } }
             }
         }
 
@@ -149,7 +166,7 @@ internal class SpielbrettModelle(
         private val bodenPalette: ((Color) -> List<List<MaterialInstance>>)?,
         private val spielerPalette: (Color) -> List<List<MaterialInstance>>,
     ) :
-        ModelNode(instance, autoAnimate = false) {
+        ModelNode(instance, autoAnimate = modellAsset.animiert) {
         init {
             // Das Brett ermittelt Feld- und Bauwerktreffer selbst aus dem Kamerastrahl.
             // SceneView würde sonst vor jeder Bewegung zusätzlich alle GLB-Bounding-
@@ -157,6 +174,10 @@ internal class SpielbrettModelle(
             collisionShape = null
             isShadowCaster = true
             isShadowReceiver = true
+            if (modellAsset == SpielbrettModellAsset.ZIEGELBRENNER || modellAsset == SpielbrettModellAsset.BRANDRUINE) {
+                renderableNodes.filter { it.name?.startsWith("Rauch") == true }
+                    .forEach { it.isShadowCaster = false }
+            }
         }
         private val hatAnimationen = animator.animationCount > 0
         private var statischesModellAktualisiert = false
@@ -169,17 +190,20 @@ internal class SpielbrettModelle(
         private val turm = if (modellAsset == SpielbrettModellAsset.PANZER)
             renderableNodes.firstOrNull { it.name == "Panzerturm" } else null
         private var letzteTurmdrehung = 0f
+        private var letztePosition: Position? = null
         private var letzteDrehung: Rotation? = null
+        private var letzteAusrichtung: Quaternion? = null
+        private var letzteSkala: Scale? = null
         private var ungueltig by mutableStateOf(false)
         val verwendbar get() = !freigegeben() && !ungueltig
 
-        private fun binden(materialien: List<List<MaterialInstance>>): Boolean {
-            fun verwerfen(grund: String): Boolean {
-                Log.w("SpielbrettModelle", "${modellAsset.assetPfad}: $grund. Modell wird aus dem Pool genommen.")
-                ungueltig = true
-                return false
-            }
+        private fun verwerfen(grund: String): Boolean {
+            Log.w("SpielbrettModelle", "${modellAsset.assetPfad}: $grund. Modell wird aus dem Pool genommen.")
+            ungueltig = true
+            return false
+        }
 
+        private fun binden(materialien: List<List<MaterialInstance>>): Boolean {
             if (materialien.size != renderableNodes.size) return verwerfen("Unpassende Anzahl Materialgruppen")
             val manager = engine.renderableManager
             // Filament verdichtet seine Komponenten beim Löschen anderer Objekte.
@@ -213,21 +237,43 @@ internal class SpielbrettModelle(
             }
         }
 
+        private fun Node.setzeTransformation(matrix: Transform): Boolean {
+            // Filament kann beim Nachladen die Transformationen umsortieren.
+            // SceneViews gespeicherter Index kann dann einem anderen Modell gehören.
+            val manager = engine.transformManager
+            val nummer = manager.getInstance(entity)
+            if (nummer == 0) return verwerfen("Fehlende Transformation für Entity $entity")
+            if (nummer == transformInstance) {
+                transform(matrix, smooth = false)
+            } else {
+                manager.setTransform(nummer, matrix)
+                onTransformChanged()
+            }
+            return true
+        }
+
         fun aktualisieren(
             position: Position, rotation: Rotation, scale: Scale, farbe: Color, bodenFarbe: Color?,
-            turmdrehung: Float = 0f,
+            turmdrehung: Float = 0f, ausrichtung: Quaternion? = null,
         ) {
             if (!verwendbar) return
-            // Kein Vergleich mit rückgerechneten Eulerwinkeln. Nach dem Ausleihen
-            // die gesamte Transformation vor dem ersten Bild neu setzen.
-            if (!materialienGesetzt || this.position != position || letzteDrehung != rotation || this.scale != scale) {
-                transform(position, rotation, scale, smooth = false)
+            // Nach einem direkten Filament-Schreibzugriff sind SceneViews lokale
+            // Werte veraltet. Deshalb die zuletzt gesetzten Eingaben vergleichen.
+            if (!materialienGesetzt || letztePosition != position || letzteDrehung != rotation ||
+                letzteAusrichtung != ausrichtung || letzteSkala != scale) {
+                val matrix = if (ausrichtung == null) Transform(position, rotation, scale)
+                    else Transform(position, ausrichtung, scale)
+                if (!setzeTransformation(matrix)) return
+                letztePosition = position
                 letzteDrehung = rotation
+                letzteAusrichtung = ausrichtung
+                letzteSkala = scale
             }
             if (turm != null && (!materialienGesetzt || letzteTurmdrehung != turmdrehung)) {
                 // SceneView initialisiert den Positionscache des GLB-Kindknotens mit Null.
                 // Eine isolierte Rotation würde den Turm in das Fahrgestell versetzen.
-                turm.transform(Position(TURM_X, TURM_Y, 0f), Rotation(y = turmdrehung), Scale(1f), smooth = false)
+                val matrix = Transform(Position(TURM_X, TURM_Y, 0f), Rotation(y = turmdrehung), Scale(1f))
+                if (!turm.setzeTransformation(matrix)) return
                 letzteTurmdrehung = turmdrehung
             }
             if (!materialienGesetzt || letzteFarbe != farbe || letzteBodenFarbe != bodenFarbe) {
@@ -262,6 +308,8 @@ internal fun SceneScope.SpielbrettModellNode(
     farbe: Color = Color.White,
     bodenFarbe: Color? = null,
     turmdrehung: Float = 0f,
+    kugelNormal: Kugelpunkt? = null,
+    ausrichtung: Quaternion? = null,
 ): Boolean {
     if (asset == null || !modelle.verfuegbar(asset)) return false
     val node = remember(modelle, asset) { modelle.nehmen(asset) } ?: return false
@@ -270,7 +318,13 @@ internal fun SceneScope.SpielbrettModellNode(
         onDispose { modelle.zurueck(node) }
     }
     SideEffect {
-        node.aktualisieren(position, rotation, scale, farbe, bodenFarbe, turmdrehung)
+        val orientierung = ausrichtung ?: kugelNormal?.let { n ->
+            // Kürzeste Drehung von +Y auf die Oberflächennormale, Sonderfall Südpol.
+            val l = kotlin.math.sqrt(2.0*(1.0+n.y))
+            if (l < 1e-6) Quaternion(1f,0f,0f,0f)
+                else Quaternion((n.z/l).toFloat(),0f,(-n.x/l).toFloat(),(l/2).toFloat())
+        }
+        node.aktualisieren(position, rotation, scale, farbe, bodenFarbe, turmdrehung, orientierung)
     }
     NodeLifecycle(node, content = null)
     return true

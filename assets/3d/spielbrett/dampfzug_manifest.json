@@ -39,6 +39,26 @@
         0.17800000309944153
       ],
       "triangles": 348
+    },
+    {
+      "id": "DIESELLOK",
+      "file": "glb/diesellok.glb",
+      "dimensions_blender": [
+        0.5040000081062317,
+        0.18000000715255737,
+        0.20999999344348907
+      ],
+      "triangles": 888
+    },
+    {
+      "id": "LASTKRAFTWAGEN",
+      "file": "glb/lastkraftwagen.glb",
+      "dimensions_blender": [
+        0.3669999837875366,
+        0.164000004529953,
+        0.17299999296665192
+      ],
+      "triangles": 600
     }
   ]
 }

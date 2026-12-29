@@ -1,7 +1,10 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
 import android.content.Intent
+import de.teutonstudio.zentralbank.netzwerk.DirektDialog
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -27,17 +30,21 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.BuildConfig
+import de.teutonstudio.zentralbank.netzwerk.istNetzwerkspiel
+import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerActivity
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.netzwerk.WlanSpielBeitretenActivity
 import de.teutonstudio.zentralbank.netzwerk.WlanSpielErstellenActivity
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.Regelbuch
+import de.teutonstudio.zentralbank.spielui.BuecherDialog
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 
 internal fun letztePartie(spielstaende: List<SpielstandUebersicht>) =
     spielstaende.filter { it.id >= 0 && it.istLadbar }.maxByOrNull { it.id }
 
-private enum class Auswahl { GRUENDEN, REGELBUCH }
+private enum class Auswahl { GRUENDEN, BUECHER, TEST }
 
 @Composable
 fun Hauptmenü(
@@ -49,6 +56,7 @@ fun Hauptmenü(
     letzte: SpielstandUebersicht? = null,
     beiFortsetzen: (Long) -> Unit = {},
     beiVorlagen: () -> Unit = beiLebensraeume,
+    beiLernen: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var auswahl by rememberSaveable { mutableStateOf<Auswahl?>(null) }
@@ -58,8 +66,7 @@ fun Hauptmenü(
             val breit = maxWidth >= 760.dp
             val kompakt = maxHeight < 560.dp
             val rand = maxWidth * .06f
-            val schrift = (minOf(maxWidth - rand * 2, 374.dp).value / 6f / LocalDensity.current.fontScale)
-                .coerceAtMost(if (kompakt) 46f else 62f)
+            val titelMax = (if (kompakt) 46f else 62f) / LocalDensity.current.fontScale
             // Der Uhrturm liegt bei 72 % der Bildbreite, auch im Hochformat rechts der Tasten.
             Image(painterResource(R.drawable.kuestenland), null, Modifier.matchParentSize(),
                 alignment = BiasAbsoluteAlignment(.44f, 0f), contentScale = ContentScale.Crop)
@@ -80,25 +87,38 @@ fun Hauptmenü(
                     HorizontalDivider(Modifier.weight(1f), color = Gold.copy(alpha = .55f))
                 }
                 Spacer(Modifier.height(if (kompakt) 8.dp else 15.dp))
-                Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
-                    color = Elfenbein, fontFamily = FontFamily.Serif,
-                    fontSize = schrift.sp, lineHeight = (schrift * 1.18f).sp, letterSpacing = (-1).sp)
-                Spacer(Modifier.height(if (kompakt) 15.dp else 32.dp))
+                BasicText(stringResource(R.string.app_name), Modifier.fillMaxWidth().semantics { heading() },
+                    style = androidx.compose.ui.text.TextStyle(color = Elfenbein, fontFamily = FontFamily.Serif,
+                        letterSpacing = (-.015).em),
+                    maxLines = 1, softWrap = false,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = titelMax.sp))
+                Text("Version ${BuildConfig.VERSION_NAME}  ·  Build ${BuildConfig.VERSION_CODE}",
+                    color = Elfenbein, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(if (kompakt) 10.dp else 20.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (letzte != null) {
                         SpielTaste("Fortsetzen", Zeichen.Pfeil, Modifier.fillMaxWidth(), aktiv = aktiv,
                             rahmen = Gold, grund = Tannengruen.copy(alpha = .91f), menue = true,
                             hinweis = "Partie ${letzte.id}  ·  Runde ${letzte.runde}\n${letzte.spielerNamen.joinToString()}") {
-                            beiFortsetzen(letzte.id)
+                            if (context.istNetzwerkspiel(letzte.id)) {
+                                context.startActivity(Intent(context, WlanMehrspielerActivity::class.java)
+                                    .putExtra(WlanMehrspielerActivity.SPIELSTAND, letzte.id))
+                            } else beiFortsetzen(letzte.id)
                         }
                     }
                     SpielTaste("Partie gründen", Zeichen.Neu, Modifier.fillMaxWidth(), betont = true,
                         aktiv = aktiv, menue = true) { auswahl = Auswahl.GRUENDEN }
+                    SpielTaste("Spiel lernen", Zeichen.Buch, Modifier.fillMaxWidth(), aktiv = aktiv,
+                        menue = true, rahmen = Gold, grund = Tannengruen.copy(alpha = .8f), beiKlick = beiLernen)
                     SpielTaste("Schnellspiel", Zeichen.Spieler,
                         Modifier.fillMaxWidth(), aktiv = aktiv, menue = true, rahmen = Elfenbein.copy(alpha = .44f),
                         grund = Elfenbein.copy(alpha = .09f), beiKlick = beiJetztSpielen)
                     SpielTaste("Spiel beitreten", Zeichen.Welt, Modifier.fillMaxWidth(), aktiv = aktiv, menue = true) {
                         context.startActivity(Intent(context, WlanSpielBeitretenActivity::class.java))
+                    }
+                    SpielTaste("Verbindung testen", Zeichen.Welt, Modifier.fillMaxWidth(), aktiv = aktiv, menue = true) {
+                        auswahl = Auswahl.TEST
                     }
                 }
             }
@@ -111,6 +131,7 @@ fun Hauptmenü(
                     Text("Küstenland", fontFamily = FontFamily.Serif, fontSize = 22.sp, fontStyle = FontStyle.Italic)
                 }
             }
+            spielvorschau?.Anzeigen("menue", Modifier.fillMaxSize()) { emptyMap() }
         }
         HorizontalDivider(color = Gold.copy(alpha = .8f))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -119,7 +140,7 @@ fun Hauptmenü(
                 Triple("Spielstände", Zeichen.Blatt, beiLade),
                 Triple("Lebensräume", Zeichen.Karte, beiLebensraeume),
                 Triple("Vorlagen", Zeichen.Ebenen, beiVorlagen),
-                Triple("Regelbuch", Zeichen.Buch, { auswahl = Auswahl.REGELBUCH }),
+                Triple("Bücher", Zeichen.Buch, { auswahl = Auswahl.BUECHER }),
             )
             if (schmal && maxWidth < 600.dp) {
                 Column {
@@ -143,6 +164,7 @@ fun Hauptmenü(
     }
 
     when (auswahl) {
+        Auswahl.TEST -> DirektDialog { auswahl = null }
         Auswahl.GRUENDEN -> SpielHinweis(
             onDismissRequest = { auswahl = null },
             title = { Text("Partie gründen") },
@@ -160,7 +182,7 @@ fun Hauptmenü(
             },
             confirmButton = { TextButton(onClick = { auswahl = null }) { Text("Abbrechen") } },
         )
-        Auswahl.REGELBUCH -> Regelbuch { auswahl = null }
+        Auswahl.BUECHER -> BuecherDialog { auswahl = null }
         null -> Unit
     }
 }

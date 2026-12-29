@@ -5,6 +5,7 @@ Aufruf: python tools/karten/generiere_vorlagen.py
 Benötigt shapely und Pillow (nur für Prüfabbildungen). Norden ist negatives Brett-Z.
 Die Quelldaten und ihre Lizenzen sind in quellen/README.md dokumentiert.
 """
+import argparse
 import json
 import math
 import heapq
@@ -12,7 +13,7 @@ from functools import cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from shapely.geometry import Point, Polygon, shape
+from shapely.geometry import Point, Polygon, box, mapping, shape
 from shapely.ops import unary_union, transform
 from shapely.prepared import prep
 from shapely.strtree import STRtree
@@ -22,10 +23,10 @@ from kuestenraster import CoastRaster, corner_rings, island_sites, mainland_path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 OUT = ROOT / 'core/domain/src/main/resources/karten/vorlagen'
-NAMES = ['kompakt', 'klein', 'mittel', 'gross', 'kontinental']
-TITLES = ['Kompakt', 'Klein', 'Mittel', 'Groß', 'Kontinental']
+NAMES = ['kompakt', 'klein', 'mittel', 'gross', 'kontinental', 'kontinental-erweitert']
+TITLES = ['Kompakt', 'Klein', 'Mittel', 'Groß', 'Kontinental', 'Kontinental erweitert']
 COLORS = {'EBENE': '#a4be75', 'WALD': '#467b50', 'GEBIRGE': '#9a9490',
-          'WUESTE': '#d8bc80', 'SUMPF': '#6f947e'}
+          'WUESTE': '#d8bc80', 'SUMPF': '#6f947e', 'EIS': '#cef1fa'}
 H = math.sqrt(3) / 2
 
 
@@ -53,6 +54,20 @@ def projection(source):
     def inverse(x, y):
         return x*ext/cosine+mx, my-y*ext
     return forward, inverse
+
+
+# Freie Fortsetzung jenseits des nördlichen Blattrandes der Fankarte.
+WINTERLAND = Polygon([
+    (5, 40), (-2, 42), (-4, 45), (-10, 46), (-13, 51), (-8, 54),
+    (-10, 58), (-3, 60), (3, 58), (9, 62), (15, 60), (20, 61),
+    (26, 56), (32, 54), (30, 50), (25, 49), (26, 46), (20, 45),
+    (16, 41), (12, 42),
+])
+
+
+def westeros_ice(x, y):
+    # Der Verfluchte Wald östlich der Frostfänge bleibt als Übergang erhalten.
+    return y >= 37.5 + 1.4 * math.sin(.45 * x) + (2 if 14 < x < 22 else 0)
 
 
 def terrain(x, y, source):
@@ -267,12 +282,22 @@ def westeros_deposits(grid, land, forward, inverse, radius):
             for i, point in locations.items():
                 if math.dist(point, center) <= 1.1:
                     deposits.setdefault(i, kind)
+    if radius in (17, 29, 50):
+        # Einzelne Lehmfelder am Waldrand sichern sieben Starts im feineren Raster.
+        for center in [(22.4, 2.7), (20.4, 25), (8.8, 28.4), (16.4, 27.7), (22, -2.1), (12.8, 9.6)]:
+            nearest = min((i for i in land if i not in deposits),
+                          key=lambda i: (math.dist(locations[i], center), i))
+            deposits[nearest] = 'LEHM'
     deposits.update(offshore_oil(grid, land, forward, radius, [(6, 26), (24, 21), (6, 9), (24, 1), (12, -11)]))
     return deposits
 
 
 def generate(family, source, radius, index):
     forward, inverse = projection(source)
+    if family == 'westeros':
+        # Der Regionalausschnitt behält seine bestehenden Koordinaten und Inselanker.
+        north = WINTERLAND.intersection(box(*source['bounds']))
+        source = dict(source, features=[*source['features'], {'geometry': mapping(north)}])
     land = unary_union([shape(f['geometry']) for f in source['features']])
     prepared = prep(land)
     triangles = list(fields(radius))
@@ -299,6 +324,11 @@ def generate(family, source, radius, index):
         if not any(l['position'] == triangles[i][0] for l in landmarks):
             chosen.pop(i, None)
     chosen = preserve_topology(family, chosen, triangles, source, forward, inverse, radius, landmarks)
+    if family == 'westeros':
+        for i in chosen:
+            x, y = triangles[i][2]
+            if westeros_ice(*inverse(x/radius, y/radius)):
+                chosen[i] = 'EIS'
     deposits = westeros_deposits(triangles, chosen, forward, inverse, radius) if family == 'westeros' else {}
     filename = f'{family}-{index+1}-{NAMES[index]}.json'
     title = 'Europa / Eurasien' if family == 'europa' else 'Westeros'
@@ -327,21 +357,29 @@ def generate(family, source, radius, index):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--aufloesung', choices=NAMES, help='Nur diese Größe neu erzeugen')
+    args = parser.parse_args()
     report = []
-    for family, radii in [('europa', [22, 28, 34, 40, 46]), ('westeros', [13, 17, 21, 25, 29])]:
+    for family, radii in [('europa', [22, 28, 34, 40, 46]), ('westeros', [13, 17, 21, 25, 29, 50])]:
         source = json.loads((HERE/'quellen'/f'{family}.json').read_text())
         for i, radius in enumerate(radii):
+            if args.aufloesung and NAMES[i] != args.aufloesung:
+                continue
             item = generate(family, source, radius, i)
             report.append(item)
             print(item['file'], item['radius'], item['land'])
-        overview = Image.new('RGB', (1600, 330), 'white')
-        for i, name in enumerate(NAMES):
+        if args.aufloesung:
+            continue
+        overview = Image.new('RGB', (320 * len(radii), 330), 'white')
+        for i, name in enumerate(NAMES[:len(radii)]):
             with Image.open(HERE/'build'/f'{family}-{i+1}-{name}.png') as img:
                 img.thumbnail((320, 300))
                 overview.paste(img, (320*i, 24))
         ImageDraw.Draw(overview).text((12, 8), family.upper()+' / alle Aufloesungen / Norden oben', fill='black')
         overview.save(HERE/'build'/f'{family}-uebersicht.png')
-    (HERE/'build'/'pruefung.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
+    if not args.aufloesung:
+        (HERE/'build'/'pruefung.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
 
 
 if __name__ == '__main__':

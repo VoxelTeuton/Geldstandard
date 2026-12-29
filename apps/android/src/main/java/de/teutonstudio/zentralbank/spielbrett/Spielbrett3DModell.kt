@@ -31,6 +31,7 @@ data class Spielbrett3DModell(
     val wirtschaftsringe: List<Wirtschaftsring> = emptyList(),
     /** Auch ohne ein gerade auf dieser Strecke fahrendes Modell sichtbar. */
     val weitereFrachtpfade: List<Frachtpfad> = emptyList(),
+    val bahnfracht: Map<KartenEcke,Map<Rohstoff,Int>> = emptyMap(),
 ) {
     init {
         auflagen.forEach { auflage ->
@@ -56,6 +57,7 @@ data class DreieckPosition(
     val zeile: Int,
     val spalte: Int,
     val ausrichtung: DreieckAusrichtung,
+    val kugel: Boolean = false,
 )
 
 /** Ausrichtung in der Draufsicht entlang der vertikalen Brettachse. */
@@ -107,8 +109,11 @@ data class SpielObjektTyp(
     val infos: List<SpielObjektInfoEintrag> = emptyList(),
     val spieler: Set<String> = emptySet(),
     val modellAsset: SpielbrettModellAsset? = SpielbrettModellAsset.fuerForm(form),
+    val fuhrpark: de.teutonstudio.zentralbank.fachlogik.modell.Fuhrpark? = null,
     val bankStufe: Int = 1,
     val bankBestand: GeschaeftsbankBestand = GeschaeftsbankBestand.LEER,
+    val abgebrannt: Boolean = false,
+    val truppenanzahl: Int = 0,
 )
 
 @Immutable
@@ -169,6 +174,11 @@ data class KantenObjektAuflage(
     /** Vorschau einer unzulässigen Kante, einschließlich Schienen und Schwellen. */
     val einfarbigesGleis: Boolean = false,
     val seewegMarkierung: SeewegMarkierung? = null,
+    val zielbetrieb: DreieckPosition? = null,
+    val truppenEcke: KartenEcke? = null,
+    val kutschenfracht: Map<Rohstoff,Int> = emptyMap(),
+    val istKapitelFahrt: Boolean = false,
+    val erinnerung: Boolean = false,
 )
 
 @Immutable

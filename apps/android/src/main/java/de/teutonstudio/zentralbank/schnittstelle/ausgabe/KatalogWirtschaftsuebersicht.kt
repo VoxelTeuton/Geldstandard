@@ -43,25 +43,29 @@ private val ausschnittSaver = listSaver<WirtschaftsAusschnitt, Float>(
 )
 
 @Composable
-internal fun KatalogWirtschaftsuebersicht(oeffnen: (KatalogZiel) -> Unit) {
+internal fun KatalogWirtschaftsuebersicht(startPrimitiv: Boolean = false, oeffnen: (KatalogZiel) -> Unit) {
     var gross by rememberSaveable { mutableStateOf(false) }
-    val ausschnitt = rememberSaveable(stateSaver = ausschnittSaver) { mutableStateOf(WirtschaftsAusschnitt()) }
+    val primitiv = rememberSaveable(startPrimitiv) { mutableStateOf(startPrimitiv) }
+    val alt = rememberSaveable(stateSaver = ausschnittSaver) { mutableStateOf(WirtschaftsAusschnitt()) }
+    val industrie = rememberSaveable(stateSaver = ausschnittSaver) { mutableStateOf(WirtschaftsAusschnitt()) }
+    val ausschnitt = if (primitiv.value) alt else industrie
     val drehungen = rememberSaveable(saver = KatalogDrehungen.Saver) { KatalogDrehungen() }
     // Nur eine Szene aktiv halten. Beim Artikelwechsel bleibt auch die Vollbildwahl im Verlauf.
     if (gross) {
         SpielVollbildDialog(wirtschaftsuebersicht.titel, { gross = false },
             darstellung = Darstellung.REGELBUCH, rueckweg = "Verkleinern") {
             Leseblatt(Modifier.fillMaxSize()) {
-                WirtschaftsPlan(ausschnitt, drehungen, null, oeffnen)
+                WirtschaftsPlan(primitiv, ausschnitt, drehungen, null, oeffnen)
             }
         }
     } else {
-        WirtschaftsPlan(ausschnitt, drehungen, { gross = true }, oeffnen)
+        WirtschaftsPlan(primitiv, ausschnitt, drehungen, { gross = true }, oeffnen)
     }
 }
 
 @Composable
 private fun WirtschaftsPlan(
+    primitiv: MutableState<Boolean>,
     ausschnitt: MutableState<WirtschaftsAusschnitt>,
     drehungen: KatalogDrehungen,
     vergroessern: (() -> Unit)?,
@@ -77,7 +81,7 @@ private fun WirtschaftsPlan(
                     Text(wirtschaftsuebersicht.titel, Modifier.weight(1f).semantics { heading() },
                         style = if (eng) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
                 }
-                if (!eng) {
+                if (this@BoxWithConstraints.maxWidth > 900.dp) {
                     Text("Modell drehen · Fläche verschieben · Mit zwei Fingern zoomen",
                         Modifier.weight(1.3f).padding(horizontal = 8.dp),
                         style = MaterialTheme.typography.bodySmall, color = blatt.text.copy(alpha = .8f))
@@ -93,14 +97,22 @@ private fun WirtschaftsPlan(
             }
         }
         HorizontalDivider()
-        WirtschaftsFlaeche(ausschnitt, drehungen, farben, Modifier.weight(1f), oeffnen)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+            FilterChip(primitiv.value,{ primitiv.value=true },{ Text("Primitiv") },Modifier.testTag("graph-primitiv"))
+            FilterChip(!primitiv.value,{ primitiv.value=false },{ Text("Industriell") },Modifier.testTag("graph-industriell"))
+            Text(if (primitiv.value) "Rohstoffstandard" else "Währungsstandard",style=MaterialTheme.typography.bodySmall)
+        }
+        key(primitiv.value) {
+            WirtschaftsFlaeche(primitiv.value, ausschnitt, drehungen, farben, Modifier.weight(1f), oeffnen)
+        }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {
-            LegendenPfeil("Grundertrag, Ertrag je Lauf oder Auszahlung", farben.ertrag)
-            LegendenPfeil("Einsatz je Lauf, Treibstoff je Kante oder Anleihe", farben.einsatz)
-            LegendenPfeil("Warenkörbe je Zug", farben.versorgung, gestrichelt = true)
+            LegendenPfeil(if (primitiv.value) "Grundertrag oder Ertrag je Lauf" else "Grundertrag, Ertrag je Lauf oder Auszahlung", farben.ertrag)
+            LegendenPfeil(if (primitiv.value) "Einsatz je Lauf oder Einlagerung" else "Einsatz je Lauf, Treibstoff je Kante oder Anleihe", farben.einsatz)
+            LegendenPfeil(if (primitiv.value) "Bedarf je Zug" else "Warenkörbe je Zug", farben.versorgung, gestrichelt = true)
         }
     }
 }
@@ -121,22 +133,24 @@ private fun LegendenPfeil(text: String, farbe: Color, gestrichelt: Boolean = fal
 
 @Composable
 private fun WirtschaftsFlaeche(
+    primitiv: Boolean,
     ausschnitt: MutableState<WirtschaftsAusschnitt>,
     drehungen: KatalogDrehungen,
     farben: WirtschaftsFarben,
     modifier: Modifier,
     oeffnen: (KatalogZiel) -> Unit,
 ) {
+    val alle = if (primitiv) PrimitiverWirtschaftsgraph.knoten else WirtschaftsGraph.alleKnoten
     val messer = rememberTextMeasurer(cacheSize = 48)
     BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().testTag("wirtschaft-graph")
-        .wirtschaftsGesten(ausschnitt, drehungen)) {
+        .wirtschaftsGesten(ausschnitt, drehungen, alle)) {
         if (maxWidth <= 0.dp || maxHeight <= 0.dp) return@BoxWithConstraints
         val fenster = Size(maxWidth.value, maxHeight.value)
         val blick = ausschnitt.value
         val skala = blick.massstab(fenster)
         val ursprung = Offset(fenster.width / 2, fenster.height / 2) - blick.mitte * skala
         val plaetze = remember(ursprung, skala) {
-            WirtschaftsGraph.alleKnoten.values.map { knoten ->
+            alle.values.map { knoten ->
                 val punkt = ursprung + knoten.mitte * skala
                 KatalogKnotenPlatz(knoten.id, knoten.gruppe, KatalogKnotenRolle.UEBERSICHT,
                     punkt.x.dp, punkt.y.dp, knoten.rahmen.width.dp * skala, knoten.rahmen.height.dp * skala)
@@ -148,7 +162,7 @@ private fun WirtschaftsFlaeche(
             withTransform({
                 translate(ursprung.x * px, ursprung.y * px)
                 scale(skala * px, skala * px, Offset.Zero)
-            }) { zeichneWirtschaftsPlan(farben, messer) }
+            }) { zeichneWirtschaftsPlan(farben, messer, primitiv) }
         }
         if (LocalInspectionMode.current) {
             for (platz in plaetze) for (zelle in platz.modellZellen()) KatalogModellErsatz(zelle)
@@ -157,7 +171,7 @@ private fun WirtschaftsFlaeche(
             KatalogModellVorschau(plaetze, drehungen, maxWidth, maxHeight, farben.blatt.papier, Modifier.matchParentSize())
         }
         for (platz in plaetze) {
-            val knoten = WirtschaftsGraph.alleKnoten.getValue(platz.schluessel)
+            val knoten = alle.getValue(platz.schluessel)
             val breite = platz.breite / knoten.modelle.size
             for ((index, modell) in knoten.modelle.withIndex()) {
                 val tag = if (knoten.warenkorb) "${knoten.id}-${modell.id}" else modell.id
@@ -177,12 +191,13 @@ private fun WirtschaftsFlaeche(
 private fun Modifier.wirtschaftsGesten(
     ausschnitt: MutableState<WirtschaftsAusschnitt>,
     drehungen: KatalogDrehungen,
-) = pointerInput(ausschnitt, drehungen) {
+    alle: Map<String,WirtschaftsKnoten>,
+) = pointerInput(ausschnitt, drehungen, alle) {
     awaitEachGesture {
         val erster = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val fenster = size.toSize()
         val punkt = ausschnitt.value.planpunkt(fenster, erster.position)
-        val knoten = WirtschaftsGraph.alleKnoten.values.firstOrNull { punkt in it.rahmen }
+        val knoten = alle.values.firstOrNull { punkt in it.rahmen }
         var mehrere = false
         var ziehen = false
         do {

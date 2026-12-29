@@ -38,8 +38,7 @@ import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad10
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad15
 import de.teutonstudio.zentralbank.schnittstelle.ModiPad5
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialog
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.LocalRegelwerkAbschnitt
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
 import androidx.compose.runtime.saveable.rememberSaveable
 
 
@@ -59,7 +58,7 @@ fun Titel(
         .padding(it)
         .consumeWindowInsets(it) }
     val schalter = { zeigeAnleitung = !zeigeAnleitung }
-    if (zeigeAnleitung) RegelwerkDialog(LocalRegelwerkAbschnitt.current) { zeigeAnleitung = false }
+    if (zeigeAnleitung) KatalogDialog { zeigeAnleitung = false }
     run {
         Scaffold(
             modifier = ModiPad5.fillMaxSize(),
@@ -95,7 +94,7 @@ fun SteuerContainer( hatZurückWeiter: Boolean = true,
     val schriftzug = @Composable { str: String -> Box(modifier = ModiPad10, contentAlignment = Alignment.Center) { Text(text = str, fontSize = 30.sp, textAlign = TextAlign.Center) } }
     var zeigeAnleitung by rememberSaveable { mutableStateOf(false) }
     val schalter = { zeigeAnleitung = !zeigeAnleitung }
-    if (zeigeAnleitung) RegelwerkDialog(LocalRegelwerkAbschnitt.current) { zeigeAnleitung = false }
+    if (zeigeAnleitung) KatalogDialog { zeigeAnleitung = false }
     run { Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Bottom,

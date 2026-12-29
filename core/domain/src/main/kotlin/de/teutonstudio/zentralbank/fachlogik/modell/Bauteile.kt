@@ -83,6 +83,7 @@ enum class BauteilTyp(
         verbrauch = rohstoffe(Rohstoff.LEHM to 1),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
     ),
+    GOLDMINE(BauteilArt.WIRTSCHAFTSREGION, wirtschaftsstandortBaukosten(), ertrag = rohstoffe(Rohstoff.GOLD to 1), produktionsArt = ProduktionsArt.ABBAU),
     LEHMINE(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
@@ -97,20 +98,20 @@ enum class BauteilTyp(
     ),
     BOHRTURM(
         art = BauteilArt.WIRTSCHAFTSREGION,
-        kosten = wirtschaftsstandortBaukosten(),
+        kosten = oelanlagenBaukosten(),
         ertrag = rohstoffe(Rohstoff.ROHOEL to 1),
         produktionsArt = ProduktionsArt.ABBAU,
     ),
     RAFFINERIE(
         art = BauteilArt.WIRTSCHAFTSREGION,
-        kosten = wirtschaftsstandortBaukosten(),
+        kosten = oelanlagenBaukosten(),
         ertrag = rohstoffe(Rohstoff.DIESEL to 2, Rohstoff.SCHWEROEL to 1),
         verbrauch = rohstoffe(Rohstoff.ROHOEL to 2),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
     ),
     SYNTHETIK_RAFFINERIE(
         art = BauteilArt.WIRTSCHAFTSREGION,
-        kosten = wirtschaftsstandortBaukosten(),
+        kosten = oelanlagenBaukosten(),
         ertrag = rohstoffe(Rohstoff.DIESEL to 2, Rohstoff.SCHWEROEL to 1),
         verbrauch = rohstoffe(Rohstoff.KOHLE to 3),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
@@ -156,14 +157,14 @@ enum class BauteilTyp(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
         verbrauch = rohstoffe(Rohstoff.GETREIDE to 1),
-        ertrag = rohstoffe(Rohstoff.MEHL to 1),
+        ertrag = rohstoffe(Rohstoff.MEHL to 2),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
     ),
     BAECKER(
         art = BauteilArt.WIRTSCHAFTSREGION,
         kosten = wirtschaftsstandortBaukosten(),
-        verbrauch = rohstoffe(Rohstoff.MEHL to 1),
-        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
+        verbrauch = rohstoffe(Rohstoff.MEHL to 2),
+        ertrag = rohstoffe(Rohstoff.NAHRUNG to 3),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
     ),
     SCHREINER(
@@ -172,10 +173,24 @@ enum class BauteilTyp(
         verbrauch = rohstoffe(Rohstoff.STAMM to 1),
         ertrag = rohstoffe(Rohstoff.BRETTER to 2),
         produktionsArt = ProduktionsArt.VERARBEITUNG,
+    ),
+    BRAUEREI(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        verbrauch = rohstoffe(Rohstoff.GETREIDE to 2),
+        ertrag = rohstoffe(Rohstoff.NAHRUNG to 1),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
+    ),
+    SYNTHETIK_KOHLEWERK(
+        art = BauteilArt.WIRTSCHAFTSREGION,
+        kosten = wirtschaftsstandortBaukosten(),
+        verbrauch = rohstoffe(Rohstoff.STAMM to 1),
+        ertrag = rohstoffe(Rohstoff.KOHLE to 1),
+        produktionsArt = ProduktionsArt.VERARBEITUNG,
     );
 
     val benoetigtNahrungskette: Boolean
-        get() = this == METZGER || this == ACKERBAU || this == WINDMUEHLE || this == BAECKER
+        get() = this == METZGER || this == ACKERBAU || this == WINDMUEHLE || this == BAECKER || this == BRAUEREI
 
     /** Alle Rezepte eines Feldes teilen sich dasselbe Laufkontingent. */
     val rezepte = listOfNotNull(verbrauch, alternative).map { einsatz ->
@@ -207,6 +222,8 @@ val BauteilTyp.istInRundeNullPlatzierbar: Boolean
     get() = this != BauteilTyp.FRACHTSCHIFF &&
         this != BauteilTyp.GROSSBAHNHOF &&
         this != BauteilTyp.GROSSHAFEN && this != BauteilTyp.LAGER
+
+private fun oelanlagenBaukosten() = rohstoffe(Rohstoff.STAHL to 5)
 
 private fun wirtschaftsstandortBaukosten(): Map<Rohstoff, Int> =
     rohstoffe(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)

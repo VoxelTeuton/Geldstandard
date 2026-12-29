@@ -152,7 +152,9 @@ internal fun AnleiheKonditionen(
             sicht.finanzierung?.freieAltplaetze != null -> "Ab 1 Runde"
             else -> "1 bis $max Runden"
         }
-        Kennzahl("Marktwert · 10 % je Anleihe", "${ich.marktwert.zuMarkString()} · ${rahmen.grenze.zuMarkString()}")
+        Kennzahl("Marktwert zu Zugbeginn", ich.bankMarktwert.zuMarkString())
+        Kennzahl("Bankgrenze je Anleihe · 10 %", rahmen.grenze.zuMarkString())
+        Kennzahl("Marktwert nach Zugplan", ich.marktwert.zuMarkString())
         Kennzahl("Mindestnennwert", rahmen.minimum(alt).zuMarkString())
         Kennzahl(if (alt?.bankstandort != null) "Bisheriger Bankplatz" else "Laufzeit", frist)
         if (alt?.bankstandort == null) rahmen.angebote.groupBy { it.maxLaufzeit }.forEach { (runden, filialen) ->

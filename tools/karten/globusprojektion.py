@@ -36,40 +36,39 @@ def _fit_land(coast, lon, lat, original, scale):
     """Zellen über Land an die lokalen Seitenverhältnisse auf der Kugel annähern."""
     land = unary_union([Polygon(rings[0], rings[1:]) for _, rings in coast])
     prepare(land)
-    # Anteil jeder 5°-Zelle anhand ihrer 25 Ein-Grad-Quadrate schätzen.
-    samples = np.arange(STEP) + .5
+    # Auch schmale Küsten und Inseln bei der Gewichtung berücksichtigen.
+    samples = np.arange(.25, STEP, .5)
     share = np.mean([contains_xy(land, lon[:-1]+x, lat[:-1]-y)
                      for x in samples for y in samples], axis=0)
-    # Eine Landzelle wiegt 100-mal so stark wie die Bindung ans Ausgangsnetz.
-    # Der kleine Abschlag gleicht die restliche Querdehnung durch den Polarrand aus.
-    weight = 100 * share
-    width = .96 * np.cos(np.radians(lat[:-1] - STEP/2))
+    # Randzellen überproportional gewichten. Der Ausgleich findet vor allem
+    # auf offener See statt, wo nur die Bindung ans Ausgangsnetz wirkt.
+    weight = 200 * share**.6
+    width = .985 * np.cos(np.radians(lat[:-1] - STEP/2))
     height = scale * math.radians(STEP)
     horizontal, vertical = weight / width, weight * width
     stiffness = horizontal + vertical + 2
     total = _node_sum(stiffness, stiffness, stiffness, stiffness)
     reference = _pull(*_edges(original))
-    # Polarkappe, äußerer Wasserrand und die engen Passagen am Mittelmeer bleiben verankert.
-    fixed = (lat >= 35) & (lon >= -20) & (lon <= 35)
-    fixed[[0, -1]] = True
 
     # Komplexe Zahlen sind Brettkoordinaten x + i*y. Eine Multiplikation mit i
     # dreht die lokale Ostrichtung um 90° in die lokale Südrichtung.
     nodes = original.copy()
     movement = np.zeros_like(nodes)
     # Gedämpfte Relaxation mit fester Schrittzahl für reproduzierbare Kartenvorlagen.
-    for _ in range(450):
+    for _ in range(850):
         top, bottom, left, right = _edges(nodes)
         east = (top + bottom - 1j * (left + right) * width) / (4 * width)
-        # 60 % vorgegebener Maßstab, 40 % örtlicher Maßstab für einen weichen Übergang.
-        target = weight * (.6 * height * east / abs(east) + .4 * east)
+        # Lokale Formtreue stärker gewichten als einen global einheitlichen Maßstab.
+        target = weight * (.3 * height * east / abs(east) + .7 * east)
         down = 1j * target * width
         pull = reference + _pull(
             target - (1 + horizontal) * top, target - (1 + horizontal) * bottom,
             down - (1 + vertical) * left, down - (1 + vertical) * right,
         )
         movement = .72 * pull / total + .83 * movement
-        movement[fixed] = 0
+        # Nur Polarkappe und Außenrand festhalten. Die Passagen im Mittelmeer
+        # werden nach der Projektion beim Rastern der Küsten gesichert.
+        movement[[0, -1]] = 0
         nodes += movement
     return nodes
 
@@ -115,7 +114,7 @@ def polar_projection(coast, radius):
             return transition + scale * math.radians(30 - lat)
         return factor * math.sqrt((1 - math.sin(math.radians(lat))) / 2)
 
-    lon, lat = np.meshgrid(np.arange(-180, 180, STEP), np.arange(50, SOUTH-1, -STEP))
+    lon, lat = np.meshgrid(np.arange(-180, 180, STEP), np.arange(75, SOUTH-1, -STEP))
     radii = np.array([distance(y) for y in lat[:, 0]])
     original = radii[:, None] * (np.sin(np.radians(lon)) + 1j * np.cos(np.radians(lon)))
     adjusted = _fit_land(coast, lon, lat, original, scale)

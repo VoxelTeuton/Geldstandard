@@ -19,8 +19,6 @@ internal data class SchwebekartenUmriss(
     val tiefe: Float,
     val hoehe: Float,
 ) {
-    fun weltBreite(): Float = (maxOf(breite, tiefe) * 0.86f).coerceIn(0.24f, 1.05f)
-
     /** Fester Bildschirmmaßstab anhand der Modelldiagonale. */
     fun kartenBreite(): Dp {
         val diagonale = hypot(hypot(breite, tiefe), hoehe)

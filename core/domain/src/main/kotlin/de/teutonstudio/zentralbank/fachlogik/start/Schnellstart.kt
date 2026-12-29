@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.fachlogik.start
 
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelStart
 import de.teutonstudio.zentralbank.fachlogik.engine.SeedZufallsquelle
 import de.teutonstudio.zentralbank.fachlogik.generierung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
@@ -24,16 +25,8 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
         check(ergebnis.qualitaet.spielbar) { "Es konnte keine spielbare Schnellstartkarte erzeugt werden." }
         ergebnis.vorlage.copy(name = "Generierte Welt")
     }
-    val vorrat = 12 + zufall.naechsteGanzzahl(3) * 3
-    val rohstoffe = mapOf(
-        Rohstoff.NAHRUNG to vorrat, Rohstoff.KOHLE to vorrat,
-        Rohstoff.BRETTER to 8, Rohstoff.ZIEGEL to 8, Rohstoff.STAHL to 4,
-        Rohstoff.EISEN to 4, Rohstoff.LEHM to 4, Rohstoff.ROHOEL to 3,
-        Rohstoff.SCHWEROEL to 3, Rohstoff.DIESEL to 3,
-    )
-    val guthaben = Geld.mark((100 + zufall.naechsteGanzzahl(3) * 50).toLong())
+    require(vorlage.landfelder.isNotEmpty())
     val profilVersatz = zufall.naechsteGanzzahl(BotProfil.entries.size)
-    val startBauteile = mapOf(BauteilTyp.HAUPTBAHNHOF to 1, BauteilTyp.EISENBAHNLINIE to 9)
     val spieler = (0 until anzahl).map { index ->
         val name = if (index == 0) "Spieler 1" else "Bot $index"
         Spieler(
@@ -41,20 +34,8 @@ fun erstelleSchnellspiel(seed: Long): SpielZustand {
             steuerung = if (index == 0) SpielerSteuerung.MENSCH else SpielerSteuerung.BOT,
             botProfil = BotProfil.entries[(index - 1 + profilVersatz).mod(BotProfil.entries.size)],
             farbe = SpielerFarbe.entries[index],
-            rohstoffe = rohstoffe, geldkonto = guthaben, bauteile = startBauteile,
         )
     }
-    return SpielZustand(
-        dualzugRegelnAktiv = true,
-        zonenwirtschaftAktiv = true,
-        bankUndOffshoreRegelnAktiv = true,
-        lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
-        spieler = spieler,
-        karte = vorlage.alsSpielkarte("schnellstart-$seed"),
-        spielabschnitt = Spielabschnitt.RUNDE_NULL,
-        rundeNullRestbestand = spieler.associate { it.id to startBauteile },
-        rundeNullFreieWirtschaftseinheiten = spieler.associate { it.id to SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN },
-        warenkorb = Rohstoff.entries.associateWith { 1 },
-        leitzins = Basispunkte.prozent(2),
-    ).neuesRegelprofil()
+    return SpielZustand(spieler = spieler, karte = vorlage.alsSpielkarte("schnellstart-$seed"))
+        .kapitelStart(generiert = true, seed = seed)
 }

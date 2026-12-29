@@ -71,12 +71,18 @@ data class KartenFeldDto(
     val zeile: Int,
     val spalte: Int,
     val haelfte: String,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kugel: Boolean = false,
 )
 
 @Serializable
 data class KartenEckeDto(
     val x: Int,
     val y: Int,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kugel: Boolean = false,
 )
 
 @Serializable

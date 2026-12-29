@@ -49,6 +49,7 @@ class JsonDateiSpielAblage(
 
     private fun neuStarten(id: Long, inhalt: String): GespeichertesSpiel {
         val daten = spielstandJson.parseToJsonElement(inhalt).jsonObject
+        require(daten["schemaVersion"]?.jsonPrimitive?.longOrNull == AKTUELLE_JSON_SCHEMA_VERSION.toLong()) { "Archiv · Kein Neustart möglich." }
         require(daten["spielId"]?.jsonPrimitive?.longOrNull == id) { "Die Spiel-ID stimmt nicht überein." }
         val start = spielstandJson.decodeFromJsonElement(SpielstandStart, daten.getValue("startzustand"))
         val seed = runCatching { daten["seed"]?.jsonPrimitive?.longOrNull }.getOrNull()

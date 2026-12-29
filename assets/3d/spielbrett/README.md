@@ -1,7 +1,7 @@
 # Prozedurale Spielbrett-Modelle mit Geometry Nodes
 
-59 Modelle aus Quadern, Dreiecksprismen, Kegeln, Zylindern und
-facettierten Icosphären: 43 Spielbrett-Objekte und sechzehn Rohstoff-Motive.
+Das Manifest enthält 46 Spielbrett-Objekte und sechzehn Rohstoff-Motive aus
+Quadern, Dreiecksprismen, Kegeln, Zylindern und facettierten Icosphären.
 Alle Modelle entstehen vollständig in echten Geometry-Nodes-Bäumen aus leeren
 Träger-Meshes. Flache Flächen, einfache Materialfarben, keine Texturen.
 Erstellt mit Blender 5.2.2 und 5.3.0, die Dreieckszahlen stehen im Manifest.
@@ -19,9 +19,9 @@ Erstellt mit Blender 5.2.2 und 5.3.0, die Dreieckszahlen stehen im Manifest.
 - `rohstoffe_ansichten/`: die sechzehn Rohstoffe aus vier Blickrichtungen.
 - `manifest.json`: Typzuordnung, Dateipfade, Maße und Geometrieumfang.
 
-Die Sammlung deckt 24 `BauteilTyp`-Werte, beide `KriegsEinheitTyp`-Werte,
+Das Manifest deckt 27 `BauteilTyp`-Werte, beide `KriegsEinheitTyp`-Werte,
 die fünf Geländearten, Wasser, Teich, vier Rohstoffvorkommen, die generische
-Abbaueinheit, eine Markierung und alle sechzehn `Rohstoff`-Werte ab. `SpielObjektForm.SCHIENE` entspricht
+Abbaueinheit, eine Markierung und sechzehn `Rohstoff`-Werte ab. `SpielObjektForm.SCHIENE` entspricht
 `EISENBAHNLINIE`. Die Typen aus den Domänen-Enums werden beim Erzeugen abgeglichen.
 
 ## In Blender verwenden
@@ -54,10 +54,12 @@ Transform Geometry, Set Material und Join Geometry setzen die Einzelteile zusamm
 Der unterste Punkt wird über Bounding Box dynamisch auf Z=0 gesetzt. Die Bäume
 enthalten keine Object-Info-Verweise auf fertige Meshes.
 
-Gebäude nutzen die gemeinsame Gruppe `GN_Modul_Gebaeude_rundum`: Dieselben
-Eingaben für Breite und Tiefe steuern den Baukörper und das Dach. Fenster liegen
-auf allen vier Fassaden, Türen auf Vorder- und Rückseite. Beim Ändern des
-Grundrisses in dieser Gruppe passen sich Dach und Fassadenpositionen gemeinsam an.
+Bahnhof und Großbahnhof nutzen die Gruppe `GN_Modul_Gebaeude_rundum`.
+Dieselben Eingaben für Breite und Tiefe steuern Baukörper und Dach.
+Die Fenster in der Front und an den Seiten sowie die Türen vorn und hinten
+sind Öffnungen in den Wänden. Stahlstützen tragen das Vordach am Bahnsteig.
+Der Großbahnhof hat ein zusätzliches Lichtband auf dem Dach. Die Kaispeicher
+der beiden Häfen haben breite, gegenüberliegende Ladetore und ein Seitenfenster.
 
 `GN_Form_Satteldach` und `GN_Form_Turmdach` verformen einen geschlossenen Würfel
 mit Set Position und Merge by Distance zu einem Satteldach bzw. einer Pyramide.
@@ -95,10 +97,10 @@ blender --factory-startup --background --threads 6 --python tools/blender/spielb
 blender --factory-startup --background --threads 6 --python tools/blender/rohstoff_modelle.py
 ```
 
-Das erste Skript erzeugt 43 Spielbrett-Modelle einschließlich der Bankvarianten. Das zweite öffnet
+Das erste Skript erzeugt 46 Spielbrett-Modelle einschließlich der Bankvarianten. Das zweite öffnet
 die bestehende Blender-Datei und ergänzt die sechzehn Rohstoff-Modelle. Bei erneutem
 Aufruf ersetzt das Rohstoff-Skript die generierten Rohstoffe und ihre Vorschau.
-In älteren Modellkatalogen ergänzt es fehlende Modelle für Metzger, Feld, Windmühle, Bäcker und Schreiner. Die bisherigen
+In älteren Modellkatalogen ergänzt es fehlende Modelle für Metzgerei, Feld, Windmühle, Bäckerei und Schreiner. Die bisherigen
 Spielbrett-Objekte und ihre Node-Bäume bleiben erhalten. Lager und Wasseröl
 haben eigene Generatoren in `lager_modell.py` und `offshore_modelle.py`.
 Manuelle Varianten der generierten Rohstoffe deshalb unter einem anderen Namen
@@ -113,7 +115,7 @@ blender --factory-startup --background --python tools/blender/pruefe_modelle.py
 ```
 
 Die Prüfung kontrolliert die vollständige Abdeckung der sechzehn Rohstoffe und bei
-allen 59 Modellen geschlossene Körper, nach außen
+allen 62 Modellen geschlossene Körper, nach außen
 gerichtete Normalen, nicht entartete Dreiecke, Bodenausrichtung, Skalierung,
 Drehung und GLB-Geometrie. Die beiden Dachgruppen werden zusätzlich mit
 verschiedenen rechteckigen Grundrissen auf exakte Maße, Zentrierung und Volumen geprüft.
@@ -123,6 +125,203 @@ Editor und interaktiven Vorschauen. Gradle übernimmt die Laufzeitmodelle als
 `spielbrett/*.glb` in die App. Der typisierte Katalog `SpielbrettModellAsset` enthält
 Exportmaße und Typzuordnungen; seine Tests gleichen ihn mit diesem Manifest ab.
 Nach einem geänderten Export gegebenenfalls die Katalogmaße aktualisieren.
+
+### Ölanlagen und Gebäude aus Holz und Ziegeln
+
+Für Förster, Viehhof, Fischer, Metzgerei, Bäckerei, Brauerei und Schreiner erzeugt
+`holzhaus` vier runde Eckstämme und Wände aus waagerechten Brettlagen.
+Die Abstände zwischen den Stammmitten haben ein Verhältnis von 2:1.
+Beim Förster misst das Haus zwischen den Stämmen 0,858 × 0,429 m.
+Auch die Gießhalle des Stahlwerks und das Empfangsgebäude des
+Hauptbahnhofs mit Uhrturm nutzen `holzhaus`. Die Baukosten des Stahlwerks
+und der Umbau zur Hauptstadt erfordern Bretter und Ziegel. Der Hochofen,
+die Leitung und der Barrenstapel gehören zur Stahlproduktion.
+Die Bohlen enden an den Pfosten der Türen und Fenster. Die Rahmen bestehen
+aus halbierten Stämmen auf Gehrung. Am Forsthaus tragen zwei Rundstämme
+den überstehenden Türsturz. Die Schiebeflügel am Viehhof bleiben beweglich.
+Alle vier Gruben verwenden die gleiche Schachtfassung mit Brettern, zwei
+Rundstämmen, einer Haspel und einem auf Brettern gedeckten Ziegeldach.
+Auf dem Fischersteg beträgt die Stellfläche 1,44 × 0,72 m, beim Viehhof
+mit Weide 1,50 × 0,92 m und bei den übrigen Betrieben 1,50 × 0,75 m.
+`ziegelhang` legt versetzte Ziegelreihen auf die geneigten
+Dachbretter. Auch das Pultdach über dem Holzlager des Schreiners
+nutzt diese Konstruktion. Die letzte Darstellung in der Vorschau zeigt die
+Schichten mit Abstand zueinander. Im Spiel liegen sie aufeinander.
+
+Die Windmühle steht auf einem regelmäßigen Sechseck. Zwischen den sechs
+Stämmen verlaufen fünf Brettlagen. Auf der sechseckigen Dachschalung liegen
+drei umlaufende Ziegelreihen und eine spitze Haube. Die vier Flügel
+drehen sich in sechs Sekunden einmal um die Nabe.
+
+Der Stall steht hinten links. Die Weide umfasst die lange Vorderseite
+und den rechten Giebel. Mittig in der langen Wand öffnen sich zwei
+Schiebeflügel mit einer gemeinsamen X-Verstrebung. Das Rind läuft in
+zwölf Sekunden von der Weide in den Stall und zurück. Die Brauerei hat
+drei Silos. Metzgerei und Bäckerei verwenden einen gemauerten Ofen mit
+Ziegelbogen, Feuerraum und offenem Schornstein nach dem Vorbild des Ziegelwerks.
+
+Die Häuser sind innen hohl. Für den Forstunfall zerlegt `baumsturz.py`
+das Forsthaus an den Brettstößen und Bruchfugen. `forstunfall.py` erzeugt die
+Vorlage mit Fichte und Förster. Alle acht Häuser verwenden die gleiche Fallsimulation mit Blender
+Bullet aus `baumsturz.py`. Die Fichte trifft das Hauptdach bei Bild 55.
+Bei der Bäckerei löst der Kontakt der Krone mit dem tieferen Vordach
+dessen Bruch aus. Die vier Astlagen bedecken die oberen zwei Drittel der
+Fichte. Stamm und Krone drehen sich als ein starrer Körper um den Sägeschnitt.
+Die erste Astspitze am Boden bestimmt den Endwinkel. Android spielt die
+vorberechnete Animation des getroffenen Hauses aus `assets/ereignisse` ab.
+Im Ereignisbuch lässt sich beim Beispiel „Forstunfall“ jedes Haus auswählen.
+
+Waldbrand und Sabotage verwenden dieselben 28 Gebäudemodelle für den
+Brandschaden. Die App richtet den Funkenflug auf die gemeldeten Ziele aus.
+Das erste Haus entzündet sich bei Bild 40. Der erste getroffene Nachbar
+folgt 33 Bilder später. Bei Flut und Beben laufen die Umgebung und die
+Trümmer des betroffenen Betriebs synchron. Für die vier Minen und 15
+anderen Betriebe gibt es eigene Unfallmodelle mit Absperrung.
+
+Für die Flutwelle unterteilt `Flutmeer.kt` die Dreiecke des Kartenausschnitts
+und teilt die Punkte an den Feldkanten. `materialien/flut.mat` hebt dieses
+Netz an, kippt den Kamm landeinwärts und lässt das Wasser anschließend
+zurückfließen. Die Küste liegt lokal bei X = 0, die Betriebsmitte bei
+X = 2/3. Bei Bild 62 erreicht die Lippe den Betrieb. `brecher.glb` enthält
+nur die abgelöste Gischt. Nach einer Änderung des Wellenprofils auch den
+Absprung in `brechergischt()` und den Aufprall in `gebaeudesturz.py` prüfen.
+
+Beim Asteroideneinschlag enthält `krater.glb` den Wall, den Bauschutt und
+den Auswurf. Die 20 Betriebsmodelle enthalten jeweils die Bewegung des
+Meteoriten und der Bauteile. Blender berechnet die Auflage des Meteoriten
+aus den Oberflächen der Trümmer nach der Simulation. Auf dem Brett steht
+bis zum Wiederaufbau das gemeinsame Modell `meteoritenkrater.glb`.
+
+Die folgenden Befehle erzeugen die Ereignisse aus den Brettmodellen.
+Jede GLB enthält eine gemeinsame Animation mit 120 Bildintervallen bei
+30 Bildern pro Sekunde. Die zweisekündige Pause vor der Wiederholung steuert
+die App nach Ende der letzten Teilanimation.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/brandszenen.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/naturgefahren.py -- --brecher
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/gebaeudesturz.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/asteroideneinschlag.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/industrieszenen.py
+```
+
+Mit diesen Befehlen lassen sich die Holzgebäude und Fassaden erneuern,
+die Konstruktion prüfen und die Android-Symbole sowie drei Ansichten erzeugen.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/spielbrett_modelle.py -- --nur-holzbauten
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/spielbrett_modelle.py -- --nur-fassaden
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/spielbrett_modelle.py -- --nur-empfangsgebaeude
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/kapitel.py -- --nur-holz
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/lager_modell.py
+python3 tools/blender/lagervarianten.py --nur-huetten
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/pruefe_modelle.py -- --nur-betriebe
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/pruefe_modelle.py -- --nur-fassaden
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/forstunfall.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/baumsturz.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/gebaeudesturz.py -- foerster viehhof angler windmuehle metzger baecker brauerei schreiner grube stahlfabrik raffinerie
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/menue_icons.py -- foerster viehhof angler windmuehle metzger baecker brauerei schreiner grube bank lagerhuette lager stahlfabrik raffinerie bahnhof grossbahnhof hauptbahnhof hafen grosshafen
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/betriebe_vorschau.py -- holz
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/betriebe_vorschau.py -- holz hinten
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/betriebe_vorschau.py -- holz oben
+```
+
+Bohrturm und Bohrinsel teilen sich den Gittermast. Die Raffinerie hat zwei
+unterschiedlich hohe Kolonnen und einen Tank. Bei der Synthetik-Raffinerie
+führen die Förderanlage und der Kohlebunker zu zwei grünen Reaktoren.
+Jede dieser vier Anlagen hat höchstens 600 Dreiecke.
+
+Die folgenden Befehle aktualisieren die Betriebe im bestehenden Katalog,
+die separat exportierte Bohrinsel und die Gebäude der frühen Kapitel.
+Die Hüttengruppen und leeren Märkte verwenden die GLBs aus `kapitel.py`.
+`lager_modell.py` baut alle drei Hallenstufen direkt aus den Grundkörpern.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/spielbrett_modelle.py -- --nur-betriebe
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/offshore_modelle.py -- --nur-bohrinsel
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/kapitel.py -- --nur-gebaeude
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/hungermarkt.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/lager_modell.py
+python3 tools/blender/lagervarianten.py --nur-huetten
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/pruefe_modelle.py -- --nur-betriebe
+```
+
+Die Vorschauen unter `output/` zeigen die exportierten Spielmodelle.
+Für die Android-Symbole übernimmt `menue_icons.py` die Namen nach `--`.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/betriebe_vorschau.py -- oel
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/betriebe_vorschau.py -- hof
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/menue_icons.py -- bohrturm bohrinsel raffinerie synthetik_raffinerie
+```
+
+### Marktplätze
+
+Der Marktplatz hat drei offene Stände im Abstand von 120°. Zwischen den
+Theken führen drei Zugänge zur Mitte. Beim Großmarktplatz bilden sechs
+Stände im Abstand von 60° eine durchgehende Theke mit gemeinsamen Eckpfosten.
+Jeder Giebel trägt ein Waagenschild über der nach außen gerichteten Auslage.
+Die Dachfirste treffen sich in der Mitte. Holz und Tonziegel verwenden die
+Farben des Forsthauses. Der sechseckige Granitsockel misst bei beiden
+Modellen 1,60 m von Ecke zu Ecke.
+
+Mit diesen Befehlen lassen sich beide Märkte, die unversorgten Varianten und
+die Android-Symbole einzeln aktualisieren. `hungermarkt.py` ersetzt die Waren
+an jedem Stand durch eine leere Schale, tönt die Ziegel ab und platziert
+die Figuren auf den freien Flächen des Sockels.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/kapitel.py -- --nur-maerkte
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/hungermarkt.py
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/menue_icons.py -- marktplatz grossmarktplatz
+```
+
+### Minen
+
+Bei Eisen-, Lehm-, Kohle- und Goldmine bilden Stollenwände, Decke und Berg
+ein geschlossenes Felsmodell. Die Querschnitte führen vom tiefsten Punkt des
+Stollens über die Öffnung bis zur Rückseite des Berges. Nur der Eingang hat
+einen Ziegelbogen mit kurzem Bretterdach. Die Schienen verlaufen vom
+Felsvorsprung waagerecht durch das Portal. Hinter dem letzten Ziegel fallen
+sie um rund 49° unter den Gipfel ab. Zwei Rahmen aus Baumstämmen stützen
+die Felsdecke. Die senkrechten Stämme stehen beidseits der Schwellen und
+tragen je einen quer zum Gleis liegenden Stamm. Die Stämme übernehmen das
+sechseckige Profil und die hellen Schnittflächen des Rohstoffs Stamm.
+Nur die Mantelflächen der Stämme sind glatt schattiert.
+
+Vier dunkle Eichenschwellen liegen auf dem waagerechten Abschnitt,
+vier weitere folgen dem Gefälle. Die beladene Lore steht mit allen vier
+Rädern auf der Schräge, rund 42 Prozent der Strecke ab dem Knick.
+Die Goldmine gehört zum Hauptkatalog. Goldbarren und Goldvorkommen
+bleiben in `kapitel.py`.
+
+Mit diesen Befehlen lassen sich die vier Modelle im vorhandenen Katalog
+aktualisieren, die GLBs prüfen und die Android-Symbole rendern.
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/spielbrett_modelle.py -- --nur-minen
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/pruefe_modelle.py -- --nur-betriebe --nur-minen
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/menue_icons.py -- eisenmine lehmmine kohlemine goldmine
+```
+
+### Ziegelwerk und Banken
+
+Das Ziegelwerk (`ZIEGELBRENNER`) verwendet die Materialien der Rohstoffmodelle
+für Ziegel, Bretter und Stämme. Vier Stämme mit hellen Schnittflächen tragen
+das Bretterdach. Hinter dem offenen Ziegelbogen liegt der Brennraum. Ein
+durchgehender quadratischer Schacht gibt von oben den Blick auf das Feuer frei.
+Der Blender-Katalog zeigt das Standbild. Im GLB flackern acht Flammen im Ofen
+und im Schacht. Fünf halbtransparente Rauchschwaden teilen sich ein Mesh.
+Spielbrett und 3D-Katalog spielen die Animation in einer Schleife ab.
+
+Mit diesen Befehlen lässt sich das Ziegelwerk einzeln erzeugen, prüfen und als
+Menüsymbol rendern. Die Prüfung kontrolliert beide Sichtachsen zum Feuer.
+
+```bash
+blender --factory-startup --background --python tools/blender/spielbrett_modelle.py -- --nur-ziegelwerk
+blender --factory-startup --background --python-exit-code 1 --python tools/blender/pruefe_modelle.py -- --nur-ziegelwerk
+blender --factory-startup --background --python-exit-code 1 --python tools/blender/menue_icons.py -- ziegelbrenner
+```
 
 Die Zentralbank hat auf dem 3D-Spielbrett einen eigenen Sockel am Südrand.
 Geschäftsbanken wachsen über vier visuelle Stufen. Die Stufen entsprechen
@@ -185,6 +384,13 @@ der Halle gerade oder in einem Bogen. Ab drei Zufahrten enden die einzelnen
 Gleise innerhalb der Halle. Eine Weichensimulation ist nicht enthalten.
 Großbahnhöfe tragen eine Glaskuppel, Hauptbahnhöfe einen Uhrturm.
 Ohne Anschluss bleibt das Empfangsgebäude ohne Gleis sichtbar.
+
+Alle 13 Gleishallen und 14 Hafenspeicher nutzen `stahldach` und `ziegelwand`
+aus `gleismodell.py`. Erhabene Stehfalze teilen jede Dachfläche in drei
+Blechbahnen. Die Ziegel liegen im Halbsteinverband vor zurückgesetzten
+Mörtelfugen. Auch die Seiten der Bahnportale haben Ziegelwände und die
+Vordächer eigene Blechfalze. Zwischen den Stahlstützen lässt `fensterband`
+auf jeder Seite ohne Tor drei Oberlichter offen.
 
 Die sechs Bits der Anschlussmaske beginnen bei +X und folgen in 60°-Schritten
 in Richtung −Z auf der Karte. Drehen auf die kleinste Maske ergibt für die 63
@@ -340,10 +546,19 @@ Bäume versetzt auf beiden Schrägen. Wo sechs Waldfelder zusammentreffen,
 steht ein Baum auf der gemeinsamen Ecke. Ebenen tragen Gras und Sträucher,
 Sumpffelder haben Tümpel und Schilf, Wüsten Dünen und Trockengras.
 
-Gebirgsfelder teilen einen Sattel an der Kantenmitte oder an einer gemeinsamen
-Ecke. Die Höhe des Eckübergangs richtet sich nach dem niedrigsten beteiligten
-Gipfel. Die Flanken bleiben innerhalb der Gebirgsfelder. Gleise und Bauwerke
-unterbrechen den Grat am jeweiligen Übergang. Hohe Gipfel tragen Schnee.
+Benachbarte Gebirgsfelder teilen ein Profil aus Pass, zwei seitlichen
+Felsschultern und den beiden Enden. Seine Höhe hängt von beiden Gipfeln ab.
+Wo mehrere Hänge zusammentreffen, hebt sich der gemeinsame Sattel mit der
+Anzahl der Gebirgsfelder. Die Flanken bleiben innerhalb der Gebirgsfelder.
+Gleise, Landwege und Bauwerke unterbrechen den Grat. Hohe Gipfel und Pässe
+tragen Schnee. Beim Zoomen bleiben Gipfel und Randpunkte am selben Ort,
+auch über die Abschnittsgrenzen des Globus hinweg.
+
+Die Fernansicht zeigt sieben Bäume je freiem Waldfeld und einen weiteren
+Baum je gemeinsamer Waldkante. Bei einer Lichtung in der Mitte können die
+drei Randbäume stehen bleiben. Die Nahansicht ergänzt den übrigen Bewuchs.
+In der weitesten Globusansicht bestehen die Kronen aus je vier Dreiecken
+und die Berghänge verbinden die Gipfel direkt mit dem gemeinsamen Profil.
 
 `SpielbrettLandschaft.kt` prüft die Ausdehnung jedes Motivs gegen die Bauflächen
 auf dem Feld, an den angrenzenden Ecken und entlang der Gleisverläufe.
@@ -359,4 +574,5 @@ aus den vorhandenen Gelände-GLBs erzeugt. Nach einem neuen Modellkatalog diesen
 Schritt erneut ausführen. Die Spielvarianten behalten Dekoration, Farben und Höhe;
 ihr Boden erhält dieselbe Abschrägung wie das Spielbrett (0,24 Weltmeter breit, 0,10 tief).
 `spiel_gelaende_manifest.json` beschreibt diese zusätzlichen Laufzeitmodelle.
-Der Editor verwendet die ursprünglichen GLBs und den Geometry-Nodes-Katalog.
+Auch kleine 3D-Vorschauen erzeugen Wald und Gebirge aus den Kartendaten.
+Für die übrigen Geländetypen können sie weiterhin die GLBs verwenden.

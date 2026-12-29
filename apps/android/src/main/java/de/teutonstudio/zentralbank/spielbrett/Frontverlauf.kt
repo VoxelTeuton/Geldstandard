@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.MilitaerBeobachtung
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Fahrzeug
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Kapitelstand
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import kotlin.math.abs
 
@@ -11,8 +13,7 @@ internal data class Frontverlauf(val grenzen: List<FrontKante>, val niemandsland
 private typealias Einfluss = MutableMap<KartenFeld, Int>
 
 /** Der stärkste Weg einer Quelle zählt. Wasser und nur an Ecken berührende Inseln trennen die Suche. */
-private class Landnetz(modell: Spielbrett3DModell) {
-    val land = modell.auflagen.filter { it.ebene == AuflagenEbene.LAND }.mapTo(hashSetOf()) { it.position.zuKartenFeld() }
+private class Landnetz(val land: Set<KartenFeld>) {
     private val nachbarn = mutableMapOf<KartenFeld, Map<KartenKante, KartenFeld>>()
 
     fun nachbarn(feld: KartenFeld) = nachbarn.getOrPut(feld) {
@@ -53,17 +54,43 @@ internal fun frontverlaeufe(
     kriege: Collection<Konflikt>,
     runde: Int,
     daten: MilitaerBeobachtung?,
+    kapitel: Kapitelstand? = null,
+    land: Set<KartenFeld>? = null,
 ): List<Frontverlauf> {
     val aktiv = kriege.filter { it.status != KriegsStatus.BEENDET && !it.vollstaendigImWaffenstillstand() }
     if (aktiv.isEmpty()) return emptyList()
-    val netz = Landnetz(modell)
+    val netz = Landnetz(land ?: modell.auflagen.filter { it.ebene == AuflagenEbene.LAND }
+        .mapTo(hashSetOf()) { it.position.zuKartenFeld() })
     val werte = aktiv.flatMap { it.teilnehmer }.distinct().associateWith { mutableMapOf<KartenFeld, Int>() }
-    for ((ecke, typ) in modell.eckObjekte) {
+    val wachen = mutableMapOf<KartenFeld, MutableSet<SpielerId>>()
+    if (kapitel!=null) {
+        // Im Kapitel stehen Truppen auf Ecken. Die Lage ihres Modells kann wegen
+        // eines Gebäudes versetzt sein. Nur die wirkliche Position kontrolliert Land.
+        val belagert=kapitel.truppen.mapNotNullTo(hashSetOf()) { it.belagert }
+        for (bau in kapitel.bauten) {
+            val ecke=bau.ecke ?: continue
+            if (bau.zerstoert) continue
+            // Die sechs Startdreiecke bilden bereits Ring 1. Je zwei weitere
+            // Dreiecksschritte erschließen einen Ring, für die Front zwei über den Bau hinaus.
+            val reichweite=bau.radius+2
+            val staerke=1+2*(reichweite-1)
+            netz.ausbreiten(werte[bau.besitzer] ?: continue,angrenzendeFelder(ecke),
+                if (bau.id in belagert) staerke/2 else staerke,verlust=1)
+        }
+        val gruppen=kapitel.truppen.filter { it.mittel==Fahrzeug.RITTER || it.mittel==Fahrzeug.PANZER }
+            .groupingBy { it.besitzer to it.ecke }.eachCount()
+        for ((ort,n) in gruppen) {
+            val einfluss = werte[ort.first] ?: continue
+            val felder = angrenzendeFelder(ort.second).filter { it in netz.land }
+            for (feld in felder) wachen.getOrPut(feld) { mutableSetOf() } += ort.first
+            netz.ausbreiten(einfluss,felder,8+(n-1).coerceAtMost(2),verlust=1)
+        }
+    } else for ((ecke, typ) in modell.eckObjekte) {
         val spieler = typ.spieler.singleOrNull()?.let(::SpielerId) ?: continue
         val wert = typ.standortStaerke()
         if (wert > 0) netz.ausbreiten(werte[spieler] ?: continue, angrenzendeFelder(ecke), wert)
     }
-    for (gruppe in modell.kantenObjekte) {
+    if (kapitel==null) for (gruppe in modell.kantenObjekte) {
         if (gruppe.typ.form != SpielObjektForm.PANZER) continue
         val spieler = gruppe.typ.spieler.singleOrNull()?.let(::SpielerId) ?: continue
         val wert = 8 + (gruppe.objektIds.size - 1).coerceIn(0, 2)
@@ -95,6 +122,13 @@ internal fun frontverlaeufe(
         val spieler = krieg.teilnehmer.sortedBy { it.wert }
         val felder = spieler.flatMapTo(linkedSetOf()) { werte.getValue(it).keys }
         for (feld in felder) {
+            // Direkt bewachtes Land bleibt bis zur Uferkante frei. Stehen beide
+            // Seiten am selben Dreieck, entscheidet wieder der Kräftevergleich.
+            val wache = wachen[feld]?.singleOrNull { it in krieg.teilnehmer }
+            if (wache != null) {
+                kontrolle[feld] = wache
+                continue
+            }
             fun staerke(id: SpielerId) = (werte.getValue(id)[feld] ?: 0) + (siege[id]?.get(feld) ?: 0)
             val anwesend = spieler.filter { staerke(it) > 0 }
             fun feind(a: SpielerId, b: SpielerId) = krieg.aufVerschiedenenSeiten(a, b) && !krieg.hatWaffenstillstand(a, b)

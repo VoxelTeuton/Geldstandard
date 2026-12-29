@@ -50,7 +50,7 @@ class WlanArbeitsbereichLastTest {
         }
         compose.onNodeWithText("Minimieren").performClick()
         compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
-        compose.onNodeWithText("Mehr").performScrollTo().performClick()
+        compose.onNodeWithText(if (compose.onAllNodesWithText("Mehr").fetchSemanticsNodes().isEmpty()) "Partie" else "Mehr").performScrollTo().performClick()
         compose.onNodeWithText("Entwürfe").performClick()
         compose.onNodeWithTag("spiel_entwuerfe").assertIsDisplayed()
         compose.onNodeWithText("Aktion").performClick()

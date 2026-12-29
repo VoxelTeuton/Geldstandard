@@ -233,7 +233,9 @@ Bahnhof & 2 & 2 & 1 & 0\\
 Aufwertung zum Großbahnhof & 4 & 3 & 2 & 0\\
 Hafen & 1 & 2 & 2 & 0\\
 Aufwertung zum Großhafen & 2 & 3 & 4 & 0\\
-Wirtschaftseinheit oder Geschäftsbank & 3 & 2 & 0 & 0\\
+Bohrturm oder Bohrinsel & 0 & 0 & 5 & 0\\
+Raffinerie oder Synthetik-Raffinerie & 0 & 0 & 5 & 0\\
+Übrige Wirtschaftseinheit oder Geschäftsbank & 3 & 2 & 0 & 0\\
 Frachtschiff & 0 & 0 & 2 & 0\\
 Panzer & 0 & 0 & 3 & 2 Diesel\\
 Kriegsschiff & 0 & 0 & 3 & 2 Schweröl\\\bottomrule
@@ -315,6 +317,16 @@ Eine Schiene zu einem fremden Hauptbahnhof genügt nicht. Bei einer Eroberung
 wird der übernommene Standort erst nach dem Wiederaufbau nutzbar.
 Für Geschäftsbanken gilt \verweis{art:bankanleihe}.
 
+\absatz{5}Im Standortmenü unter \enquote{Fixkosten} kann jeder eigene Bahnhof
+und Hafen Lastkraftwagen einsetzen. Ein Lkw kostet einmalig zwei Stahl.
+Er erschließt genau einen Produktionsbetrieb außerhalb der Einzugsgebiete
+mit Faktor eins. Nach dem Ende der Fahrt kann der Standort den Wagen neu
+zuweisen. Ein Betrieb erhält je Spieler höchstens eine solche Verbindung.
+\absatz{6}Je versorgtem Zug gilt der günstigste durchgehende Landweg.
+Das erste Feld am Standort kostet einen Diesel. Jedes weitere Feld
+einschließlich des Ziels kostet einen Diesel, der Übergang zwischen zwei
+Gebirgsfeldern drei Diesel. Wasser und Teiche sind unpassierbar.
+
 \grafikTransport
 
 \artikel{art:neutraleanlagen}{Gemeinsame Nutzung neutraler Anlagen}
@@ -346,23 +358,27 @@ Für jeden Lauf müssen alle Einsatzstoffe vorliegen.
 \begin{tabularx}{\linewidth}{lXX}
 \toprule Anlage & Einsatz je Lauf & Ertrag je Lauf\\\midrule
 Fischer & 1 Wolle für die Netze & 1 Fisch\\
-Metzger & 1 Fleisch oder 1 Fisch & 1 Nahrung\\
+Metzgerei & 1 Fleisch oder 1 Fisch & 1 Nahrung\\
 Windmühle & 1 Getreide & 1 Mehl\\
-Bäcker & 1 Mehl & 1 Nahrung (Brot)\\
+Bäckerei & 1 Mehl & 1 Nahrung (Brot)\\
+Brauerei & 2 Getreide & 1 Nahrung\\
+Synthetik-Kohlewerk & 1 Stamm & 1 Kohle (Holzkohle)\\
 Schreiner & 1 Stamm & 2 Bretter\\
-Ziegelbrennerei & 1 Lehm & 1 Ziegel\\
+Ziegelwerk & 1 Lehm & 1 Ziegel\\
 Stahlwerk & 1 Eisen und 1 Kohle & 2 Stahl\\
 Raffinerie & 2 Rohöl & 2 Diesel und 1 Schweröl\\
 Syntheseraffinerie & 3 Kohle & 2 Diesel und 1 Schweröl\\\bottomrule
 \end{tabularx}
 \end{center}
-\absatz{3}Der Metzger hat drei Grundläufe je Zug, jede andere Anlage
-einen. Der Feldfaktor vervielfacht die Grundläufe. Beide Metzgerrezepte
+\absatz{3}Die Metzgerei hat drei Grundläufe je Zug, jede andere Anlage
+einen. Der Feldfaktor vervielfacht die Grundläufe. Beide Rezepte der Metzgerei
 teilen sich das Kontingent. Die Zutat ist je Lauf frei wählbar.
 \absatz{4}Für die Eigenversorgung mahlt die Windmühle örtliches Getreide zu
-Mehl, wenn der Bäcker daraus Brot für den Standort backen kann.
-Der Metzger nutzt zuerst örtliches Fleisch.
-Bei weiterem Bedarf fängt der Fischer mit örtlicher Wolle Fisch für den Metzger.
+Mehl, wenn die Bäckerei daraus Brot für den Standort backen kann.
+Die Brauerei verarbeitet übriges Getreide direkt zu Nahrung.
+Das Synthetik-Kohlewerk liefert aus örtlichen Stämmen Holzkohle, die
+wie abgebaute Kohle zählt. Die Metzgerei nutzt zuerst örtliches Fleisch.
+Bei weiterem Bedarf fängt der Fischer mit örtlicher Wolle Fisch für die Metzgerei.
 Jeder Lauf zur Eigenversorgung beansprucht einen Lauf des Kontingents.
 Die Eigenversorgung darf mehrere verfügbare Läufe nutzen.
 \absatz{5}Freiwillige Produktion nutzt das verbleibende Kontingent. Eine neu
@@ -380,10 +396,16 @@ Bahnhof und Hafen automatisch den folgenden Bedarf unter „Fixkosten“ ein.
 Hauptbahnhof & 3 & 3 Kohle\\
 Bahnhof & 1 & 1 Kohle\\
 Großbahnhof & 2 & 2 Kohle\\
-Hafen & 1 & 2 Schweröl\\
-Großhafen & 2 & 5 Schweröl\\\bottomrule
+Hafen & 1 & 1 Kohle und 1 Schweröl\\
+Großhafen & 2 & 2 Kohle und 2 Schweröl\\\bottomrule
 \end{tabular}
 \end{center}
+Die Tabelle gilt für Dampfloks. Unter \enquote{Fixkosten} öffnet ein Tipp
+auf den Standort die Wahl zwischen Dampflok und Diesellok. Der Wechsel
+gilt sofort oder ab der nächsten eigenen Runde und bleibt bis zur nächsten
+Umstellung bestehen. Eine Diesellok braucht je ersetzter Einheit Kohle
+zwei Diesel. Nahrung und Schweröl bleiben unverändert.
+
 \absatz{2}Der dem Standort zugeordnete verfügbare Abbauertrag darf zunächst
 seine Eigenversorgung decken. Nur der verbleibende Bedarf ist aus dem Vorrat
 zu leisten; nur der verbleibende Ertrag darf dem Vorrat zufließen. Derselbe
@@ -396,7 +418,7 @@ im Plan. Beim erneuten Einplanen des Standorts bleiben einzeln abgewählte
 Läufe ausgesetzt. Im nächsten Zug ist die Versorgung wieder eingeplant.
 \begin{beispiel}
 Ein Viehhof liefert zwei Fleisch und zwei Wolle. Der Fischer erzeugt
-aus einer Wolle einen Fisch. In drei Läufen verarbeitet der Metzger
+aus einer Wolle einen Fisch. In drei Läufen verarbeitet die Metzgerei
 zwei Fleisch und einen Fisch zu drei Nahrung. Damit ist der Nahrungsbedarf
 des Hauptbahnhofs gedeckt. Eine Wolle bleibt übrig.
 \end{beispiel}
@@ -627,8 +649,10 @@ zulässige Laufzeit und der höchste Ringbonus. Die Boni werden nicht addiert.
 Bei einer Belagerung zählen die verbleibenden Anschlüsse. Bereits gehaltene
 Anleihen bleiben auch bei Wertverlust bis zur Ablösung unverändert und belegen weiter ihren Platz.
 Bei Neukauf und Neuverschuldung gelten die aktuellen Grenzen.
-\absatz{4}Bei Ausgabe an die Bank darf das positive Sondervermögen je Anleihe
-höchstens ein Zehntel des Marktwerts des Emittenten betragen. Der Zins muss
+\absatz{4}Bei Ausgabe an die Bank und bei Neuverschuldung darf das positive
+Sondervermögen je Anleihe höchstens ein Zehntel des Marktwerts des Emittenten
+zu Beginn seines Zuges betragen. Bauten aus dem laufenden Zug zählen für
+diese Grenze erst ab dem nächsten eigenen Zug. Der Zins muss
 mindestens dem Leitzins entsprechen. Beim späteren Ankauf durch die Bank
 muss der Zins darüber und der Nennwert unter dieser Grenze liegen.
 
@@ -993,13 +1017,12 @@ Für die Gründung stehen der freie Aufbau sowie die Lernvorlagen
 zur Verfügung. Die freie Konfiguration weist vor Beginn auf fehlende
 Produktionsketten, Versorgung und Hafenzugänge hin.
 
-Die Kartenfamilien Europa und Eurasien sowie Westeros werden nach Öffnen
-ihres Ordners in fünf Größen angeboten. Die Empfehlungen lauten:
-Kompakt für drei bis vier, Klein für drei bis fünf, Mittel für vier bis sechs,
-Groß für fünf bis sieben und Kontinental für sechs bis sieben Spieler.
-Jede Größe lässt weiterhin drei bis sieben Spieler zu. Die Empfehlungen
-betreffen Raumangebot und Weglängen; sie gewährleisten keine geografische
-Gleichheit der Ausgangslagen.
+Globus, die beiden Doppelkontinente und Westeros bieten je sechs Größen
+für drei bis sieben Spieler. Empfohlen werden Kompakt für drei bis vier,
+Klein für drei bis fünf, Mittel für vier bis sechs und Groß für fünf bis
+sieben Spieler. Kontinental und Kontinental erweitert eignen sich für
+sechs bis sieben Spieler. Die erweiterte Variante bietet rund dreimal
+so viel Fläche wie Kontinental und zusätzliche Goldvorkommen.
 
 Das Dreiecksraster vereinfacht Küsten und Gelände. Sehr kleine Inseln können
 entfallen oder als Inselgruppe erscheinen. Größere Karten bewahren mehr

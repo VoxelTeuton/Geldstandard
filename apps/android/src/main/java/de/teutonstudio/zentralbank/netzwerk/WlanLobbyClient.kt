@@ -38,6 +38,8 @@ class WlanLobbyClient(
         ignoreUnknownKeys = false
     }
 
+    suspend fun angebot(): Long? = withContext(Dispatchers.IO) { get<Long?>("/api/v1/angebot") }
+
     suspend fun lesen(): LobbyDto = withContext(Dispatchers.IO) {
         get("/api/v1/lobbies/${endpunkt.lobbyId}")
     }
@@ -92,19 +94,25 @@ class WlanLobbyClient(
         inhalt: String = "",
         token: String? = null,
     ): T {
-        if (endpunkt.host.startsWith("bt:")) {
+        val internet = endpunkt.host.contains("#partie=")
+        val direkt = endpunkt.host.startsWith("direkt:")
+        if (internet || direkt || endpunkt.host.startsWith("bt:")) {
             val kopf = token?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
-            val antwort = BluetoothSpiel.anfragen(endpunkt.host, NetzwerkAnfrage(methode, pfad, kopf, inhalt))
+            val anfrage = NetzwerkAnfrage(methode, pfad, kopf, inhalt)
+            val antwort = if (internet) InternetGast.anfragen(endpunkt.host, anfrage)
+                else if (direkt) DirektNetz.anfragen(endpunkt.host, anfrage)
+                else BluetoothSpiel.anfragen(endpunkt.host, anfrage)
             if (antwort.status !in 200..299) {
                 val grund = runCatching { json.decodeFromString<FehlerAntwortDto>(antwort.inhalt).meldung }.getOrNull()
-                throw IOException(grund ?: "Bluetooth-Anfrage abgelehnt (${antwort.status}).")
+                throw IOException(grund ?: "Netzwerkanfrage abgelehnt (${antwort.status}).")
             }
             return json.decodeFromString(antwort.inhalt)
         }
         val verbindung = (URL(endpunkt.basisUrl + pfad).openConnection() as HttpURLConnection).apply {
             requestMethod = methode
             connectTimeout = 5_000
-            readTimeout = 8_000
+            readTimeout = 45_000
+            instanceFollowRedirects = false
             useCaches = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Accept-Encoding", "gzip")

@@ -4,17 +4,33 @@
 
 Der Spieler führt Mühlheim. Die beiden Nachbarn Lehmau und Eisenfels haben vorbereitete Züge und Angebote. In den ersten drei Runden prüft der Spieler vor jedem Abschluss dieselbe Frage. **Kann ich morgen mein Reich versorgen und weiterbauen, auch wenn niemand liefert?** Ab Runde 4 entscheidet er, ob ihm ein Zeitgewinn das Geld und die Abhängigkeit von einem Vertrag wert ist.
 
-Die [Karte](../core/domain/src/main/resources/karten/tutorial/lotsenbucht.json) und [acht Spielproben](../core/application/src/test/kotlin/de/teutonstudio/zentralbank/anwendung/LotsenbuchtTest.kt) liegen vor. Der Menüpunkt „Spiel lernen“, die Spielerführung und die weiteren Übungen sind für die Umsetzung in der App beschrieben. Die Karte bleibt außerhalb der Zufallsauswahl für normale Partien.
+## In der Android-App spielen
+
+Öffne **Spiel lernen** im Hauptmenü. Tippe auf die gelbe Markierung oder auf die gewünschte Aktion. **Lotsenbucht** zeigt wieder die ganze [Karte](../core/domain/src/main/resources/karten/tutorial/lotsenbucht.json). **Warum?** blendet die Bestandsrechnung ein. Tippe auf eine Ware, um ihre Produktionskette zu sehen. In **Optionen** kannst du den Abschnitt wiederholen oder von vorn beginnen.
+
+Ab Runde 4 kannst du über **Übungen** zehn kurze Aufgaben und vier Vergleiche mit je zwei Spielstilen öffnen. Jede Aufgabe verwendet eine eigene Kopie mit vorbereiteten Vorräten. Über **Anderen Weg ausprobieren** gelangst du zum Beginn von Runde 4. Nach beiden Überfahrten zeigt das Spiel die erreichten Runden und Kontostände nebeneinander.
+
+Bei **Handel und Anleihe** öffnet sich in Runde 6 die animierte Bankenszene. Sie erscheint auch in der Übung **Die Grenze für Anleihen**. Über **Optionen → Anleihen in 3D** kannst du sie jederzeit während der Hauptaufgabe ansehen. Auch im **Regelbuch → Interaktiver Katalog** findest du die Szene jeweils am Ende der Artikel **Zentralbank** und **Geschäftsbank**. Wische mit einem Finger seitwärts zum Drehen oder auf und ab zum Neigen. Spreize zwei Finger über der Presse, um sie bis zu sechsfach zu vergrößern. Verschiebe mit beiden Fingern den Ausschnitt oder ziehe sie zum Verkleinern zusammen. **Draufsicht** zeigt die gegenüberliegenden Eingänge senkrecht von oben. **Zur Vorderansicht** setzt Blickwinkel und Zoom zurück. Beim Drehen des Tablets bleiben Blickwinkel und Zoom erhalten. Im Tutorial schließt **Zur Karte** die Szene, ohne einen Vertrag abzuschließen.
+
+Das [Blender-Skript](../tools/blender/anleiheszene.py) übernimmt Zentralbank, Geschäftsbank, Geldbündel und Anleihe aus den [3D-Modellen des Regelbuchs](../assets/3d/spielbrett/glb). In der [Tutorialszene](../apps/android/src/main/assets/tutorial/anleihe.glb) stehen die größere Zentralbank und die Druckerpresse auf einer Anhöhe. Drehe die Szene, um die Schilder über den beiden Eingängen zu sehen. Das M am Druckertisch zeigt zur Geschäftsbank. Der Geschäftsbanker hält die Anleihe zum Zentralbanker hinauf.
+
+Die Handkurbel treibt zwei gegenläufige Walzen an. Alle sechs Sekunden wiederholt sich die Animation mit zwei Serien von je 20 Scheinen. Auf beiden Seiten steht „Mark“. Der Vertrag legt den Auszahlungsbetrag fest.
+
+Die Lernpartie bleibt beim Wechsel ins Hauptmenü und beim Drehen des Geräts erhalten. Sie liegt während der Sitzung im Arbeitsspeicher. **Frei weiterspielen** legt nach dem Abschluss eine eigene lokale Partie mit zwei Bots an. Die Lotsenbucht bleibt außerhalb der Zufallsauswahl.
+
+## Umfang und weiterführender Entwurf
+
+Die folgenden Abschnitte beschreiben den vollständigen Entwurf. Die App führt durch vorbereitete Standorte und Züge. Sie lässt die Reihenfolge mehrerer Bauten und Verarbeitungen offen. Die Übungen behandeln ausgewählte Entscheidungen. Vollständige Belagerungs- und Bündnisverläufe, alle Varianten der Entschuldung sowie der gesamte Zweitmarkt für Anleihen bleiben weiterführende Aufgaben.
 
 ## So lernt der Spieler
 
 Am Brettrand steht immer **ein Auftrag**. Ein Tipp auf „Ort zeigen“ markiert die passende Ecke, Kante, Fläche oder Zeile im Zugplan. „Warum?“ zeigt die Rechnung mit den eigenen Beständen. Das Brett bleibt bedienbar. Nach der Aktion ersetzt die sichtbare Wirkung den Hinweis.
 
-> **Auftrag** · „Dein Hauptbahnhof braucht drei Brote pro Zug. Wo soll der Bäcker stehen?“
+> **Auftrag** · „Dein Hauptbahnhof braucht drei Brote pro Zug. Wo soll die Bäckerei stehen?“
 >
-> **Vorschau am Außenring** · „Hier backt er ein Brot. Zwei Einheiten Nahrung müsstest du aus dem Lager holen.“
+> **Vorschau am Außenring** · „Ein Backlauf ergibt alle drei Brote. Damit ist der einzige Lauf im Außenring belegt.“
 >
-> **Nach dem Versetzen in den Innenring** · „Hier schafft er alle drei Brote. Im Lager bleiben sechs Einheiten Nahrung für die Küste.“
+> **Nach dem Versetzen in den Innenring** · „Nach drei Broten sind noch zwei Backläufe frei. An beiden Standorten bleiben sechs Einheiten Nahrung im Lager.“
 
 Ackerbau und Windmühle stehen für den Vergleich im ersten Ring. Ein Brot zählt als eine Einheit Nahrung. In Runde 0 sieht der Spieler die Vorschau für den nächsten Zug. Die erste Produktion folgt in Runde 1.
 
@@ -27,7 +43,7 @@ Die Lotsenbucht hat feste Himmelsrichtungen, Radius 13, 499 Geländedreiecke und
 | Ort · Gitterecke (x, y) | Was hier zu entdecken ist |
 |---|---|
 | Mühlheim (−10, 0) | Ebene, Wald und Kohle direkt am Hauptbahnhof. Lehm liegt im Westen, Eisenerz und eine zweite Kohlequelle im Norden, Rohöl im Osten. Der Teich im Nordwesten ermöglicht Fischfang. |
-| Lehmau (0, −12) | Lehmgrube und Brennerei liefern Ziegel. Viehhof und Metzger zeigen, wie der Nachbar ohne Brot auskommt. |
+| Lehmau (0, −12) | Lehmgrube und Brennerei liefern Ziegel. Viehhof und Metzgerei zeigen, wie der Nachbar ohne Brot auskommt. |
 | Eisenfels (10, 0) | Eisenmine und Stahlwerk liefern Baustahl. Förster und Schreiner liefern Bretter für ein befristetes Angebot. Seine Schiene endet bei (2, 0). |
 | Pass (0, 0) | Fünf Schienen von Mühlheim. Die letzte Kante nach Osten öffnet beiden Seiten den Zugang zu einer neutralen Anlage. |
 | Westkai (−6, 8) | Vier Schienen nach Südosten. Hier erreicht die Bahn eine zulässige Hafenecke am offenen Meer. |
@@ -37,7 +53,7 @@ Die Lotsenbucht hat feste Himmelsrichtungen, Radius 13, 499 Geländedreiecke und
 
 ## Gründung und drei Runden Subsistenz
 
-**Runde 0 · Standort wählen.** Der Spieler setzt den Hauptbahnhof, zieht vier Schienen zum Westkai und fünf zum Pass. Er platziert die fünf freien Betriebe auf Dreiecken. Ackerbau, Windmühle, Bäcker, Kohlemine und Förster liegen im Beispiel im ersten Ring. Die vier Ringe liefern die Faktoren 3, 2, 2 und 1. Beim Bäckervergleich zeigt der Zugplan bereits die Folgen für Runde 1. Vor dem Bestätigen kann der Spieler noch umplanen.
+**Runde 0 · Standort wählen.** Der Spieler setzt den Hauptbahnhof, zieht vier Schienen zum Westkai und fünf zum Pass. Er platziert die fünf freien Betriebe auf Dreiecken. Ackerbau, Windmühle, Bäckerei, Kohlemine und Förster liegen im Beispiel im ersten Ring. Die vier Ringe liefern die Faktoren 3, 2, 2 und 1. Beim Vergleich der Bäckereistandorte zeigt der Zugplan bereits die Folgen für Runde 1. Vor dem Bestätigen kann der Spieler noch umplanen.
 
 In mk3 hat jeder nach der Gründung **einen Zugplan je Runde**. Die folgenden Aufgaben führen durch diesen Plan. Die Rundennummern beschreiben einen möglichen Lösungsweg. Freie Schritte lassen sich umstellen. „Abschluss prüfen“ kontrolliert Konto, Bestände je Bereich, Reservierungen, Lager und offene Vereinbarungen. „Zug beenden“ bucht den Plan gemeinsam. Nach dem letzten Spieler folgen die Rundenwerte.
 
@@ -47,8 +63,8 @@ In mk3 hat jeder nach der Gründung **einen Zugplan je Runde**. Die folgenden Au
 
 | Rechnung | Was wird abgebucht? | Woher kommt es? |
 |---|---|---|
-| Hauptbahnhof · jeden Zug | 3 Nahrung + 3 Kohle | 3 Getreide → 3 Mehl → 3 Brote. Die erste Kohlemine liefert genau 3 Kohle. Beides fließt direkt in die Versorgung. |
-| Wirtschaftsgebäude · einmal je Bau | 3 Bretter + 2 Ziegel | Der Förster im ersten Ring liefert 3 Stämme pro Zug. Der Schreiner verarbeitet jeden Stamm zu 2 Brettern. Ziegel entstehen aus Lehm in der Brennerei. |
+| Hauptbahnhof · jeden Zug | 3 Nahrung + 3 Kohle | 1 Getreide → 2 Mehl → 3 Brote. Von der Ernte bleiben 2 Getreide übrig. Die erste Kohlemine liefert genau 3 Kohle. Beides fließt direkt in die Versorgung. |
+| Lehmmine · einmal je Bau | 3 Bretter + 2 Ziegel | Der Förster im ersten Ring liefert 3 Stämme pro Zug. Der Schreiner verarbeitet jeden Stamm zu 2 Brettern. Ziegel entstehen aus Lehm in der Brennerei. |
 | Schiene · einmal je Kante | 1 Brett + 1 Stahl | Die Stahlfabrik macht aus 1 Eisen und 1 Kohle 2 Stahl. Der Spieler markiert Kohle als Rohstoff mit zwei Verwendungen. |
 
 > „Im Lager liegen noch sechs Kohle. Wie viel hat die Mine heute **zusätzlich** zum Verbrauch des Hauptbahnhofs geliefert?“
@@ -93,14 +109,15 @@ Beide Wege beginnen mit demselben Spielstand. Der Spieler kann jedes Angebot abl
 
 | Aufgabe | Aus eigener Kraft | Mit Handel und Anleihe |
 |---|---|---|
-| Nahrung für die Küste | Runde 4 Viehhof, Runde 5 Metzger. Ab jetzt liefern zwei Läufe die beiden zusätzlichen Einheiten Nahrung für die Häfen. | Runde 4 eine Einheit Stahl für 10 Mark verkaufen. 3 Bretter für 15 Mark und 2 Ziegel für 8 Mark kaufen. Beide Betriebe sofort bauen. 27 Mark bleiben. |
+| Stahl für die Ölanlagen | In den Runden 4–7 je zwei Läufe im Stahlwerk einplanen, in Runde 8 einen Lauf. Beide Bohrtürme und die Raffinerie kosten jeweils 5 Stahl. | In den Runden 4–8 je zwei Läufe einplanen. Damit reicht der Stahl auch für den Verkauf und die beiden Exporte. |
+| Nahrung für die Küste | Runde 4 Viehhof, Runde 5 Metzgerei. Ab jetzt liefern zwei Läufe die beiden zusätzlichen Einheiten Nahrung für die Häfen. | Runde 4 eine Einheit Stahl für 10 Mark verkaufen. 3 Bretter für 15 Mark und 2 Ziegel für 8 Mark kaufen. Beide Betriebe sofort bauen. 27 Mark bleiben. |
 | Treibstoff vorbereiten | Runde 6 Bohrturm, Runde 7 Raffinerie. Je 2 Rohöl ergeben 1 Schweröl und 2 Diesel. | Runde 5 nochmals 3 Bretter und 2 Ziegel für zusammen 23 Mark kaufen. Bank und Bohrturm bauen. Runde 6 eine Anleihe über 10 Mark zu 2 % mit zwei Zinsrunden zeichnen. 1 Brett und 2 Ziegel für zusammen 14 Mark kaufen. Raffinerie bauen. |
-| Westkai eröffnen | Runde 8 einmal Stahl herstellen. Hafen und Schiff bauen. | Runde 6 zweimal Stahl herstellen. Hafen und Schiff bauen. Das Konto steht bei 0 Mark. |
+| Westkai eröffnen | In Runde 8 Hafen und Schiff bauen. | In Runde 6 Hafen und Schiff bauen. Das Konto steht bei 0 Mark. |
 | Ölholm anschließen | Runde 9 den Frachter zuweisen und den Inselhafen über See bauen. Der Seeweg bindet Schiff und Liegeplätze. | Runde 7 zur Insel fahren. Bei 4 Mark Marktpreis kostet der erste importierte Ziegel mit einem Hafenpunkt 5,20 Mark, mit zwei Punkten 4,60 Mark. Eine Einheit Stahl exportieren, um den ersten Zins zu decken. |
 | Beide Häfen drei Züge versorgen | Runden 10–12. Erst den Inselbohrturm bauen, dann das Lager erweitern und zwei Raffinerieläufe einplanen. Den letzten Zug ohne Hilfen abschließen. | Runden 8–10. Dieselben Bauten und Abläufe. Eine weitere Einheit Stahl exportieren, den zweiten Zins und danach die Tilgung decken. |
 | Ergebnis | Ziel in Runde 12 mit **40 Mark** und ohne Handel oder Kredit. | Ziel in Runde 10 mit **5,32 Mark** nach vollständiger Tilgung. |
 
-**Platz für die Vorräte.** In geraden Runden verarbeitet der Schreiner zwei Stämme, in ungeraden einen. Unverarbeitete Stämme belegen Lagerplätze. Bis zum Lagerausbau kann der Spieler überschüssige Stämme ohne Exportpreis entsorgen.
+**Platz für die Vorräte.** In geraden Runden verarbeitet der Schreiner zwei Stämme, in ungeraden einen. Getreide und unverarbeitete Stämme belegen Lagerplätze. Bis zum Lagerausbau kann der Spieler überschüssiges Getreide und bei Bedarf Stämme entsorgen.
 
 **Neue Standorte, dieselbe Rechnung.** Beim Westkai öffnet sich die vertraute Gegenüberstellung aus Runde 1. Ein Hafen kostet einmalig 1 Brett, 2 Ziegel und 2 Stahl, der Frachter 2 Stahl. Jeder Hafen braucht ab dem Folgezug 1 Nahrung, 1 Kohle und 1 Schweröl je Zug. Für die Überfahrt am Westkai **Küste oder Hafen** wählen und die freie Küstenecke auf Ölholm antippen. Ein Zug mit einem Hafen und drei Züge mit beiden Häfen benötigen zusammen 7 Schweröl. Die Übungsreserve deckt diesen Bedarf.
 
@@ -114,7 +131,7 @@ Alle Übungen gehören zum vollständigen Lernprogramm. Sie öffnen sich beim pa
 
 | Anlass | Entscheidung und Erfolgskriterium |
 |---|---|
-| Nach der Subsistenz | Am Teich einen Viehhof mit Faktor zwei, Fischer und Metzger vergleichen. Aus zwei Fleisch und einem Fisch entstehen drei Nahrung, eine Wolle bleibt. Beide Rezepte teilen sich das Laufkontingent. |
+| Nach der Subsistenz | Am Teich einen Viehhof mit Faktor zwei, Fischer und Metzgerei vergleichen. Aus zwei Fleisch und einem Fisch entstehen drei Nahrung, eine Wolle bleibt. Beide Rezepte teilen sich das Laufkontingent. |
 | Erste Unterschrift | Ein eigenes Angebot aus gebuchtem Vorrat einstellen, Reservierung prüfen, Gegenangebot ändern oder zurückziehen. Einen öffentlichen Teilverkauf mit Mindestabnahme durchführen. Direkte Bot-Angebote laufen zum Zugende des Bots aus, öffentliche zum Rundenende. Zwei Geschäfte zu unterschiedlichen Stückpreisen zeigen deren ungewichtetes Mittel. |
 | Erste volle Lageranzeige | Bei 81 von 80 Einheiten zwischen Verkauf, Export, zusätzlichem Lager mit 40 Plätzen und zulässiger Entsorgung entscheiden. Ware verlagern und die Gebühr für Schienen und Seestrecke vergleichen. Erfolg bei gedeckten Lagern in jedem Bereich. |
 | Bahn am Pass | Die Lücke schließen. Außerhalb der Einzugsgebiete bietet eine Bank direkt am eigenen Gleis einen Platz für höchstens zwei Runden. Prüfen, wer darauf zugreifen kann. Anschließend Bahnhof und Aufwertung vergleichen. Größerer Einzug, mehr Abzweigungen und höhere Fixkosten beeinflussen den Nutzen. Bei Abriss werden Baukosten nicht erstattet. |
@@ -138,10 +155,13 @@ Ab Runde 4 bietet das Spiel „Anderen Weg ausprobieren“ an. Zwei Versuche beg
 
 **Abschluss.** Drei aufeinanderfolgende eigene Zugabschlüsse mit offener Inselroute und gedeckten Pflichten ab dem ersten Unterhaltszug erfüllen den Auftrag. Eine Unterbrechung startet nur diese Zählung neu. Danach stehen offene Übungen, der Strategievergleich und freies Weiterspielen zur Wahl. Den regulären Sieg erringt der letzte verbliebene Spieler.
 
-**Prüfstand.** Die Tests vergleichen Bäckerstandorte, fehlenden Lehm und vorgezogene Bauten, prüfen die Versorgung im Folgezug, spielen beide Wirtschaftswege ab Runde 0 durch und prüfen den gemeinsamen Bankplatz und den diplomatischen Weg in einer getrennten Kopie. Weitere Übungsstände, Blockaden und die Lernhinweise sind Entwurf.
+## Prüfung
+
+Die [Spielproben](../core/application/src/test/kotlin/de/teutonstudio/zentralbank/anwendung/LotsenbuchtTest.kt) testen das Regelwerk. Die [Tests der Lernpartie](../core/application/src/test/kotlin/de/teutonstudio/zentralbank/anwendung/LernpartieTest.kt) spielen beide Wege, die Vorschauen, die Übungen und die Strategievarianten durch. Der [Android-Test](../apps/android/src/androidTest/java/de/teutonstudio/zentralbank/spielui/LernpartieUiTest.kt) startet am Hauptmenü, tippt beide Wege durch und prüft den Übergang in die freie Partie.
 
 ```bash
-./gradlew :core:application:test --tests '*LotsenbuchtTest'
+./gradlew :core:application:test --tests '*LotsenbuchtTest' --tests '*Lern*Test'
+./gradlew -Pgeraetetest=true :apps:android:assembleDebug :apps:android:assembleDebugAndroidTest
 ```
 
 ### Belagerung und Vertragsabschluss üben

@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.fachlogik.auswertung
 
 import kotlinx.serialization.Serializable
+import de.teutonstudio.zentralbank.fachlogik.modell.Kugelnetz
 import de.teutonstudio.zentralbank.fachlogik.modell.rezept
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
@@ -99,9 +100,9 @@ object KartenAuswertung {
     /** Land und Wasser bilden jeweils einen zusammenhängenden Abschnitt mit 2 bis 4 Feldern. */
     fun istHafenstandort(ecke: KartenEcke, istLand: (KartenFeld) -> Boolean): Boolean {
         val felder = angrenzendeFelder(ecke)
-        if (felder.size != 6) return false
-        val ring = BooleanArray(6) { istLand(felder[imUhrzeigersinn[it]]) }
-        if (ring.count { it } !in 2..4) return false
+        if (felder.size !in 5..6) return false
+        val ring = BooleanArray(felder.size) { istLand(felder[if (ecke.kugel) it else imUhrzeigersinn[it]]) }
+        if (ring.count { it } !in 2..ring.size - 2) return false
         // Genau zwei Übergänge schließen auch getrennte Inseln und einzelne Buchten aus.
         return ring.indices.count { ring[it] != ring[(it + 1) % ring.size] } == 2
     }
@@ -206,6 +207,7 @@ object KartenAuswertung {
                 einzugsEntfernungen(karte, gebaeude.position, karte.radiusFuer(gebaeude.typ)).forEach { (feld, ring) ->
                     anschluss(feld, gebaeude, karte.faktor(gebaeude.typ, ring))
                 }
+                gebaeude.fuhrpark.fahrten.forEach { anschluss(it.ziel, gebaeude, 1) }
             }
         if (karte.gitterringe) gleise.filter { it.anfang in verbunden }.forEach { gleis ->
             angrenzendeFelder(gleis).forEach { feld ->
@@ -359,7 +361,7 @@ object KartenAuswertung {
                 belegung.zustand == BauwerkZustand.INTAKT
         }
         .map { belegung ->
-            VerwaltungsStandort(belegung.position, belegung.typ, belegung.typ.versorgungsbedarf(erhoehterHafenbedarf))
+            VerwaltungsStandort(belegung.position, belegung.typ, belegung.bedarf(erhoehterHafenbedarf))
         }
         .sortedBy { it.ecke }
         .toList()
@@ -420,6 +422,7 @@ object KartenAuswertung {
         land: Set<KartenFeld>, gitterringe: Boolean, ecke: KartenEcke, radius: Int,
     ): Map<KartenFeld, Int> {
         if (gitterringe) {
+            if (ecke.kugel) return Kugelnetz.umkreis(ecke, radius).filter { it in land }.associateWith(ecke::ring)
             val mitte = ecke.y / 2
             val spalte = (ecke.x - mitte) / 2
             return buildMap {
@@ -511,7 +514,7 @@ object KartenAuswertung {
      * Zwischenkanten und die Rücksuche des bereits erreichten Feldes. */
     private fun kantenNachbarn(feld: KartenFeld): List<KartenFeld> {
         val sicher = Int.MAX_VALUE / 8
-        if (feld.zeile !in -sicher..sicher || feld.spalte !in -sicher..sicher) {
+        if (feld.kugel || feld.zeile !in -sicher..sicher || feld.spalte !in -sicher..sicher) {
             // Das bestehende geprüfte Überlaufverhalten bei extremen Koordinaten
             // bleibt über die ursprüngliche Topologie erhalten.
             return feld.kanten().flatMap { angrenzendeFelder(it) }
@@ -578,6 +581,9 @@ object KartenAuswertung {
                     gebaeude.position !in blockierteHaefen
             }
             .mapNotNull { gebaeude ->
+                if (gebaeude.fuhrpark.fahrten.any { it.ziel == feld }) {
+                    return@mapNotNull TransportAnschluss(gebaeude.position, 1, emptyList())
+                }
                 val ring = if (karte.gitterringe) gebaeude.position.ring(feld)
                     else einzugsEntfernungen(karte, gebaeude.position, gebaeude.typ.einzugsRadius)[feld] ?: return@mapNotNull null
                 val faktor = karte.faktor(gebaeude.typ, ring)

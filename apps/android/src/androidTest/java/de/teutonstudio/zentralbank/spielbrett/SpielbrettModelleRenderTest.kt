@@ -23,6 +23,66 @@ import java.util.concurrent.atomic.AtomicReference
 
 class SpielbrettModelleRenderTest {
     @Test
+    fun kutscheUndLadungBleibenNachUmsortierungDerTransformationenZusammen() = runBlocking(Dispatchers.Main) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val egl = createEglContext()
+        val engine = createEngine(egl)
+        val materialien = engine.createMaterialLoader(context)
+        val loader = engine.createModelLoader(context)
+        val pool = SpielbrettModelle(loader, materialien)
+        val manager = engine.transformManager
+        val wagen = SpielbrettModellAsset.LASTKUTSCHE
+        val ware = SpielbrettModellAsset.ROHSTOFF_WOLLE
+        val platzhalter = IntArray(2) { engine.entityManager.create() }
+        try {
+            pool.laden(context, setOf(wagen, ware))
+            val ladung = requireNotNull(pool.nehmen(ware))
+            platzhalter.forEach { manager.create(it) }
+            val kutsche = requireNotNull(pool.nehmen(wagen))
+            val skala = wagen.massstabFuerGrundflaeche(FAHRZEUG_LAENGE)
+            val kurs = io.github.sceneview.math.Rotation(0f)
+            kutsche.aktualisieren(Position(0f), kurs, Scale(skala), Color.White, null)
+            val vorher = manager.getInstance(kutsche.entity)
+
+            // Wie beim Nachladen von Kartenobjekten ordnet Filament seine Tabelle
+            // ohne einen Aufruf von SceneViews Node.destroy() um. Die alten Plätze
+            // gehören danach anderen Objekten und dürfen nicht beschrieben werden.
+            platzhalter.forEach { manager.destroy(it) }
+            platzhalter.forEach { manager.create(it) }
+            assertNotEquals(vorher, manager.getInstance(kutsche.entity))
+
+            fun ort(node: SpielbrettModelle.ModellNode): Position {
+                val mesh = node.renderableNodes.single()
+                val matrix = manager.getWorldTransform(manager.getInstance(mesh.entity), FloatArray(16))
+                return Position(matrix[12], matrix[13], matrix[14])
+            }
+            fun fahre(lage: Fahrzeuglage) {
+                val ladeflaeche = lage.versetzt(-.465f * skala, .555f * skala)
+                kutsche.aktualisieren(lage.ort, lage.drehung, Scale(skala), Color.White, null, ausrichtung = lage.ausrichtung)
+                ladung.aktualisieren(ladeflaeche, lage.drehung, Scale(.16f), Color.White, null, ausrichtung = lage.ausrichtung)
+                assertEquals(ladeflaeche, ort(ladung))
+                assertEquals(lage.ort, ort(kutsche))
+            }
+            fahre(Fahrzeuglage(Position(3f, 4f, 5f), Position(x = 1f)))
+            // Auf der Kugel folgt auch die Hochachse des Gespanns der Oberfläche.
+            fahre(Fahrzeuglage(Position(0f, 0f, 60f), Position(x = 1f), Position(z = 1f)))
+            val matrix = manager.getWorldTransform(manager.getInstance(kutsche.entity), FloatArray(16))
+            assertEquals(skala, matrix[6], .0001f)
+            for (id in platzhalter) {
+                val andere = manager.getTransform(manager.getInstance(id), FloatArray(16))
+                assertEquals(Position(), Position(andere[12], andere[13], andere[14]))
+            }
+        } finally {
+            platzhalter.forEach { engine.destroyEntity(it); engine.entityManager.destroy(it) }
+            pool.vorAssetFreigabeAufraeumen()
+            loader.destroy()
+            materialien.destroy()
+            engine.destroy()
+            egl.destroy()
+        }
+    }
+
+    @Test
     fun turmDrehtUnabhaengigUndKehrtNachAusleiheZurueck() = runBlocking(Dispatchers.Main) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val egl = createEglContext()

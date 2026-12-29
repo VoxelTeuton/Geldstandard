@@ -116,13 +116,13 @@ class SpielbrettRevisionLastTest {
             assertEquals(1024, modell.feldObjekte.size)
             Log.i("UI_LASTTEST", "spielbrett_1024_metadaten_revisionen=${zeiten.size} median_ms=${zeiten.sorted()[zeiten.size / 2]} max_ms=${zeiten.max()}")
             val gruppe = objekte.filter { it.typ.spieler == ziel.typ.spieler }
-            assertTrue(sichtbar("${gruppe.size} Objektdetails"))
+            assertTrue(sichtbar("${gruppe.size} Strategiehinweise"))
             val letztes = gruppe.last()
             var scrolls = 0
             while (!sichtbar(letztes.typ.name) && scrolls++ < 60) {
                 var gescrollt = false
                 mitKnoten { nodes ->
-                    val liste = nodes.single { "Angeheftete Objektdetails" in
+                    val liste = nodes.single { "Angeheftete Strategiehinweise" in
                         it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
                     gescrollt = liste.config.getOrNull(SemanticsActions.ScrollBy)?.action
                         ?.invoke(0f, liste.boundsInWindow.height * .8f) == true

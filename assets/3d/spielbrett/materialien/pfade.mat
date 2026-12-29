@@ -1,0 +1,120 @@
+material {
+    name : BrettPfade,
+    shadingModel : unlit,
+    vertexDomain : device,
+    variables : [ mass, form ],
+    parameters : [ { type : float, name : dichte } ],
+    blending : transparent,
+    depthWrite : true,
+    depthCulling : true,
+    culling : none,
+    requires : [ color, custom0, custom1 ]
+}
+
+// Die Endpunkte bleiben in Brettkoordinaten. Erst mit der aktuellen
+// Kamera des Geländes erhalten die Vierecke ihre Breite in Bildpunkten.
+vertex {
+    // PfadForm in Pfadnetz.kt
+    const float LINIE = 0.0, PFEIL = 1.0, AUSSPARUNG = 2.0, KREIS = 3.0;
+    const float SCHRAFFUR = 4.0, AUSWAHL = 5.0, FAHRTRICHTUNG = 6.0;
+
+    void materialVertex(inout MaterialVertexInputs material) {
+        highp mat4 m = getClipFromWorldMatrix() * getWorldFromModelMatrix();
+        highp vec4 a = m * vec4(getPosition().xyz, 1.0);
+        highp vec4 b = m * vec4(getCustom0().xyz, 1.0);
+        highp vec2 halb = getResolution().xy * 0.5;
+        highp vec2 p = halb * a.xy / max(a.w, 0.001);
+        highp vec4 stil = getCustom1();
+        highp vec2 ecke = stil.xy;
+        float dp = materialParams.dichte;
+        float art = getCustom0().w;
+        // Transparente Kreise schreiben vor den
+        // Linien nur die Tiefe. Pfeile und Truppenringe bleiben darüber.
+        float z = -0.5;
+        material.form = vec4(art, 0.0, 0.0, 0.0);
+        material.mass = vec4(0.0);
+        bool sichtbar = a.w > 0.001;
+        if (art == LINIE || art == AUSWAHL || art == PFEIL || art == FAHRTRICHTUNG) {
+            highp vec2 delta = halb * b.xy / max(b.w, 0.001) - p;
+            highp float l = length(delta);
+            highp vec2 richtung = delta / max(l, 0.001);
+            highp vec2 quer = vec2(richtung.y, -richtung.x);
+            sichtbar = sichtbar && b.w > 0.001 && l > 0.001;
+            if (art == PFEIL || art == FAHRTRICHTUNG) {
+                bool marsch = art == PFEIL;
+                float r = min(8.0 * dp, l * 0.35);
+                sichtbar = sichtbar && (!marsch || l >= 3.0 * dp);
+                vec2 breite = marsch ? vec2(0.68, 0.82) * r : vec2(5.0) * dp;
+                float rand = (marsch ? stil.z : 1.5) * dp;
+                vec2 lokal = ecke * (breite + rand + 0.5);
+                p += richtung * ((marsch ? l * 0.5 : l - breite.x) + lokal.x) + quer * lokal.y;
+                material.mass = vec4(lokal, breite);
+                material.form.y = rand;
+                z = -0.94;
+            } else {
+                float r = stil.z * dp;
+                highp float x = mix(-r - 0.5, l + r + 0.5, 0.5 * (ecke.x + 1.0));
+                float y = ecke.y * (r + 0.5);
+                p += richtung * x + quer * (y + stil.w * dp);
+                material.mass = vec4(x, y, l, r);
+                if (art == AUSWAHL) z = -0.94;
+            }
+        } else if (art == AUSSPARUNG || art == KREIS) {
+            highp vec4 rechts = a + m[0] * stil.z;
+            highp vec4 unten = a + m[2] * stil.z;
+            highp float r = max(stil.w * dp, max(
+                length(halb * rechts.xy / max(rechts.w, 0.001) - p),
+                length(halb * unten.xy / max(unten.w, 0.001) - p)));
+            float rand = getCustom0().x * dp;
+            vec2 versatz = ecke * (r + rand + 0.5);
+            material.mass = vec4(versatz, r, rand);
+            p += versatz;
+            z = art == AUSSPARUNG ? -0.8 : -0.94;
+        } else {
+            material.mass.xy = p / dp;
+        }
+        highp vec4 ort = sichtbar ? vec4(p / halb, z, 1.0) : vec4(3.0, 3.0, 0.0, 1.0);
+        material.clipSpaceTransform = mat4(vec4(0.0), vec4(0.0), vec4(0.0), ort);
+    }
+}
+
+fragment {
+    const float LINIE = 0.0, PFEIL = 1.0, AUSSPARUNG = 2.0, KREIS = 3.0;
+    const float SCHRAFFUR = 4.0, AUSWAHL = 5.0, FAHRTRICHTUNG = 6.0;
+
+    // Abstand zum Dreiecksrand für gleichmäßig dicke Einfassungen auch an der Spitze.
+    float pfeilrand(vec2 p, vec2 breite, bool offen) {
+        vec2 seite = vec2(-2.0 * breite.x, breite.y);
+        vec2 q = vec2(p.x - breite.x, abs(p.y));
+        float t = clamp(dot(q, seite) / dot(seite, seite), 0.0, 1.0);
+        float abstand = length(q - t * seite);
+        if (offen) return abstand;
+        float basis = p.x + breite.x;
+        return min(abstand, length(vec2(basis, max(0.0, q.y - breite.y))))
+               * sign(max(-basis, dot(q, vec2(seite.y, -seite.x))));
+    }
+
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec4 m = variable_mass;
+        float art = round(variable_form.x);
+        vec4 farbe = getColor();
+        float rand = -1.0;
+        if (art == LINIE || art == AUSWAHL) {
+            rand = length(vec2(m.x - clamp(m.x, 0.0, m.z), m.y)) - m.w;
+        } else if (art == PFEIL || art == FAHRTRICHTUNG) {
+            rand = pfeilrand(m.xy, m.zw, art == FAHRTRICHTUNG) - variable_form.y;
+        } else if (art == AUSSPARUNG || art == KREIS) {
+            float abstand = length(m.xy) - m.z;
+            rand = m.w > 0.0 ? abs(abstand) - m.w : abstand;
+            if (art == AUSSPARUNG && rand > 0.0) discard;
+        } else if (art == SCHRAFFUR) {
+            if (mod(m.x - m.y, 6.0) < 1.63) farbe = vec4(0.87, 0.84, 0.75, 0.47);
+        }
+        if (rand >= 0.5) discard;
+        farbe.a *= clamp(0.5 - rand, 0.0, 1.0);
+        // Unbeleuchtete Spielerfarben vor der Tonwertkorrektur der Szene.
+        vec3 linear = pow(farbe.rgb, vec3(2.2));
+        material.baseColor = vec4(linear * (0.65 + 0.35 * linear) * farbe.a, farbe.a);
+    }
+}

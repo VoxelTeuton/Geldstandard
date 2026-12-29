@@ -2,6 +2,7 @@
 
 Im Projektstamm mit blender -b --factory-startup --python tools/blender/menue_icons.py starten.
 """
+import sys
 from pathlib import Path
 
 import bpy
@@ -11,12 +12,14 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELLE = ROOT / "assets/3d/spielbrett/glb"
 AUSGABE = ROOT / "apps/android/src/main/res/drawable"
 GRUPPEN = {
-    "wirtschaftseinheit": ("bohrinsel", "bohrturm", "eisenmine", "foerster", "geschaeftsbank", "kohlemine",
+    "wirtschaftseinheit": ("bohrinsel", "bohrturm", "eisenmine", "foerster", "geschaeftsbank", "goldmine", "kohlemine",
                            "lehmmine", "raffinerie", "schreiner", "stahlfabrik", "synthetik_raffinerie",
-                           "viehhof", "ziegelbrenner", "angler", "lager"),
+                           "viehhof", "ziegelbrenner", "angler", "lager", "metzger", "feld",
+                           "windmuehle", "brauerei", "synthetik_kohlewerk", "baecker"),
     "verwaltungsstandort": ("bahnhof", "grossbahnhof", "hafen", "grosshafen", "hauptbahnhof"),
     "handelslinie": ("eisenbahnlinie", "frachtschiff"),
-    "katalog": ("mark", "panzer", "kriegsschiff", "zentralbank"),
+    "katalog": ("mark", "panzer", "kriegsschiff", "zentralbank", "bank", "lagerhuette",
+                "grube", "marktplatz", "grossmarktplatz", "steg"),
 }
 
 
@@ -39,13 +42,27 @@ def rendern():
     sonne.rotation_euler = Vector((0.6, 0.45, -1)).to_track_quat("-Z", "Y").to_euler()
     sonne.data.energy = 3.2
     sonne.data.angle = 0.15
-    bpy.ops.object.camera_add(location=(4, -10, 7))
+    bpy.ops.object.light_add(type="POINT", location=(-.25, -.145, .650))
+    stollenlicht = bpy.context.object
+    stollenlicht.data.energy = .55
+    stollenlicht.data.shadow_soft_size = .105
+    bpy.ops.object.light_add(type="POINT", location=(-.23, .108, .535))
+    lorenlicht = bpy.context.object
+    lorenlicht.data.energy = .27
+    lorenlicht.data.shadow_soft_size = .06
+    bpy.ops.object.camera_add()
     kamera = szene.camera = bpy.context.object
-    kamera.rotation_euler = (-kamera.location).to_track_quat("-Z", "Y").to_euler()
     kamera.data.type = "ORTHO"
+    auswahl = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for gruppe, namen in GRUPPEN.items():
         for name in namen:
+            if auswahl and name not in auswahl:
+                continue
             modell = {"lehmmine": "lehmine", "mark": "katalog_mark"}.get(name, name)
+            # Licht unter dem Dach lässt Schwellen und Gefälle auch im kleinen Symbol erkennen.
+            stollenlicht.hide_render = lorenlicht.hide_render = not modell.endswith("mine")
+            kamera.location = (1.1, -9, 6.4) if modell.endswith("mine") else (4, -10, 7)
+            kamera.rotation_euler = (-kamera.location).to_track_quat("-Z", "Y").to_euler()
             bpy.ops.import_scene.gltf(filepath=str(MODELLE / f"{modell}.glb"))
             objekte = list(bpy.context.selected_objects)
             bpy.context.view_layer.update()

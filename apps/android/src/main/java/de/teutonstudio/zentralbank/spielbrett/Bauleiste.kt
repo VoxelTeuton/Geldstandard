@@ -122,9 +122,12 @@ internal fun Bauleiste(
         seefahrt = false
         if (bau.von == null) bau.auswahlBeenden()
         bau.tippen(ziel)
-        val mitte = requireNotNull(probe.karte).hexagon.zentrum
-        val punkt = ziel.brettPunkt(mitte)
-        kamera.setzeFokus(punkt.x, punkt.z)
+        val hexagon = requireNotNull(probe.karte).hexagon
+        if (hexagon.kugel) kamera.setze(ziel.kugelMitte().kugelBlick(kamera.transformation,hexagon.kugelnetz.seite/2f))
+        else {
+            val punkt = ziel.brettPunkt(hexagon.zentrum)
+            kamera.setzeFokus(punkt.x, punkt.z)
+        }
     }
     if (bau.details) BauplanDialog(bau, plan, stand, ebene.aktiv, beschaffen, handel, ausLager, zukauf)
 }

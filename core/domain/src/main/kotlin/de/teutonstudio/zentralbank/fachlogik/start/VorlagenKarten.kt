@@ -53,7 +53,11 @@ object VorlagenKarten {
         BauteilTyp.FOERSTER -> "Förster"
         BauteilTyp.ANGLER -> "Fischer"
         BauteilTyp.WINDMUEHLE -> "Windmühle"
-        BauteilTyp.BAECKER -> "Bäcker"
+        BauteilTyp.ZIEGELBRENNER -> "Ziegelwerk"
+        BauteilTyp.STAHLFABRIK -> "Stahlwerk"
+        BauteilTyp.SYNTHETIK_KOHLEWERK -> "Synthetik-Kohlewerk"
+        BauteilTyp.BAECKER -> "Bäckerei"
+        BauteilTyp.METZGER -> "Metzgerei"
         else -> name.lowercase().split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
     }
 
@@ -65,10 +69,12 @@ object VorlagenKarten {
             "Ertrag und Außenhandel nur über einen intakten Weg zum eigenen Hauptbahnhof."
         BauteilTyp.ANGLER -> "Benötigt Wolle für die Netze und einen Teich oder eine Küste."
         BauteilTyp.FOERSTER -> "Liefert im Wald je Standortfaktor einen Stamm."
+        BauteilTyp.BRAUEREI -> "Verarbeitet zwei Getreide direkt zu einer Nahrung."
+        BauteilTyp.SYNTHETIK_KOHLEWERK -> "Verkohlt einen Stamm zu Holzkohle. Diese zählt als eine Kohle."
         BauteilTyp.SCHREINER -> "Verarbeitet je Lauf einen Stamm zu zwei Brettern für Gebäude und Schienen."
         BauteilTyp.ACKERBAU -> "Liefert auf einer Ebene je Standortfaktor eine Einheit Getreide."
-        BauteilTyp.WINDMUEHLE -> "Mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl."
-        BauteilTyp.BAECKER -> "Backt je Lauf aus einem Mehl ein Brot. Das zählt als eine Nahrung."
+        BauteilTyp.WINDMUEHLE -> "Mahlt je Lauf 1 Getreide zu 2 Mehl."
+        BauteilTyp.BAECKER -> "Backt je Lauf aus 2 Mehl 3 Brote. Das ergibt 3 Nahrung."
         BauteilTyp.METZGER -> "Verarbeitet je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Drei Läufe je Faktor."
         BauteilTyp.GESCHAEFTSBANK ->
             "Gewährt jedem angeschlossenen Spieler einen Platz für eine Bankanleihe."

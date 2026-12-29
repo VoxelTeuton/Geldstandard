@@ -9,7 +9,9 @@ const val KARTEN_FORMAT_VERSION_MIT_VORKOMMEN = 4
 const val AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION = 3
 
 /**
- * Hexagonaler Kartenausschnitt eines unbegrenzten Dreiecksgitters.
+ * Kartenform und lokale Ertragsringe. [kugel] steht für die geschlossene Ikosphäre.
+ * Eine Kugel-Ecke als [zentrum] bezeichnet einen lokalen Ring auf dieser Oberfläche.
+ * Auf flachen Karten gilt die bisherige hexagonale Geometrie.
  *
  * Der Radius ist die Seitenlänge des Hexagons in Dreieckskanten. Ein Hexagon mit Radius 1
  * enthält sechs Dreiecke, eines mit Radius n genau 6 * n² Dreiecke. [zentrum] ist immer eine
@@ -19,15 +21,23 @@ const val AELTESTE_UNTERSTUETZTE_KARTEN_FORMAT_VERSION = 3
 data class KartenHexagon(
     val zentrum: KartenEcke = KartenEcke(0, 0),
     val radius: Int = 1,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kugel: Boolean = false,
 ) {
     init {
+        require(!kugel || Kugelnetz.entries.any { it.seite == radius } && zentrum == KartenEcke(0, 0))
         require(radius > 0) { "Der Kartenradius muss mindestens 1 betragen." }
         require(zentrum.y % 2 == 0) { "Das Hexagonzentrum muss eine Ecke des Dreiecksgitters sein." }
     }
 
-    val anzahlFelder: Long get() = 6L * radius * radius
+    val anzahlFelder: Long get() = when {
+        kugel -> kugelnetz.anzahl.toLong()
+        zentrum.kugel -> felder().size.toLong()
+        else -> 6L * radius * radius
+    }
 
-    fun mitMindestradiusFuer(positionen: Iterable<KartenFeld>): KartenHexagon = copy(
+    fun mitMindestradiusFuer(positionen: Iterable<KartenFeld>): KartenHexagon = if (kugel) this else copy(
         radius = positionen.fold(1) { bisher, position ->
             maxOf(bisher, benoetigterRadius(position))
         },
@@ -245,7 +255,15 @@ data class KartenFeld(
     val zeile: Int,
     val spalte: Int,
     val haelfte: DreieckHaelfte,
-)
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kugel: Boolean = false,
+) {
+    init { require(!kugel || Kugelnetz.gueltig(this)) }
+    // Der Text fließt bei älteren Vorlagen in den Zufallsseed ein.
+    override fun toString() = "KartenFeld(zeile=$zeile, spalte=$spalte, haelfte=$haelfte" +
+        if (kugel) ", kugel=true)" else ")"
+}
 
 typealias KartenDreieck = KartenFeld
 
@@ -270,6 +288,7 @@ enum class GelaendeTyp {
     GEBIRGE,
     WUESTE,
     SUMPF,
+    EIS,
 }
 
 @Serializable
@@ -278,6 +297,7 @@ enum class VorkommensArt(val anzeigeName: String) {
     EISENERZ("Eisenerz"),
     KOHLE("Kohle"),
     LEHM("Lehm"),
+    GOLD("Gold"),
     WASSEROEL("Wasseröl");
 
     fun erlaubtAuf(gelaende: GelaendeTyp, formatVersion: Int): Boolean =
@@ -291,6 +311,7 @@ val BauteilTyp.benoetigtesVorkommen: VorkommensArt?
         BauteilTyp.EISENMINE -> VorkommensArt.EISENERZ
         BauteilTyp.KOHLEMINE -> VorkommensArt.KOHLE
         BauteilTyp.LEHMINE -> VorkommensArt.LEHM
+        BauteilTyp.GOLDMINE -> VorkommensArt.GOLD
         else -> null
     }
 
@@ -400,6 +421,7 @@ private fun pruefeKartenGrundlage(
     require(id.isNotBlank()) { "Karten-ID darf nicht leer sein." }
     require(name.isNotBlank()) { "Kartenname darf nicht leer sein." }
 
+    require(!hexagon.zentrum.kugel) { "Ein lokaler Ertragsring ist keine vollständige Karte." }
     val schluessel = KartenGrundlageSchluessel(formatVersion, hexagon, gelaendefelder, spezialfelder, vorkommen)
     synchronized(gepruefteGrundlagen) { gepruefteGrundlagen[schluessel]?.let { return it } }
 

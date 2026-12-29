@@ -67,6 +67,7 @@ internal data class Gleisstation(
     val kais: List<Hafenkai>,
     val anschluesse: Map<KartenKante, Gleispunkt>,
     val halle: Gleishalle?,
+    val diesel: Boolean = false,
 )
 
 /** +X des Modells liegt genau auf der Fahrspur, der Steg seitlich daneben. */
@@ -145,6 +146,10 @@ internal data class Gleisplan(
     val strecken: Map<KartenKante, Gleisstrecke>,
     val stationen: Map<KartenEcke, Gleisstation>,
     val seewege: Map<KartenKante, List<Gleispunkt>> = emptyMap(),
+    val fahrpunkte: Map<KartenEcke, BrettPunkt> = emptyMap(),
+    val seepunkte: Map<KartenEcke, BrettPunkt> = fahrpunkte,
+    val anleger: Map<KartenEcke, BrettPunkt> = emptyMap(),
+    val landwege: Set<KartenKante> = emptySet(),
 ) {
     fun seewegPunkte(route: List<KartenKante>, start: KartenEcke): List<Gleispunkt> = buildList {
         var ecke = start
@@ -155,13 +160,16 @@ internal data class Gleisplan(
             addAll(if (isEmpty()) gerichtet else gerichtet.drop(1))
             ecke = if (vorwaerts) kante.ende else kante.anfang
         }
+        if (isEmpty()) return@buildList
+        anleger[start]?.let { add(0, Gleispunkt(it, (first().ort - it).einheit())) }
+        anleger[ecke]?.let { add(Gleispunkt(it, (it - last().ort).einheit())) }
     }
 }
 
 internal fun SpielbrettGeometrie.gleisplan(modell: Spielbrett3DModell) =
     gleisplan(modell.kantenObjekte, modell.eckObjekte, modell.auflagen, modell.weitereFrachtpfade)
 
-private fun Set<KartenKante>.anschluesse(): Map<KartenEcke, List<KartenEcke>> {
+internal fun Set<KartenKante>.anschluesse(): Map<KartenEcke, List<KartenEcke>> {
     val nachbarn = mutableMapOf<KartenEcke, MutableList<KartenEcke>>()
     for ((a, b) in this) {
         nachbarn.getOrPut(a) { mutableListOf() }.add(b)
@@ -180,20 +188,14 @@ internal fun SpielbrettGeometrie.gleisplan(
     val schienen = kanten.filter { it.typ.form == SpielObjektForm.SCHIENE }.associateBy { it.position }
     val nachbarn = schienen.keys.anschluesse()
     fun ort(ecke: KartenEcke) = requireNotNull(punkt(ecke))
-    val land by lazy {
-        auflagen.filter { it.ebene == AuflagenEbene.LAND }.mapTo(hashSetOf()) { it.position }
-    }
+    val land by lazy { auflagen.pfadLand() }
     val bruecken = schienen.keys.filterTo(hashSetOf()) { kante ->
         kante.istBrueckenkante({ enthaelt(it.zu3DPosition()) }, { it.zu3DPosition() in land })
     }
-    val seewege = buildSet {
-        for (schiff in kanten) if (schiff.typ.form == SpielObjektForm.FRACHTSCHIFF) {
-            addAll(schiff.bewegungsRoute.ifEmpty { listOf(schiff.position) })
-        }
-        for (pfad in weitereFrachtpfade) addAll(pfad.kanten)
-    }
     val haefen = ecken.filter { it.typ.form == SpielObjektForm.HAFEN || it.typ.form == SpielObjektForm.GROSSHAFEN }
         .mapTo(hashSetOf()) { it.position }
+    val pfade = Fahrpfade(kanten, weitereFrachtpfade, haefen)
+    val seewege = pfade.seewege
     val stationen = buildMap {
         for ((ecke, typ) in ecken) {
             val hafen = when (typ.form) {
@@ -221,13 +223,22 @@ internal fun SpielbrettGeometrie.gleisplan(
             val kais = if (hafen && KartenAuswertung.istHafenstandort(ecke) { it.zu3DPosition() in land }) {
                 hafenKais(ecke, land, seewege, bruecken, haefen, typ.form == SpielObjektForm.GROSSHAFEN)
             } else emptyList()
-            put(ecke, Gleisstation(mitte, typ.farbe, hafen, radius, kais, anschluesse, halle))
+            put(ecke, Gleisstation(mitte, typ.farbe, hafen, radius, kais, anschluesse, halle,
+                diesel = typ.fuhrpark?.antrieb == de.teutonstudio.zentralbank.fachlogik.modell.Lokantrieb.DIESEL))
         }
     }
 
     val gleise = netzlinien(schienen.keys, nachbarn, stationen, bruecken)
-    val endpunkte = haefen + weitereFrachtpfade.map { it.ziel }
-    val wasser = netzlinien(seewege, seewege.anschluesse(), endpunkte = endpunkte)
+    val fahrpunkte = pfade.begradigen({ it in land }, this::pfadMitte)
+    val seenachbarn = seewege.anschluesse()
+    val kueste = pfade.kuestenpunkte({ it in land }, this::kuestenpunkt).filterKeys { e ->
+        // Unter Brücken liegt der vorhandene Kurvenbogen schon im Wasser.
+        // Seine Zufahrt muss zwischen den beiden Pfeilern zentriert bleiben.
+        e in pfade.enden || seenachbarn.getValue(e).none { KartenKante.zwischen(e, it) in bruecken }
+    }
+    val seepunkte = if (kueste.isEmpty()) fahrpunkte else fahrpunkte + kueste
+    val anleger = kueste.keys.intersect(pfade.enden).associateWith(::ort)
+    val wasser = netzlinien(seewege, seenachbarn, endpunkte = pfade.enden, fahrpunkte = seepunkte)
     return Gleisplan(schienen.mapValues { (kante, objekt) ->
         val (a, b) = kante
         val brueckenmitte = if (kante in bruecken) {
@@ -236,7 +247,7 @@ internal fun SpielbrettGeometrie.gleisplan(
         Gleisstrecke(objekt.typ.farbe, gleise.getValue(kante), brueckenmitte, objekt.einfarbigesGleis,
             befahrbar = objekt.typ.zustand != ObjektDarstellungsZustand.ZERSTOERT &&
                 objekt.typ.zustand != ObjektDarstellungsZustand.VERLASSEN)
-    }, stationen, wasser)
+    }, stationen, wasser, fahrpunkte, seepunkte, anleger, pfade.landwege)
 }
 
 /** Eine Mittellinie je Kante, auch bei Gegenverkehr. Abzweige treffen sich am selben Punkt. */
@@ -246,8 +257,9 @@ private fun SpielbrettGeometrie.netzlinien(
     stationen: Map<KartenEcke, Gleisstation> = emptyMap(),
     bruecken: Set<KartenKante> = emptySet(),
     endpunkte: Set<KartenEcke> = emptySet(),
+    fahrpunkte: Map<KartenEcke, BrettPunkt> = emptyMap(),
 ): Map<KartenKante, List<Gleispunkt>> {
-    fun ort(ecke: KartenEcke) = requireNotNull(punkt(ecke))
+    fun ort(ecke: KartenEcke) = fahrpunkte[ecke] ?: requireNotNull(punkt(ecke))
     // Beide Kanten erhalten je eine Hälfte desselben Bogens. So bleiben auch bei
     // unterschiedlichen Besitzerfarben der Querschnitt und die Tangente exakt gleich.
     val enden = mutableMapOf<Pair<KartenEcke, KartenEcke>, List<Gleispunkt>>()
@@ -262,7 +274,7 @@ private fun SpielbrettGeometrie.netzlinien(
                 halle != null -> 0.35f * halle.massstab
                 // Die Kurve endet vor dem ersten Brückenpfeiler.
                 ziele.any { KartenKante.zwischen(ecke, it) in bruecken } -> 0.50f
-                else -> GRUNDDREIECK_SEITENLAENGE * 0.30f
+                else -> minOf(GRUNDDREIECK_SEITENLAENGE * .30f, bogenPlatz(mitte, ort(a)), bogenPlatz(mitte, ort(b)))
             }
             val bogen = bezierBogen(ort(a), mitte, ort(b), abstand)
             if (bogen.isNotEmpty()) {
@@ -293,6 +305,9 @@ private fun SpielbrettGeometrie.netzlinien(
         enden.getValue(a to b) + enden.getValue(b to a).asReversed().map { it.umgekehrt() }
     }
 }
+
+/** Auch auf verkürzten Abschnitten bleibt Platz für den Bogen am anderen Ende. */
+internal fun bogenPlatz(a: BrettPunkt, b: BrettPunkt) = .45f * hypot(b.x - a.x, b.z - a.z)
 
 /** Kubische Kreisbogen-Näherung mit tangentialem Übergang zum geraden Teil jeder Kante. */
 internal fun bezierBogen(a: BrettPunkt, ecke: BrettPunkt, b: BrettPunkt, abstand: Float): List<Gleispunkt> {

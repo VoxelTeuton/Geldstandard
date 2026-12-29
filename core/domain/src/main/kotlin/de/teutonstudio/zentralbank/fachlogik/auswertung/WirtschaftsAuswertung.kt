@@ -147,7 +147,7 @@ object WirtschaftsAuswertung {
             val bedarf = when {
                 ruht -> emptyMap()
                 pflicht?.typ == typ -> listOf(pflicht.bedarf, pflicht.eigenversorgung).summeRohstoffe()
-                else -> BauteilTyp.valueOf(typ.name).verbrauch
+                else -> zone.standort.bedarf()
             }
             val abbau = when {
                 hatAbbauSnapshot -> abbauNachZone[ecke].orEmpty().map { it.mengen }.summeRohstoffe()

@@ -40,6 +40,7 @@ internal class WlanSpielUiProjektion {
             beobachtung = quellen.beobachtung(antwort?.beobachtung),
             revision = antwort?.revision ?: sitzung?.revision ?: 0L,
             erlaubteAktionen = letzteAktionen,
+            zugVeraltet = wlan.zugVeraltet,
             bewegungsStapel = letzteStapel,
             geplanteBewegungen = antwort?.planVerlauf?.bewegungen.orEmpty(),
             verbindung = when {

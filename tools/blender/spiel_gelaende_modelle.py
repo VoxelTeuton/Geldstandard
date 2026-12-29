@@ -6,6 +6,7 @@ Nach einer Neuerzeugung des Modellkatalogs erneut ausführen.
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import bmesh
@@ -72,7 +73,8 @@ def build(kind):
     )
 
 
-for kind in ("ebene", "wald", "gebirge", "wueste", "sumpf"):
+arten = ("ebene", "wald", "gebirge", "wueste", "sumpf", "eis")
+for kind in (("eis",) if "--nur-eis" in sys.argv else arten):
     build(kind)
 
 path = OUT / "manifest.json"
@@ -87,4 +89,4 @@ for asset in list(manifest["assets"]):
             variant.pop(key, None)
         variants.append(variant)
 (OUT / "spiel_gelaende_manifest.json").write_text(json.dumps({"assets": variants}, ensure_ascii=False, indent=2) + "\n")
-print("FERTIG: fünf Geländevarianten mit Wasserfugen.")
+print("FERTIG: sechs Geländevarianten mit Wasserfugen.")

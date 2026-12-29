@@ -1,12 +1,19 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.fachlogik.kapitel.brauchtFreigabe
 import de.teutonstudio.zentralbank.fachlogik.modell.KontoId
+import de.teutonstudio.zentralbank.fachlogik.generierung.*
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelStart
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Vorgang
+import de.teutonstudio.zentralbank.fachlogik.kapitel.handelsbezug
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import de.teutonstudio.zentralbank.anwendung.AKTUELLE_ENGINE_VERSION
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielDienst
+import de.teutonstudio.zentralbank.anwendung.BotKoordinator
+import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.Vertragszeichen
 import de.teutonstudio.zentralbank.fachlogik.planung.Bereichsauftrag
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
@@ -26,6 +33,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.aussenhandelsbelegeFuer
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerStil
 import de.teutonstudio.zentralbank.fachlogik.modell.pruefePasswort
 import de.teutonstudio.zentralbank.protokoll.API_VERSION
+import de.teutonstudio.zentralbank.protokoll.StandMeldungDto
+import de.teutonstudio.zentralbank.protokoll.StandAbgleichDto
+import de.teutonstudio.zentralbank.protokoll.NetzwerkStandDto
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichSpeichernAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
@@ -39,6 +49,7 @@ import de.teutonstudio.zentralbank.protokoll.SpielLadenAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
 import de.teutonstudio.zentralbank.protokoll.zuDomain
 import de.teutonstudio.zentralbank.protokoll.zuDto
+import kotlinx.coroutines.ensureActive
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -60,6 +71,7 @@ class SpielNetzwerkDienst(
     private val ablage: SpielAblage,
     private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
     ersteSpielId: Long = 1,
+    private val abgleich: PartieAbgleich? = null,
 ) {
     private val json = Json { encodeDefaults = true }
     private data class Sitzung(
@@ -78,7 +90,7 @@ class SpielNetzwerkDienst(
     suspend fun erstellen(anfrage: SpielErstellenAnfrageDto): SpielErstelltDto {
         pruefeVersion(anfrage.version)
         val namen = anfrage.spielerNamen.map(String::trim)
-        require(namen.size in 3..7) { "Ein mk2-Spiel benötigt drei bis sieben Spieler." }
+        require(namen.size in 3..7) { "Eine Partie benötigt drei bis sieben Spieler." }
         require(namen.all(String::isNotBlank)) { "Spielernamen dürfen nicht leer sein." }
         require(namen.distinct().size == namen.size) { "Spielernamen müssen eindeutig sein." }
         require(anfrage.spielstile.isEmpty() || anfrage.spielstile.size == namen.size) {
@@ -90,15 +102,17 @@ class SpielNetzwerkDienst(
             anfrage.spielstile.map { SpielerStil.valueOf(it) }
         }
         val id = freieId()
+        val seed = anfrage.seed ?: id
+        val welt = KartenGenerator().generiere(seed, KartenGeneratorKonfiguration(
+            radius = namen.size + 4, vorkommensDichte = VorkommensDichte.REICH,
+        )).vorlage
         val startzustand = SpielZustand(
-            zonenwirtschaftAktiv = true,
-            bankUndOffshoreRegelnAktiv = true,
-            lagerwirtschaft = de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft(),
+            karte = welt.alsSpielkarte("netz-$seed"),
             spieler = namen.mapIndexed { index, name ->
                 Spieler(id = SpielerId(name), name = name, spielstil = stile[index])
             },
         )
-        val gespeichert = spielDienst.spielErstellen(id, startzustand.neuesRegelprofil(), anfrage.seed)
+        val gespeichert = spielDienst.spielErstellen(id, startzustand.kapitelStart(generiert = true, seed = seed), seed)
         return SpielErstelltDto(
             spielId = gespeichert.id.toString(),
             zustand = gespeichert.aktuellerZustand().zuDto(),
@@ -113,6 +127,35 @@ class SpielNetzwerkDienst(
             engineVersion = gespeichert.engineVersion.ifBlank { AKTUELLE_ENGINE_VERSION },
             zustand = gespeichert.aktuellerZustand().zuDto(),
         )
+    }
+
+    suspend fun netzwerkStand(id: Long): NetzwerkStandDto? {
+        val gruppe = abgleich ?: return null
+        return spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+            val stand = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+            gruppe.oeffnen(stand, stand.aktuellerZustand())
+        }
+    }
+
+    suspend fun standMelden(id: Long, token: String, meldung: StandMeldungDto): StandAbgleichDto {
+        pruefeSitzung(id, token)
+        val gruppe = requireNotNull(abgleich)
+        if (meldung.verlassen) {
+            val status = gruppe.melden(token, meldung)
+            sitzungen.remove(token)
+            return status
+        }
+        val status = gruppe.melden(token, meldung)
+        if (status.bereit && meldung.fortsetzen) {
+            spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+                val stand = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
+                if (stand.aktuellerZustand().botAmZug()) {
+                    gruppe.pruefeFreigabe(token, stand.revision)
+                    botsSpielen(stand)
+                }
+            }
+        }
+        return status
     }
 
     suspend fun beitreten(id: Long, anfrage: SpielBeitretenAnfrageDto): SpielSitzungDto {
@@ -130,6 +173,7 @@ class SpielNetzwerkDienst(
             require(name.isNotBlank()) { "Spielername darf nicht leer sein." }
             val gefunden = zustand.spieler.singleOrNull { it.name == name || it.id.wert == name }
                 ?: throw IllegalArgumentException("Spieler '$name' gehört nicht zu Spiel $id.")
+            require(gefunden.steuerung == SpielerSteuerung.MENSCH) { "Dieser Platz wird von einem Bot gespielt." }
             if (gefunden.passwortHash.isNotBlank() && !gefunden.pruefePasswort(anmeldung.passwort)) {
                 throw UngueltigeSpielerAnmeldung()
             }
@@ -144,17 +188,50 @@ class SpielNetzwerkDienst(
                 ?: throw IllegalArgumentException("Der betrachtete Spieler gehört nicht zur Gerätesitzung.")
         } ?: spieler.first().id
         val token = neuesToken()
-        spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+        val revision = spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
+            val stand = if (abgleich != null) {
+                val neu = requireNotNull(spielDienst.spielLaden(id))
+                check(neu.revision == gespeichert.revision) { "Die Partie hat sich geändert. Bitte erneut beitreten." }
+                abgleich.oeffnen(neu, zustand)
+                abgleich.anmelden(anfrage.beitritt, token, ids.mapTo(mutableSetOf()) { it.wert })
+                neu
+            } else if (zustand.botAmZug()) {
+                botsSpielen(requireNotNull(spielDienst.spielLaden(id)))
+            } else gespeichert
             if (zustand.mk3) ids.forEach { schreibrechte[id to it] = token }
             sitzungen[token] = Sitzung(id, ids, betrachtet)
+            stand.revision
         }
         return SpielSitzungDto(
             spielId = id.toString(),
             spielerId = betrachtet.wert,
             spielerIds = ids.map { it.wert },
             sessionToken = token,
-            revision = gespeichert.revision,
+            revision = revision,
         )
+    }
+
+    private fun SpielZustand.botAmZug() = ergebnis == null &&
+        spieler.any { it.id == aktiverSpieler && it.steuerung == SpielerSteuerung.BOT } &&
+        spieler.any { it.id !in ausgeschiedeneSpieler && it.steuerung == SpielerSteuerung.MENSCH }
+
+    // Unter der Spielsperre. Der Beleg des menschlichen Auftrags bleibt auf seiner eigenen Revision.
+    private suspend fun botsSpielen(stand: GespeichertesSpiel): GespeichertesSpiel {
+        if (stand.startzustand.spieler.none { it.steuerung == SpielerSteuerung.BOT }) return stand
+        val sitzung = stand.sitzung(engine)
+        if (!sitzung.zustand.botAmZug()) return stand
+        val bots = BotKoordinator(sitzung)
+        if (bots.status().pausiert) bots.pause(false)
+        while (sitzung.zustand.botAmZug() && bots.schritt()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        }
+        check(!bots.status().pausiert) { bots.status().meldung }
+        val neu = sitzung.alsGespeichertesSpiel(stand.id, stand.seed, stand.arbeitsbereiche)
+        if (neu != stand) {
+            ablage.speichernFallsAktuell(stand, neu)
+            abgleich?.fortschritt(neu, sitzung.zustand)
+        }
+        return neu
     }
 
     suspend fun erlaubteAktionen(
@@ -250,6 +327,7 @@ class SpielNetzwerkDienst(
         mitMilitaer: Boolean = false,
         mitKapitalverlauf: Boolean = false,
         mitLagerplan: Boolean = false,
+        mitRueckblick: Boolean = false,
     ): SpielBeobachtungAntwortDto {
         val sitzung = pruefeSitzung(id, sessionToken)
         val spieler = sitzung.spielerAuswaehlen(betrachteterSpieler)
@@ -268,6 +346,7 @@ class SpielNetzwerkDienst(
                 planSitzung.zustand.zugStatus?.takeIf { it.spieler == spieler }?.prozug,
                 mitZwischenpreisen = mitZwischenpreisen, mitBankdetails = mitBankdetails, mitMilitaer = mitMilitaer,
                 mitGeldfluessen = mitKapitalverlauf, mitLagerplan = mitLagerplan).copy(
+                    rueckblick = if (mitRueckblick) planSitzung.rueckblickFuer(spieler) else null,
                     fremdeVertraege = planSitzung.vorschauZustand.fremdeVertraegeFuer(spieler),
                     handelsbelege = planSitzung.vorschauZustand.belegeFuer(spieler),
                     aussenhandelsbelege = planSitzung.vorschauZustand.aussenhandelsbelegeFuer(spieler),
@@ -321,6 +400,7 @@ class SpielNetzwerkDienst(
         }
         val datensatz = spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
             pruefeSchreibrecht(id, spieler, sessionToken)
+            abgleich?.pruefeFreigabe(sessionToken, requireNotNull(spielDienst.spielLaden(id)).revision)
             spielDienst.arbeitsbereichSpeichern(id, spieler, anfrage.eventSchemaVersion, anfrage.inhalt)
         }
         return ArbeitsbereichAntwortDto(
@@ -349,6 +429,7 @@ class SpielNetzwerkDienst(
                     "Diese Auftragskennung ist bereits für einen anderen Befehl vergeben."
                 }
                 val stand = gespeichert.copy(ereignisse = gespeichert.ereignisse.take(beleg.bis)).aktuellerZustand()
+                if (stand.botAmZug() && abgleich == null) botsSpielen(gespeichert)
                 return@withLock AktionErgebnisDto(
                     spielId = id.toString(), zustand = stand.bestaetigung(beleg.spieler), revision = beleg.revision,
                     ereignisse = if (stand.mk3) emptyList() else gespeichert.ereignisse.subList(beleg.von, beleg.bis).map { it.zuDto() },
@@ -361,9 +442,11 @@ class SpielNetzwerkDienst(
             }
 
             val zustand = gespeichert.aktuellerZustand()
-            if (zustand.mk3 && (aktion is SpielAktion.FrachtschiffBauen || aktion is SpielAktion.EckGebaeudeBauen || aktion.istAnnahme())) {
+            if (zustand.kapitel != null) require(kommandoSchluessel != null) { "Die Auftragskennung fehlt." }
+            if (zustand.kapitel != null || zustand.mk3 && (aktion is SpielAktion.FrachtschiffBauen || aktion is SpielAktion.EckGebaeudeBauen || aktion.istAnnahme())) {
                 require(anfrage.expectedRevision != null) { "Diese Bindung erfordert die aktuelle Spielrevision." }
             }
+            abgleich?.pruefeFreigabe(sessionToken, revision)
             val akteur = pruefeAkteur(zustand, aktion, sitzung.spieler)
             pruefeSchreibrecht(id, akteur, sessionToken)
             if (zustand.mk3 && zustand.spieler.any { it.id == akteur && it.steuerung == SpielerSteuerung.MENSCH }) {
@@ -384,12 +467,16 @@ class SpielNetzwerkDienst(
             // Direkte Zweiparteienverträge sind nur am gemeinsam autorisierten Gerät möglich.
             // Getrennte Geräte verwenden ein Angebot und eine eigene Gegenzeichnung.
             val gegenkonto = when (aktion) {
+                is SpielAktion.Kapitel -> aktion.auftrag.partner?.takeIf { id ->
+                    aktion.auftrag.vorgang==Vorgang.DIREKTTAUSCH &&
+                        zustand.spieler.any { it.id==id && it.steuerung==SpielerSteuerung.MENSCH }
+                }?.let { KontoId.Spieler(it) }
                 is SpielAktion.AnleiheEmittieren -> aktion.erwerber
                 is SpielAktion.AnleiheAufstocken -> AnleihenAuswertung.besitzer(zustand, aktion.alteAnleihe)
                 is SpielAktion.AnleiheFreiwilligZurueckkaufen -> AnleihenAuswertung.besitzer(zustand, aktion.anleihe)
                 else -> null
             }
-            if (zustand.mk3 && gegenkonto is KontoId.Spieler) {
+            if ((zustand.mk3 || aktion is SpielAktion.Kapitel) && gegenkonto is KontoId.Spieler) {
                 require(gegenkonto.id in sitzung.spieler) { "Die Gegenpartei muss auf ihrem eigenen Gerät unterschreiben." }
                 pruefeSchreibrecht(id, gegenkonto.id, sessionToken)
                 val partner = zustand.spieler.single { it.id == gegenkonto.id }
@@ -406,20 +493,22 @@ class SpielNetzwerkDienst(
                         put(akteur.wert, anfrage.spielerPasswort)
                     }
                 }
-                val freizugebendeSpieler = if (aktion == SpielAktion.ZugBeenden) {
+                val freizugebendeSpieler = if (aktion == SpielAktion.ZugBeenden || aktion.istKapitelende()) {
                     zugwechselSpieler(zustand)
                 } else {
                     listOf(zustand.spieler.single { it.id == akteur })
                 }
                 freizugebendeSpieler
-                    .filter { it.passwortHash.isNotBlank() }
+                    .filter { it.id in sitzung.spieler && it.passwortHash.isNotBlank() }
                     .forEach { bestand ->
                         require(bestand.pruefePasswort(passwoerter[bestand.id.wert].orEmpty())) {
                             "Für diese verbindliche Aktion ist das Passwort von ${bestand.name} erforderlich."
                         }
                 }
             }
-            require(aktion.istSofortigeVerhandlung() || aktion.istAnnahme() || akteur == zustand.aktiverSpieler) {
+            val kapitelAntwort = aktion is SpielAktion.Kapitel && (aktion.auftrag.vorgang==Vorgang.ALLIANZANTWORT ||
+                aktion.auftrag.handelsbezug!=null)
+            require(kapitelAntwort || aktion.istSofortigeVerhandlung() || aktion.istAnnahme() || akteur == zustand.aktiverSpieler) {
                 "Nur der aktive Spieler darf seine Phase planen oder abschließen."
             }
             if (aktion is SpielAktion.ProzugAbschliessen || aktion == SpielAktion.ZugBeenden ||
@@ -430,13 +519,16 @@ class SpielNetzwerkDienst(
             val schritt = spielDienst.aktionAusfuehren(id, aktion, kommandoSchluessel, akteur, anfrage.expectedRevision).getOrThrow()
             val neuerStand = spielDienst.spielLaden(id)
                 ?: throw NetzwerkSpielNichtGefunden(id)
+            val nachZug = neuerStand.aktuellerZustand()
             val antwort = AktionErgebnisDto(
                 spielId = id.toString(),
-                zustand = neuerStand.aktuellerZustand().bestaetigung(akteur),
+                zustand = nachZug.bestaetigung(akteur),
                 ereignisse = if (zustand.mk3) emptyList() else schritt.ereignisse.map { it.zuDto() },
                 revision = neuerStand.revision,
                 commandId = anfrage.commandId.trim().takeIf(String::isNotEmpty),
             )
+            abgleich?.fortschritt(neuerStand, nachZug)
+            if (nachZug.botAmZug()) botsSpielen(neuerStand)
             antwort
         }
     }
@@ -467,6 +559,7 @@ class SpielNetzwerkDienst(
         mitMilitaer: Boolean = false,
         mitKapitalverlauf: Boolean = false,
         mitLagerplan: Boolean = false,
+        mitRueckblick: Boolean = false,
     ): SpielBeobachtungAntwortDto {
         pruefeVersion(anfrage.version)
         return spielSperren.computeIfAbsent(id) { Mutex() }.withLock {
@@ -474,6 +567,7 @@ class SpielNetzwerkDienst(
             val gespeichert = spielDienst.spielLaden(id) ?: throw NetzwerkSpielNichtGefunden(id)
             if (gespeichert.revision != anfrage.expectedRevision) throw RevisionKonflikt(anfrage.expectedRevision, gespeichert.revision)
             pruefeSchreibrecht(id, spieler, sessionToken)
+            abgleich?.pruefeFreigabe(sessionToken, gespeichert.revision)
             require(gespeichert.aktuellerZustand().aktiverSpieler == spieler ||
                 anfrage.bereich?.art in setOf(Bereichsauftrag.Art.GEGENZEICHNEN, Bereichsauftrag.Art.ABBRECHEN)) {
                 "Die Planung gehört einem anderen Spieler."
@@ -481,7 +575,11 @@ class SpielNetzwerkDienst(
             val ersatz = anfrage.ersatz?.zuDomain()
             if (ersatz != null) require(pruefeAkteur(gespeichert.aktuellerZustand(), ersatz, setOf(spieler)) == spieler)
             spielDienst.planAendern(id, spieler, anfrage.eintragId, ersatz, anfrage.legacyPreis, anfrage.bereich).getOrThrow()
-            beobachten(id, sessionToken, spieler.wert, mitRohstoffPlan, mitPlanVerlauf, mitRundenwerten, mitZwischenpreisen, mitBankdetails, mitMilitaer, mitKapitalverlauf, mitLagerplan)
+            if (abgleich != null) {
+                val neu = requireNotNull(spielDienst.spielLaden(id))
+                abgleich.fortschritt(neu, neu.aktuellerZustand())
+            }
+            beobachten(id, sessionToken, spieler.wert, mitRohstoffPlan, mitPlanVerlauf, mitRundenwerten, mitZwischenpreisen, mitBankdetails, mitMilitaer, mitKapitalverlauf, mitLagerplan, mitRueckblick)
         }
     }
 
@@ -491,6 +589,7 @@ class SpielNetzwerkDienst(
         sitzungsSpieler: Set<SpielerId>,
     ): SpielerId {
         val akteur = when (aktion) {
+            is SpielAktion.Kapitel -> aktion.spieler
             is SpielAktion.LagerAktion -> aktion.spieler
             is SpielAktion.SpielerStilSetzen -> aktion.spieler
             is SpielAktion.HauptbahnhofPlatzieren -> aktion.spieler
@@ -561,7 +660,11 @@ class SpielNetzwerkDienst(
         return spieler.singleOrNull { it.wert == auswahl } ?: throw UngueltigeSpielSitzung()
     }
 
+    private fun SpielAktion.istKapitelende() = this is SpielAktion.Kapitel &&
+        auftrag.vorgang == de.teutonstudio.zentralbank.fachlogik.kapitel.Vorgang.ENDE
+
     private fun SpielAktion.brauchtGeteiltesGeraetPasswort(): Boolean = when (this) {
+        is SpielAktion.Kapitel -> auftrag.brauchtFreigabe
         is SpielAktion.KriegsurkundeBeantworten,
         SpielAktion.ZugBeenden,
         is SpielAktion.ProzugAbschliessen,

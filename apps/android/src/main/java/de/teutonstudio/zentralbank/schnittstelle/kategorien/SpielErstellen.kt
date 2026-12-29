@@ -1,9 +1,13 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.Spieltext
 import androidx.activity.compose.BackHandler
+import de.teutonstudio.zentralbank.fachlogik.kapitel.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,8 +29,7 @@ import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerEinrichtung
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageSeite.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
-import de.teutonstudio.zentralbank.spielbrett.Spielbrett3D
-import de.teutonstudio.zentralbank.spielbrett.zu3DModell
+import de.teutonstudio.zentralbank.spielui.fairnessRegel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,9 +98,16 @@ internal fun PartieEinrichtung(
         WIRTSCHAFT -> "Wirtschaft"
         else -> "2 von 2 · Karte und Start"
     }
+    val pruefung = remember(entwurf.karte, entwurf.spieleranzahl) {
+        entwurf.karte?.alsSpielkarte()?.let { karte ->
+            karte.startplaetze(entwurf.spieleranzahl).size to karte.kapitelWarnungen()
+        }
+    }
+    val startMoeglich = (pruefung?.first ?: 0) >= (if (wlan) 3 else entwurf.spieleranzahl)
+    val warnungen = pruefung?.second.orEmpty()
     val aktiv = when (seite) {
         SPIELER -> entwurf.spielerGueltig
-        START -> entwurf.karte != null
+        START -> startMoeglich
         KARTENWAHL -> entwurf.kartenEntwurf != null
         AUSSTATTUNG -> true
         WIRTSCHAFT -> entwurf.wirtschaftEntwurf.fehler == null
@@ -120,7 +130,7 @@ internal fun PartieEinrichtung(
         Spacer(Modifier.height(8.dp))
         Leseblatt(Modifier.weight(1f).fillMaxWidth()) {
             if (fehler != null && seite == START) {
-                Text(fehler, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+                Spieltext(fehler, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
             }
             when (seite) {
                 SPIELER -> SpielerEinrichtung(entwurf)
@@ -136,6 +146,10 @@ internal fun PartieEinrichtung(
                 }
             }
         }
+        if (seite == START && pruefung != null) {
+            if (!startMoeglich) Spieltext("Nur ${pruefung.first} Startplätze. Im Editor Ebene, Wald und Lehm in zwei Ringen ergänzen.", color = Gold)
+            warnungen.forEach { Spieltext(it, color = Gold) }
+        }
         if (!wartet) {
             if (seite == SPIELER && !aktiv) {
                 Text(if (wlan) "Lobbyname, Spielername und Passwort ausfüllen." else "Bitte die Spielernamen prüfen.",
@@ -147,6 +161,7 @@ internal fun PartieEinrichtung(
                 val aktion = when {
                     detail -> "Übernehmen"
                     seite == SPIELER -> "Weiter"
+                    warnungen.isNotEmpty() -> "Trotzdem starten"
                     wlan -> "Lobby öffnen"
                     else -> "Partie starten"
                 }
@@ -190,7 +205,7 @@ private fun Startkarte(entwurf: SpielanlageEntwurf, ladefehler: Boolean, erneut:
             style = MaterialTheme.typography.titleLarge)
         Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
             when {
-                karte != null -> Spielbrett3D(remember(karte) { karte.zu3DModell() }, statischeVorschau = true)
+                karte != null -> Startvorschau(karte)
                 ladefehler -> TextButton(onClick = erneut) { Text("Karte konnte nicht geladen werden. Erneut versuchen") }
                 else -> CircularProgressIndicator()
             }
@@ -216,31 +231,18 @@ private fun Zusammenfassung(entwurf: SpielanlageEntwurf, modifier: Modifier) {
                 if (menschen == 0) null else if (menschen == 1) "1 Mensch" else "$menschen Menschen",
                 if (bots == 0) null else if (bots == 1) "1 Bot" else "$bots Bots",
             ).joinToString(" · "), "spieler_aendern", entwurf::zurueck)
-        if (host != null) {
-            var offen by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { offen = true }) { Text("Spielvorlage · ${host.vorlage.name}") }
-                SpielAuswahlmenue(expanded = offen, onDismissRequest = { offen = false }) {
-                    SpielVorlagen.alle.forEach { vorlage ->
-                        DropdownMenuItem(text = { Text(vorlage.name) }, onClick = { host.vorlage = vorlage; offen = false })
-                    }
-                }
-            }
-        }
         HorizontalDivider()
-        Startabschnitt("Startausstattung", Zeichen.Lager, entwurf.ausstattung.kurztext(host != null), "ausstattung_aendern") {
-            entwurf.bearbeiten(AUSSTATTUNG)
+        Row(Modifier.fillMaxWidth().toggleable(entwurf.fairnessModus, role = Role.Switch,
+            onValueChange = { entwurf.fairnessModus = it }), verticalAlignment = Alignment.CenterVertically) {
+            Text("Fairness-Modus", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(checked = entwurf.fairnessModus, onCheckedChange = null)
         }
+        Spieltext("Wer schnell baut oder Gebäude erobert, riskiert vorübergehend mehr Naturkatastrophen. Das gilt auch für Bots.")
+        if (entwurf.fairnessModus) Spieltext(fairnessRegel)
         HorizontalDivider()
-        val wirtschaft = entwurf.wirtschaft
-        val anzahl = wirtschaft.warenkorb.count { it.value > 0 }
-        val abweichend = wirtschaft.weichtVomStandardAb()
-        Startabschnitt("Wirtschaft", Zeichen.Finanzen,
-            "Leitzins ${wirtschaft.leitzins} % · Inflationsziel ${wirtschaft.ziel} %\n" +
-                "Warenkorb mit $anzahl ${if (anzahl == 1) "Rohstoff" else "Rohstoffen"}" +
-                if (abweichend) " · Angepasst" else "", "wirtschaft_aendern") {
-            entwurf.bearbeiten(WIRTSCHAFT)
-        }
+        Text("Rohstoffstandard", style = MaterialTheme.typography.titleLarge)
+        Spieltext("In Runde 0 setzt du kostenlos einen Marktplatz mit 6 Nahrung. Platziere danach Förster, Schreiner, Lehmgrube, Ziegelwerk, Ackerbau und Brauerei in seinen Ertragsringen.")
+        Spieltext("Nach der Aufstellung stehen drei Kutschen bereit. Die späteren Marktpreise entstehen durch Tauschhandel.")
         if (host != null) Text("Der Spielstand entsteht, wenn alle bereit sind und du in der Lobby startest.",
             style = MaterialTheme.typography.bodySmall)
     }

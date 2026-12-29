@@ -1,11 +1,15 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,6 +24,7 @@ import kotlin.math.sin
  * und [fokusZ] verschieben Kamera und Orbit-Fokus gemeinsam in der Brett-Ebene.
  */
 @Immutable
+@kotlinx.serialization.Serializable
 data class BetrachtungsTransformation(
     val zoom: Float = 1f,
     val azimutGrad: Float = 0f,
@@ -50,6 +55,35 @@ data class BetrachtungsTransformation(
 /** Die Partie teilt die aktive Kamera mit dem Brett, auch während der WLAN-Startaufstellung. */
 internal val LocalPartieKamera = compositionLocalOf<BetrachtungsTransformationsStatus?> { null }
 
+/** Beide Ansichten zeigen denselben Ausschnitt, behalten aber ihre eigenen Blickwinkel. */
+internal class PartieKameras(
+    private val brett: BetrachtungsTransformationsStatus,
+    private val karte: BetrachtungsTransformationsStatus,
+    auswahl: MutableState<Boolean>,
+) {
+    var draufsicht by auswahl
+        private set
+    val aktiv get() = if (draufsicht) karte else brett
+
+    fun waehle(aufKarte: Boolean) {
+        if (aufKarte == draufsicht) return
+        val von = aktiv
+        val ziel = if (aufKarte) karte else brett
+        ziel.setze(ziel.transformation.copy(fokusX = von.fokusX, fokusZ = von.fokusZ, zoom = von.zoom))
+        draufsicht = aufKarte
+    }
+}
+
+@Composable
+internal fun rememberPartieKameras(): PartieKameras {
+    val brett = rememberBetrachtungsTransformationsStatus()
+    val karte = rememberBetrachtungsTransformationsStatus(
+        BetrachtungsTransformation(neigungGrad = BetrachtungsTransformation.DRAUFSICHT_GRAD),
+    )
+    val auswahl = rememberSaveable { mutableStateOf(false) }
+    return remember(brett, karte, auswahl) { PartieKameras(brett, karte, auswahl) }
+}
+
 /**
  * Beobachtbarer, von UI und Gesten gemeinsam verwendeter Status der Spielbrett-Kamera.
  *
@@ -61,6 +95,8 @@ class BetrachtungsTransformationsStatus(
     initialeTransformation: BetrachtungsTransformation = BetrachtungsTransformation(),
 ) {
     private val startTransformation = initialeTransformation.normalisiert()
+    // Ein Tipp auf „Wo?“ hat Vorrang vor der laufenden Fahrt zum eigenen Reich.
+    internal val kamerafahrt = MutatorMutex()
 
     var zoom by mutableFloatStateOf(startTransformation.zoom)
         private set

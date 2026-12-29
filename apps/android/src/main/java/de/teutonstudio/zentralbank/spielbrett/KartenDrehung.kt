@@ -5,8 +5,11 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,6 +18,7 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 internal const val DREHSCHRITT = 15
+private const val ZOOMSCHRITT = 1.25f
 
 // Erst nach der Animation normalisieren, damit z. B. 358° über 360° einrastet.
 internal fun rastwinkel(grad: Float): Float = (grad / DREHSCHRITT).roundToInt() * DREHSCHRITT.toFloat()
@@ -40,6 +44,19 @@ internal class KartenDrehung(
 ) {
     val winkel get() = status.azimutGrad
     val draufsicht get() = status.istDraufsicht
+    val neigung get() = status.neigungGrad
+    var zoomGrenze by mutableFloatStateOf(BetrachtungsTransformation.MAX_ZOOM)
+    val zoom get() = minOf(status.zoom, zoomGrenze)
+
+    fun neige(steiler: Boolean) {
+        if (!draufsicht) status.dreheUmFokus(0f, if (steiler) DREHSCHRITT.toFloat() else -DREHSCHRITT.toFloat())
+    }
+
+    fun zoome(naeher: Boolean) {
+        val faktor = if (naeher) ZOOMSCHRITT else 1f / ZOOMSCHRITT
+        status.zoome(faktor * (zoom / status.zoom), zoomGrenze)
+    }
+
     private var animation: Job? = null
     private var ziel: Float? = null
     private var zwischenwert = 0f

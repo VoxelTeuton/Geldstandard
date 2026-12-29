@@ -122,17 +122,17 @@ fun SpielEreignis.zuDto(): SpielEreignisDto = SpielEreignisDto(
     daten = protokollJson.encodeToJsonElement(SpielEreignis.serializer(), this),
 )
 
-private fun KartenFeld.zuDto() = KartenFeldDto(zeile, spalte, haelfte.name)
+private fun KartenFeld.zuDto() = KartenFeldDto(zeile, spalte, haelfte.name, kugel)
 
 private fun KartenFeldDto.zuDomain() = KartenFeld(
     zeile = zeile,
     spalte = spalte,
-    haelfte = DreieckHaelfte.valueOf(haelfte),
+    haelfte = DreieckHaelfte.valueOf(haelfte), kugel = kugel,
 )
 
-private fun KartenEcke.zuDto() = KartenEckeDto(x, y)
+private fun KartenEcke.zuDto() = KartenEckeDto(x, y, kugel)
 
-private fun KartenEckeDto.zuDomain() = KartenEcke(x = x, y = y)
+private fun KartenEckeDto.zuDomain() = KartenEcke(x = x, y = y, kugel = kugel)
 
 private fun VerbindlichkeitId.zuDto() = VerbindlichkeitIdDto(
     anleiheId = anleihe.wert,

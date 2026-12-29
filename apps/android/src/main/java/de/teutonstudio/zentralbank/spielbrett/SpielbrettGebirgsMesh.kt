@@ -4,7 +4,9 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import de.teutonstudio.zentralbank.fachlogik.modell.kanten
+import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 internal data class GebirgsMesh(
     val fels: GelaendeMeshDaten,
@@ -13,6 +15,7 @@ internal data class GebirgsMesh(
 )
 
 private const val BERGFUSS = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE - GELAENDE_BEVEL_HOEHE
+private const val SCHNEEGRENZE = BERGFUSS + .85f
 
 /** Liefert die Rasterkanten, an die auf beiden Seiten ein Gebirgsdreieck grenzt. */
 internal fun ermittleGebirgsBinnenkanten(
@@ -25,18 +28,51 @@ internal fun ermittleGebirgsBinnenkanten(
     .keys
 
 /**
- * Jedes Feld hat einen eigenen Gipfel. Benachbarte Hänge teilen ihre Sättel
- * an Kanten und Ecken. Gleise und bebaute Ecken unterbrechen den Grat.
+ * Beide Seiten lesen dasselbe Profil in entgegengesetzter Richtung. Auch an
+ * Abschnittsgrenzen des Globus hängen die Höhen nur von den anliegenden Feldern ab.
  */
+private fun LandschaftsGeometrie.gratprofil(
+    kante: KartenKante, a: Float, b: Float,
+    start: GelaendeMeshVektor?, ende: GelaendeMeshVektor?,
+    gesperrt: Set<KartenEcke>,
+): List<GelaendeMeshVektor> = buildList {
+    val zufall = Random(kante.hashCode())
+    val links = requireNotNull(punkt(kante.anfang))
+    val rechts = requireNotNull(punkt(kante.ende))
+    fun profil(t: Float, hoehe: Float) {
+        val p = if (this@gratprofil is Kugelausschnitt) kantenpunkt(kante.anfang, kante.ende, t)
+            else links + (rechts - links) * t
+        add(GelaendeMeshVektor(p.x, hoehe, p.z))
+    }
+
+    // Zwei hohe Berge teilen einen hohen Pass. Auch ein niedriger Ausläufer
+    // steigt zum höheren Nachbarn an. Die Schultern verbreitern den Grat.
+    val tiefer = minOf(a, b) - BERGFUSS
+    val pass = BERGFUSS + tiefer * (.84f + .11f * zufall.nextFloat()) + .18f * abs(a - b)
+    fun schulter(ecke: GelaendeMeshVektor?): Float {
+        val basis = ecke?.y ?: BERGFUSS
+        return basis + (pass - basis) * (.54f + zufall.nextFloat() * .24f)
+    }
+    val linksFrei = kante.anfang !in gesperrt
+    val rechtsFrei = kante.ende !in gesperrt
+    if (start == null) profil(if (linksFrei) .14f else .29f, BERGFUSS)
+    profil((if (linksFrei) .28f else .36f) + zufall.nextFloat() * .08f, schulter(start))
+    profil(.5f, pass)
+    profil((if (rechtsFrei) .64f else .56f) + zufall.nextFloat() * .08f, schulter(ende))
+    if (ende == null) profil(if (rechtsFrei) .86f else .71f, BERGFUSS)
+}
+
 internal fun erstelleGebirgsMesh(
-    geometrie: SpielbrettGeometrie,
+    geometrie: LandschaftsGeometrie,
     auflagen: List<DreieckAuflage>,
     schienen: Set<KartenKante> = emptySet(),
     belegteEcken: Set<KartenEcke> = emptySet(),
+    uebersicht: Boolean = false,
+    zeichnen: (DreieckPosition) -> Boolean = { true },
 ): GebirgsMesh? {
     val gipfel = mutableMapOf<DreieckPosition, GelaendeMeshVektor>()
-    val nachbarn = mutableMapOf<KartenKante, MutableList<DreieckPosition>>()
-    val anEcke = mutableMapOf<KartenEcke, MutableList<DreieckPosition>>()
+    val nachbarn = mutableMapOf<KartenKante, MutableList<Float>>()
+    val anEcke = mutableMapOf<KartenEcke, MutableList<Float>>()
     val gesperrt = belegteEcken.toMutableSet()
     for (gleis in schienen) {
         gesperrt.add(gleis.anfang)
@@ -46,65 +82,73 @@ internal fun erstelleGebirgsMesh(
         if (ebene != AuflagenEbene.LAND || typ.relief != DreieckRelief.GEBIRGE) continue
         val mitte = geometrie.dreieck(position).mittelpunkt
         val zufall = position.feldZufall()
-        gipfel[position] = GelaendeMeshVektor(
+        val spitze = GelaendeMeshVektor(
             mitte.x + (zufall.nextFloat() - .5f) * .23f,
             OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE + .33f + zufall.nextFloat() * .76f,
             mitte.z + (zufall.nextFloat() - .5f) * .23f,
         )
+        gipfel[position] = spitze
         val feld = position.zuKartenFeld()
         for (ecke in feld.ecken()) {
-            if (ecke !in gesperrt) anEcke.getOrPut(ecke) { mutableListOf() }.add(position)
+            if (ecke !in gesperrt) anEcke.getOrPut(ecke) { mutableListOf() }.add(spitze.y)
         }
         for (kante in feld.kanten()) {
-            if (kante !in schienen) nachbarn.getOrPut(kante) { mutableListOf() }.add(position)
+            if (kante !in schienen) nachbarn.getOrPut(kante) { mutableListOf() }.add(spitze.y)
         }
     }
     if (gipfel.isEmpty()) return null
 
+    val binnen = nachbarn.filterValues { it.size == 2 }
+    val gratenden = hashSetOf<KartenEcke>()
+    for (kante in binnen.keys) {
+        gratenden.add(kante.anfang)
+        gratenden.add(kante.ende)
+    }
     val ecksaettel = mutableMapOf<KartenEcke, GelaendeMeshVektor>()
-    for ((ecke, berge) in anEcke) {
-        if (berge.size < 2) continue
-        // Zwei direkte Nachbarn sind schon über die Kantenmitte verbunden.
-        if (berge.size == 2 && berge.first().zuKartenFeld().kanten().any {
-                nachbarn[it]?.contains(berge.last()) == true
-            }) continue
+    for ((ecke, hoehen) in anEcke) {
+        // Zwei direkte Nachbarn sind schon über die Kante verbunden. Im
+        // Inneren eines Massivs füllt sich der Talboden mit jedem weiteren Hang.
+        if (hoehen.size < 2 || hoehen.size == 2 && ecke in gratenden) continue
         val ort = requireNotNull(geometrie.punkt(ecke))
-        val tiefsteSpitze = berge.minOf { gipfel.getValue(it).y }
-        ecksaettel[ecke] = GelaendeMeshVektor(ort.x, BERGFUSS + (tiefsteSpitze - BERGFUSS) * .5f, ort.z)
+        val anteil = .46f + (hoehen.size - 2) * .09f
+        val hoehe = .6f * hoehen.min() + .4f * hoehen.max()
+        ecksaettel[ecke] = GelaendeMeshVektor(ort.x, BERGFUSS + (hoehe - BERGFUSS) * anteil, ort.z)
+    }
+    val profile = binnen.mapValues { (kante, hoehen) ->
+        geometrie.gratprofil(kante, hoehen[0], hoehen[1], ecksaettel[kante.anfang], ecksaettel[kante.ende], gesperrt)
     }
 
     val fels = Bergflaechen()
     val schiefer = Bergflaechen()
     val schnee = Bergflaechen()
     for ((position, spitze) in gipfel) {
+        if (!zeichnen(position)) continue
         val dreieck = geometrie.dreieck(position)
         val feld = position.zuKartenFeld()
         val ecken = feld.ecken()
+        val zufall = position.feldZufall()
         val fuss = buildList {
-            feld.kanten().forEachIndexed { index, kante ->
-                val a = dreieck.ecken[index]
-                val b = dreieck.ecken[(index + 1) % 3]
-                val start = ecksaettel[ecken[index]]
-                val ende = ecksaettel[ecken[(index + 1) % 3]]
-                val nachbar = nachbarn[kante]?.firstOrNull { it != position }
-                // Ein freier Hang endet auf dem eigenen Feld vor der Gleisbettkante.
-                fun rand(t: Float): GelaendeMeshVektor {
-                    val punkt = a + (b - a) * t
-                    val p = if (nachbar != null) punkt else punkt + (dreieck.mittelpunkt - punkt) * .32f
-                    return GelaendeMeshVektor(p.x, BERGFUSS, p.z)
-                }
-                // Der Endpunkt folgt als Startpunkt der nächsten Seite. Auf einer
-                // Binnenkante verläuft der Grat direkt vom Eck- zum Kantensattel.
+            feld.kanten().forEachIndexed { i, kante ->
+                val j = (i + 1) % 3
+                val start = ecksaettel[ecken[i]]
+                val ende = ecksaettel[ecken[j]]
                 if (start != null) add(start)
-                if (nachbar != null) {
-                    if (start == null) add(rand(.28f))
-                    val tiefereSpitze = minOf(spitze.y, gipfel.getValue(nachbar).y)
-                    add(rand(.5f).copy(y = BERGFUSS + (tiefereSpitze - BERGFUSS) * .58f))
-                    if (ende == null) add(rand(.72f))
+                val profil = profile[kante]
+                if (profil != null) {
+                    addAll(if (ecken[i] == kante.anfang) profil else profil.asReversed())
                 } else {
-                    val links = rand(.28f)
-                    val rechts = rand(.72f)
+                    val a = dreieck.ecken[i]
+                    val b = dreieck.ecken[j]
+                    fun auslaeufer(t: Float): GelaendeMeshVektor {
+                        val punkt = a + (b - a) * t
+                        val abstand = if (kante in schienen) .43f else .09f + zufall.nextFloat() * .12f
+                        val p = punkt + (dreieck.mittelpunkt - punkt) * abstand
+                        return GelaendeMeshVektor(p.x, BERGFUSS, p.z)
+                    }
+                    val links = auslaeufer(if (ecken[i] in gesperrt) .29f else .17f)
+                    val rechts = auslaeufer(if (ecken[j] in gesperrt) .71f else .83f)
                     add(links)
+                    add(auslaeufer(.4f + zufall.nextFloat() * .2f))
                     add(rechts)
                     // Freiliegende Felswände schließen den Grat innerhalb des Bergfeldes.
                     if (start != null) fels.dreieck(start, links, start.copy(y = BERGFUSS))
@@ -112,27 +156,40 @@ internal fun erstelleGebirgsMesh(
                 }
             }
         }
-        // Die Schneelinie folgt den einzelnen Graten. Geteilte Schnittpunkte
-        // verhindern Spalten und übereinanderliegende Flächen.
-        val kappe = if (spitze.y > BERGFUSS + .85f) fuss.mapIndexed { i, punkt ->
-            val t = (spitze.y - BERGFUSS - .70f) / (spitze.y - punkt.y) * (if (i % 2 == 0) 1f else .72f)
-            GelaendeMeshVektor(spitze.x + (punkt.x - spitze.x) * t, spitze.y + (punkt.y - spitze.y) * t,
-                spitze.z + (punkt.z - spitze.z) * t)
-        } else null
+        // Auch beim Wechsel der Detailstufe bleiben sämtliche Randpunkte gleich.
+        if (uebersicht) {
+            for (i in fuss.indices) fels.dreieck(fuss[i], fuss[(i + 1) % fuss.size], spitze)
+            continue
+        }
+        // Ein unregelmäßiger Kranz bricht die geraden Flanken. An Übergängen
+        // zieht er sich in Richtung des Nachbargipfels, auf der Talseite fällt er ab.
+        val hoch = spitze.y > SCHNEEGRENZE
+        val hang = fuss.map { p ->
+            val grat = p.y > BERGFUSS
+            val t = when {
+                grat -> .51f + zufall.nextFloat() * .22f
+                hoch -> .19f + (spitze.y - SCHNEEGRENZE) * .58f + zufall.nextFloat() * .13f
+                else -> .39f + zufall.nextFloat() * .26f
+            }
+            val abstieg = if (grat) t * .76f else t + zufall.nextFloat() * .18f - .09f
+            GelaendeMeshVektor(spitze.x + (p.x - spitze.x) * t, spitze.y + (p.y - spitze.y) * abstieg,
+                spitze.z + (p.z - spitze.z) * t)
+        }
         for (i in fuss.indices) {
             val j = (i + 1) % fuss.size
-            // Ein dunkleres Gesteinsband betont die steilen Flanken hoher Gipfel.
-            val wand = if (kappe != null && i % 3 == 1) schiefer else fels
-            if (kappe == null) {
-                wand.dreieck(fuss[i], fuss[j], spitze)
-            } else {
-                wand.dreieck(fuss[i], fuss[j], kappe[i])
-                wand.dreieck(kappe[i], fuss[j], kappe[j])
-                schnee.dreieck(kappe[i], kappe[j], spitze)
-            }
+            val wand = if (i > 0 && zufall.nextFloat() < .24f) schiefer else fels
+            val kamm = if (hoch) schnee else wand
+            // Die Diagonale folgt dem höheren Felssporn. Schnee kann dadurch
+            // durchgehend über einen hohen Pass bis zum nächsten Gipfel reichen.
+            val a = if (fuss[i].y >= fuss[j].y) i else j
+            val b = if (a == i) j else i
+            wand.dreieck(fuss[a], fuss[b], hang[b])
+            val grat = if (fuss[a].y > SCHNEEGRENZE) kamm else wand
+            grat.dreieck(fuss[a], hang[b], hang[a])
+            kamm.dreieck(hang[i], hang[j], spitze)
         }
     }
-    return GebirgsMesh(requireNotNull(fels.baueOderNull()), schiefer.baueOderNull(), schnee.baueOderNull())
+    return GebirgsMesh(fels.baueOderNull() ?: return null, schiefer.baueOderNull(), schnee.baueOderNull())
 }
 
 internal class Bergflaechen {

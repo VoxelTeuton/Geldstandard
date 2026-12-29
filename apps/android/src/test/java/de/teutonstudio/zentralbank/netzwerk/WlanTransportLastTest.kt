@@ -3,6 +3,11 @@ package de.teutonstudio.zentralbank.netzwerk
 import de.teutonstudio.zentralbank.anwendung.*
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Vorgang
+import de.teutonstudio.zentralbank.fachlogik.kapitel.auftrag
+import de.teutonstudio.zentralbank.fachlogik.kapitel.startvorschlag
+import de.teutonstudio.zentralbank.fachlogik.start.erstelleSchnellspiel
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.protokoll.*
 import de.teutonstudio.zentralbank.spielui.SpielEvent
@@ -21,6 +26,77 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.measureTimeMillis
 
 class WlanTransportLastTest {
+    @Test fun zweiGeraeteGleichenIhreSichtVorUndNachEinemNeustartAb() = runBlocking {
+        val verzeichnis = java.nio.file.Files.createTempDirectory("partie-abgleich").toFile()
+        try {
+            val basis = erstelleSchnellspiel(42)
+            val personen = basis.spieler.take(2).map { it.copy(steuerung = SpielerSteuerung.MENSCH) }
+            val z = basis.copy(spieler = personen + basis.spieler.drop(2).map { it.copy(steuerung = SpielerSteuerung.BOT) })
+            val ablage = JsonTestAblage(GespeichertesSpiel(7, z))
+            var vorher: NetzwerkStandDto? = null
+            repeat(2) { lauf ->
+                val dienst = SpielNetzwerkDienst(ablage, abgleich = PartieAbgleich(verzeichnis))
+                WlanSpielHost(dienst, 7).use { host ->
+                    host.starten(wlanFreigabe = false)
+                    val ziel = WlanEndpunkt("127.0.0.1", host.port, 7)
+                    val clients = personen.map { WlanSpielClient(ziel) }
+                    val stand = requireNotNull(clients.first().stand())
+                    if (lauf > 0) assertEquals(vorher, stand)
+                    vorher = stand
+                    val tokens = clients.mapIndexed { i, client ->
+                        val name = personen[i].name
+                        val speicher = NetzwerkSpeicher(verzeichnis.resolve("geraet-$i"))
+                        val zugang = speicher.anmelden(stand, listOf(name), stand.partie)
+                        if (lauf > 0) assertEquals(stand, zugang.letzterStand)
+                        val token = client.beitreten(listOf(SpielerAnmeldungDto(name, "")), name, zugang).sessionToken
+                        val status = client.melden(token, StandMeldungDto())
+                        if (i == 0) assertEquals(listOf(personen[1].name), status.fehlen)
+                        speicher.sichern(Beitritt(stand, listOf(name), i == 1, status.menschen),
+                            client.beobachten(token), client.arbeitsbereichLaden(token))
+                        val bestaetigt = client.melden(token, StandMeldungDto(stand, true))
+                        assertEquals(i == 1, bestaetigt.bereit)
+                        token
+                    }
+                    assertTrue(clients.first().melden(tokens.first(), StandMeldungDto(stand)).bereit)
+                    clients.last().melden(tokens.last(), StandMeldungDto(verlassen = true))
+                    assertFalse(clients.first().melden(tokens.first(), StandMeldungDto(stand)).bereit)
+                }
+            }
+        } finally {
+            verzeichnis.deleteRecursively()
+        }
+    }
+
+    @Test fun zweiterClientSiehtNachDerUebergabeDieStandorteDerErstenGruendung() = runBlocking {
+        val basis = erstelleSchnellspiel(42)
+        val z = basis.copy(spieler = basis.spieler.map { it.copy(steuerung = SpielerSteuerung.MENSCH) })
+        val (a, b) = z.spieler
+        val ort = z.startvorschlag()!!
+        val ablage = JsonTestAblage(GespeichertesSpiel(7, z))
+        WlanSpielHost(SpielNetzwerkDienst(ablage), 7).use { host ->
+            host.starten()
+            val adresse = WlanEndpunkt("127.0.0.1", host.port, 7)
+            val eins = WlanSpielClient(adresse)
+            val zwei = WlanSpielClient(adresse)
+            val tokenA = eins.beitreten(a.name).sessionToken
+            val tokenB = zwei.beitreten(b.name).sessionToken
+            assertNull(zwei.beobachten(tokenB).beobachtung.rueckblick)
+            val plaene = listOf(Auftrag(Vorgang.BAU, bau = BauteilTyp.BAHNHOF, ecke = ort.ecke)) +
+                ort.felder.map { (typ, feld) -> Auftrag(Vorgang.BAU, bau = typ, feld = feld) } + Auftrag(Vorgang.ENDE)
+            for ((i, plan) in plaene.withIndex()) {
+                eins.aktionAusfuehren(tokenA, AktionAusfuehrenAnfrageDto(
+                    aktion = z.auftrag(plan).zuDto(), expectedRevision = i.toLong(), commandId = "aufbau-$i"))
+            }
+            assertNull(eins.beobachten(tokenA).beobachtung.rueckblick)
+            val bericht = zwei.beobachten(tokenB, b.id.wert).beobachtung.rueckblick!!
+            assertEquals(b.id, bericht.spieler)
+            assertEquals(a.id, bericht.zuege.single().spieler)
+            val bauten = bericht.zuege.single().aktionen
+            assertEquals(KartenOrt.Ecke(ort.ecke), bauten.first().ort)
+            assertEquals(ort.felder.values.map { KartenOrt.Feld(it) }.toSet(), bauten.drop(1).map { it.ort }.toSet())
+        }
+    }
+
     @Test fun kompakterHttpAbrufErhaeltZehntausenderStapelTeilgruppenUndRevisionsschutz() = runBlocking {
         val anna = SpielerId("anna")
         val bert = SpielerId("bert")
@@ -259,7 +335,8 @@ class WlanTransportLastTest {
             .mapIndexed { i, k -> KantenBelegung(k, erbautVon = spieler[i % 7].id) }
         val gebaeude = schienen.flatMap { listOf(it.position.anfang, it.position.ende) }.distinct().take(140)
             .mapIndexed { i, ecke -> EckBelegung(ecke,
-                if (i < 7) EckGebaeudeTyp.HAUPTBAHNHOF else EckGebaeudeTyp.GROSSBAHNHOF, spieler[i % 7].id) }
+                if (i < 7) EckGebaeudeTyp.HAUPTBAHNHOF else EckGebaeudeTyp.GROSSBAHNHOF, spieler[i % 7].id,
+                fuhrpark = if (i == 7) Fuhrpark(Lokantrieb.DIESEL, lastkraftwagen = 1) else Fuhrpark()) }
         val anlagen = land.take(600).mapIndexed { i, f -> FeldBelegung(f.position,
             FeldAnlage.Abbaueinheit(Rohstoff.NAHRUNG), AnlagenZustand.entries[i % 3]) }
         val einheiten = schienen.take(64).mapIndexed { i, k -> KriegsEinheitBelegung("panzer-$i",
@@ -278,7 +355,9 @@ class WlanTransportLastTest {
             val clients = List(2) { WlanSpielClient(WlanEndpunkt("127.0.0.1", host.port, 7)) }
             val sitzungen = clients.mapIndexed { i, c -> c.beitreten(spieler[i].name) }
             val erwartet = spieler.take(2).map {
-                de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(zustand, it.id, mitBankdetails = true, mitMilitaer = true)
+                de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(
+                        if (it.id == zustand.aktiverSpieler) SpielSitzung(zustand).vorschauZustand else zustand,
+                        it.id, mitBankdetails = true, mitMilitaer = true)
             }
             val pfad = "/api/v1/games/7/observation"
             val identisch = roheAntwort(host.port, pfad, sitzungen[0].sessionToken, null)
@@ -347,7 +426,9 @@ class WlanTransportLastTest {
                 // behauptet damit keine Ausführung dieser Änderungen durch eine Spielaktion.
                 ablage.spielSpeichern(neu)
                 val erwartetNeu = spieler.take(2).map {
-                    de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(neu.startzustand, it.id, mitBankdetails = true, mitMilitaer = true)
+                    de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(
+                        if (it.id == neu.startzustand.aktiverSpieler) SpielSitzung(neu.startzustand).vorschauZustand else neu.startzustand,
+                        it.id, mitBankdetails = true, mitMilitaer = true)
                 }
                 val neueAntworten = coroutineScope {
                     clients.mapIndexed { i, c -> async { c.beobachten(sitzungen[i].sessionToken) } }.awaitAll()

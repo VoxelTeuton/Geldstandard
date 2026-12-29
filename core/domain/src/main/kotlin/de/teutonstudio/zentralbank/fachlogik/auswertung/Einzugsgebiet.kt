@@ -9,6 +9,8 @@ internal fun EckGebaeudeTyp.radius(gitterringe: Boolean) = einzugsRadius + if (g
 
 /** Kartenkoordinaten x = 2q + r und y = 2r. Maßgeblich ist die entfernteste Ecke. */
 fun KartenEcke.gitterAbstand(ziel: KartenEcke): Long {
+    if (kugel != ziel.kugel || kugel && y != ziel.y) return Long.MAX_VALUE
+    if (kugel) return Kugelnetz.abstand(this, ziel).toLong()
     val r = (ziel.y.toLong() - y) / 2
     val q = (ziel.x.toLong() - x - r) / 2
     return maxOf(abs(q), abs(r), abs(q + r))

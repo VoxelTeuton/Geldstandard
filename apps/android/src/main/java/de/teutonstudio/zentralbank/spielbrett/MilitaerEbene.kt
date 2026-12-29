@@ -2,15 +2,9 @@ package de.teutonstudio.zentralbank.spielbrett
 
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.google.android.filament.View
 import dev.romainguy.kotlin.math.Float4
 import io.github.sceneview.math.Position
@@ -29,48 +23,13 @@ internal fun vorbereitetePfadkarte(
     bewegungen: List<GeplanteBewegung>,
     modus: PfadModus,
     hafen: KartenEcke?,
-): Militaerkarte? = key(remember(modell, geometrie, plan, lage, bewegungen, modus, hafen) { Any() }) {
-    produceState<Militaerkarte?>(null) {
+    marschwege: List<Marschweg>,
+): Pfadnetz? = key(remember(modell, geometrie, plan, lage, bewegungen, modus, hafen, marschwege) { Any() }) {
+    produceState<Pfadnetz?>(null) {
         value = withContext(Dispatchers.Default) {
-            militaerkarte(modell, geometrie, plan, lage, bewegungen, modus, hafen)
+            militaerkarte(modell, geometrie, plan, lage, bewegungen, modus, hafen, marschwege).pfadnetz()
         }
     }.value
-}
-
-private data class LinienStil(val art: LinienArt, val farbe: Color, val blockiert: Boolean)
-private class Kartenbild(
-    val flaeche: Path,
-    val linien: Map<LinienStil, Path>,
-    val frei: Path,
-    val ringe: Map<Color, Path>,
-    val spitzen: Map<Color, Path>,
-)
-
-/** Die Spitzen liegen zwischen den Kantenmitten und bleiben so neben den Truppen sichtbar. */
-private fun Path.pfeilspitze(von: Offset, bis: Offset, dichte: Float) {
-    val delta = bis - von
-    val laenge = delta.getDistance()
-    if (laenge < 3f * dichte) return
-    val richtung = delta / laenge
-    val groesse = minOf(8f * dichte, laenge * .35f)
-    val quer = Offset(-richtung.y, richtung.x) * (groesse * .82f)
-    val mitte = (von + bis) * .5f
-    val spitze = mitte + richtung * (groesse * .68f)
-    val fuss = mitte - richtung * (groesse * .68f)
-    moveTo(spitze.x, spitze.y)
-    lineTo(fuss.x + quer.x, fuss.y + quer.y)
-    lineTo(fuss.x - quer.x, fuss.y - quer.y)
-    close()
-}
-
-/** Einzig die Aussparungen der pendelnden Frachter ändern sich während der Fahrt. */
-internal class Schiffsorte {
-    val orte = mutableMapOf<String, BrettPunkt>()
-    var revision = 0L
-        private set
-    fun setze(id: String, ort: BrettPunkt) {
-        if (orte.put(id, ort) != ort) revision++
-    }
 }
 
 /** Dieselbe perspektivische Projektion wie SceneView.worldToScreen, einmal pro Bild ausgelesen. */
@@ -95,119 +54,79 @@ internal fun View.pfadBlick(): PfadBlick? {
         ausschnitt.width, ausschnitt.height, kamera.near)
 }
 
-/** Die Zeichenebene bleibt bei Kamerafahrten bestehen, bis das nächste Bild vollständig ist. */
-internal class PfadProjektion(private val karte: Militaerkarte, private val dichte: Float) {
-    private var bild by mutableStateOf<Kartenbild?>(null)
-    private var letzterBlick: PfadBlick? = null
-
-    val schiffsorte = Schiffsorte()
-    private var revision = -1L
-    private var schiffe by mutableStateOf(Path())
-
-    fun aktualisiere(blick: PfadBlick) {
-        val neu = blick != letzterBlick
-        if (!neu && revision == schiffsorte.revision) return
-        fun kreis(ort: BrettPunkt, y: Float, radius: Float, minimum: Float): Rect? {
-            val mitte = blick.punkt(ort, y) ?: return null
-            val rechts = blick.punkt(ort + BrettPunkt(radius, 0f), y) ?: return null
-            val oben = blick.punkt(ort + BrettPunkt(0f, radius), y) ?: return null
-            val r = maxOf((rechts - mitte).getDistance(), (oben - mitte).getDistance(), minimum * dichte)
-            return Rect(mitte, r)
-        }
-        revision = schiffsorte.revision
-        if (schiffsorte.orte.isNotEmpty()) {
-            val maske = Path()
-            for (ort in schiffsorte.orte.values) {
-                kreis(ort, WASSER_DREIECK_HOEHE, FRACHTER_LAENGE * .57f, 3f)?.let { maske.addOval(it) }
-            }
-            schiffe = maske
-        }
-        if (!neu) return
-        val frei = Path()
-        val ringe = mutableMapOf<Color, Path>()
-        for ((ort, y, radius, farbe) in karte.standorte) {
-            val rand = kreis(ort, y, radius, if (farbe == null) 1f else 5f) ?: continue
-            frei.addOval(rand)
-            if (farbe != null) ringe.getOrPut(farbe) { Path() }.addOval(rand)
-        }
-        val flaeche = Path()
-        for (kontur in karte.schraffur) {
-            val orte = kontur.mapNotNull { blick.punkt(it, LinienArt.GRENZE.hoehe) }
-            if (orte.size != kontur.size || orte.isEmpty()) continue
-            flaeche.moveTo(orte.first().x, orte.first().y)
-            for (i in 1 until orte.size) flaeche.lineTo(orte[i].x, orte[i].y)
-            flaeche.close()
-        }
-        val spitzen = mutableMapOf<Color, Path>()
-        val pfade = linkedMapOf<LinienStil, Path>()
-        for ((art, farbe, punkte, blockiert, spur) in karte.linien) {
-            val stil = LinienStil(art, farbe, blockiert)
-            val pfad = pfade.getOrPut(stil) { Path() }
-            val orte = punkte.map { blick.punkt(it, art.hoehe) }
-            var stift = false
-            for ((i, ort) in orte.withIndex()) {
-                if (ort == null) {
-                    stift = false
-                    continue
-                }
-                var ziel = ort
-                if (spur != 0f) {
-                    val delta = (orte.getOrNull(i + 1) ?: ort) - (orte.getOrNull(i - 1) ?: ort)
-                    val laenge = delta.getDistance()
-                    if (laenge > .001f) ziel += Offset(-delta.y, delta.x) * (spur * 3.7f * dichte / laenge)
-                }
-                if (stift && art.pfeil) {
-                    spitzen.getOrPut(farbe) { Path() }.pfeilspitze(requireNotNull(orte[i - 1]), ort, dichte)
-                }
-                if (stift) pfad.lineTo(ziel.x, ziel.y) else pfad.moveTo(ziel.x, ziel.y)
-                stift = true
-            }
-        }
-        letzterBlick = blick
-        bild = Kartenbild(flaeche, pfade, frei, ringe, spitzen)
+internal fun Militaerkarte.pfadnetz(): Pfadnetz {
+    val netz = Pfadnetz(linien.any { it.art == LinienArt.GRENZE })
+    if (linien.isEmpty() && schraffur.isEmpty() && standorte.none { it.truppenfarbe != null }) return netz
+    for ((ort, y, radius, farbe) in standorte) {
+        netz.kreis(ort.pfadPosition(y), radius, if (farbe == null) 1f else 5f)
     }
+    schraffurStreifen(schraffur, netz::schraffur)
+    // Erst alle Einfassungen, damit auch an Farbübergängen keine dunklen Nähte entstehen.
+    val nachArt = linien.groupBy { it.art }
+    for (art in LinienArt.entries) {
+        val gruppe = nachArt[art] ?: continue
+        val breite = if (art == LinienArt.GRENZE || art == LinienArt.HAFENAUSWAHL || art.pfeil) 4f else 2.4f
+        for (schicht in 0..2) for (linie in gruppe) {
+            val farbe = when (schicht) {
+                0 -> Color(0xDD151E25)
+                1 -> Color(0xEEFFF9DF)
+                else -> linie.farbe
+            }
+            val ton = if (linie.blockiert) farbe.copy(alpha = farbe.alpha * .36f) else farbe
+            linie.abschnitte { a, b -> netz.linie(a, b, ton, breite + (2 - schicht) * 1.35f, linie.spur * 3.7f) }
+        }
+    }
+    for (linie in linien) if (linie.art.pfeil) linie.abschnitte { a, b ->
+        netz.pfeil(a, b, Color(0xFF151E25), 2f)
+        netz.pfeil(a, b, Color(0xFFFFF9DF), 1f)
+        netz.pfeil(a, b, linie.farbe, 0f)
+    }
+    for ((ort, y, radius, farbe) in standorte) if (farbe != null) {
+        netz.kreis(ort.pfadPosition(y), radius, 5f, Color(0xDDFFF9DF), 3.9f)
+        netz.kreis(ort.pfadPosition(y), radius, 5f, farbe, 2.5f)
+    }
+    return netz
+}
 
-    @Composable
-    fun Ebene(modifier: Modifier) {
-        Canvas(modifier) {
-            val inhalt = bild ?: return@Canvas
-            clipPath(inhalt.frei, ClipOp.Difference) {
-                clipPath(schiffe, ClipOp.Difference) {
-                    if (!inhalt.flaeche.isEmpty) {
-                        drawPath(inhalt.flaeche, Color(0x2440342C))
-                        clipPath(inhalt.flaeche) {
-                            var x = -size.height
-                            while (x < size.width) {
-                                drawLine(Color(0x62FFF6DC), Offset(x, size.height), Offset(x + size.height, 0f), 1.15.dp.toPx())
-                                x += 6.dp.toPx()
-                            }
-                        }
-                    }
-                    // Erst alle Einfassungen, damit auch an Farbübergängen keine dunklen Nähte entstehen.
-                    for (art in LinienArt.entries) for (schicht in 0..2) {
-                        for ((stil, pfad) in inhalt.linien) {
-                            if (stil.art != art) continue
-                            val farbe = when (schicht) {
-                                0 -> Color(0xDD151E25)
-                                1 -> Color(0xEEFFF9DF)
-                                else -> stil.farbe
-                            }
-                            val breite = (if (art == LinienArt.GRENZE || art == LinienArt.HAFENAUSWAHL || art.pfeil) 4f else 2.4f) + (2 - schicht) * 1.35f
-                            drawPath(pfad, farbe, alpha = if (stil.blockiert) .36f else 1f, style = Stroke(
-                                width = breite.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
-                            ))
-                        }
-                    }
-                }
-            }
-            for ((farbe, pfad) in inhalt.spitzen) {
-                drawPath(pfad, Color(0xFF151E25), style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
-                drawPath(pfad, Color(0xFFFFF9DF), style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
-                drawPath(pfad, farbe)
-            }
-            for ((farbe, ring) in inhalt.ringe) {
-                drawPath(ring, Color(0xDDFFF9DF), style = Stroke(3.9.dp.toPx()))
-                drawPath(ring, farbe, style = Stroke(2.5.dp.toPx()))
+private inline fun MilitaerLinie.abschnitte(zeichne: (Position, Position) -> Unit) {
+    var a = punkte.firstOrNull()?.pfadPosition(art.hoehe) ?: return
+    for (i in 1..punkte.lastIndex) {
+        val b = punkte[i].pfadPosition(art.hoehe)
+        zeichne(a, b)
+        a = b
+    }
+}
+
+/** Zerlegt die geglätteten Frontkonturen einmal in Trapeze. Die Umlaufrichtung spart Inseln aus. */
+internal fun schraffurStreifen(konturen: List<List<BrettPunkt>>, zeichne: (List<BrettPunkt>) -> Unit) {
+    if (konturen.isEmpty()) return
+    class Rand(val a: BrettPunkt, val b: BrettPunkt) {
+        val start = minOf(a.z, b.z)
+        val ende = maxOf(a.z, b.z)
+        fun x(z: Float) = a.x + (b.x - a.x) * ((z - a.z) / (b.z - a.z))
+    }
+    val start = mutableMapOf<Float, MutableList<Rand>>()
+    val hoehen = sortedSetOf<Float>()
+    for (kontur in konturen) for (i in kontur.indices) {
+        val rand = Rand(kontur[i], kontur[(i + 1) % kontur.size])
+        if (rand.start == rand.ende) continue
+        start.getOrPut(rand.start) { mutableListOf() } += rand
+        hoehen += rand.start
+        hoehen += rand.ende
+    }
+    val aktiv = mutableListOf<Rand>()
+    hoehen.zipWithNext { oben, unten ->
+        aktiv.removeAll { it.ende <= oben }
+        aktiv.addAll(start[oben].orEmpty())
+        aktiv.sortBy { it.x((oben + unten) * .5f) }
+        var umlauf = 0
+        var links: Rand? = null
+        for (rand in aktiv) {
+            if (umlauf == 0) links = rand
+            umlauf += if (rand.a.z < rand.b.z) 1 else -1
+            if (umlauf == 0 && links != null) {
+                zeichne(listOf(BrettPunkt(links.x(oben), oben), BrettPunkt(rand.x(oben), oben),
+                    BrettPunkt(rand.x(unten), unten), BrettPunkt(links.x(unten), unten)))
             }
         }
     }

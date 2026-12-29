@@ -49,14 +49,8 @@ private fun SpielZustand.journalBestand(konto: Spieler): Map<Rohstoff, Int> {
 /** Ausschließlich bestätigte Ereignisse, ohne Entwürfe. Der Index zählt angewandte Ereignisse. */
 fun GespeichertesSpiel.historie(): Spielhistorie {
     if (mitGeprueftenSeewegen !== this) return mitGeprueftenSeewegen.historie()
-    var vorher = startzustand
-    val index = linkedMapOf(vorher.rundenzähler to 0)
     val journal = mutableListOf<Buchung>()
-    ereignisse.forEachIndexed { i, ereignis ->
-        val nachher = SpielRegelwerk.wendeAn(vorher, ereignis).getOrThrow()
-        if (nachher.rundenzähler != vorher.rundenzähler || ereignis is SpielEreignis.RundeBegonnen) {
-            index[nachher.rundenzähler] = i + 1
-        }
+    val (index, schluss) = rundenAbspielen { i, vorher, nachher ->
         // Ein Zug kann mehrere Verträge sowie Bau- und Fixkosten enthalten.
         // Jede Urkunde erhält genau zwei Gegenbuchungen. Den Rest getrennt ausweisen.
         val vertraege = nachher.handelsbelege.drop(vorher.handelsbelege.size)
@@ -87,9 +81,49 @@ fun GespeichertesSpiel.historie(): Spielhistorie {
             if (!geld.istNull() || rest.isNotEmpty())
                 journal += Buchung(i + 1, nachher.rundenzähler, konto.id, geld, rest, null)
         }
+    }
+    return Spielhistorie(index, journal, schluss)
+}
+
+/** Auch Kapitelwechsel werden im letzten Zug gebucht, ohne separates RundeBegonnen. */
+private inline fun GespeichertesSpiel.rundenAbspielen(
+    runde: (SpielZustand) -> Int = { it.rundenzähler },
+    beiEreignis: (Int, SpielZustand, SpielZustand) -> Unit = { _, _, _ -> },
+): Pair<Map<Int, Int>, SpielZustand> {
+    var vorher = startzustand
+    val index = linkedMapOf(runde(vorher) to 0)
+    ereignisse.forEachIndexed { i, ereignis ->
+        val nachher = SpielRegelwerk.wendeAn(vorher, ereignis).getOrThrow()
+        if (runde(nachher) != runde(vorher) || ereignis is SpielEreignis.RundeBegonnen) {
+            index[runde(nachher)] = i + 1
+        }
+        beiEreignis(i, vorher, nachher)
         vorher = nachher
     }
-    return Spielhistorie(index, journal, vorher)
+    return index to vorher
+}
+
+/** Auswahl und Kopie beziehen sich auf dieselbe gespeicherte Revision. */
+class Rundenverlauf(spiel: GespeichertesSpiel) {
+    private val quelle = spiel.fuerAktuelleRegeln().mitGeprueftenSeewegen
+    init {
+        quelle.kompatibilitaetsFehler()?.let { throw IllegalArgumentException(it) }
+    }
+    private val index = quelle.rundenAbspielen(SpielZustand::angezeigteRunde).first
+    val runden = index.keys.sortedDescending()
+
+    /** Lokale Kopie mit bisheriger Besetzung und Vorgeschichte, ohne spätere Entwürfe. */
+    fun abRunde(runde: Int): GespeichertesSpiel {
+        val grenze = requireNotNull(index[runde]) { "Diese Runde fehlt im Verlauf." }
+        if (runde == 0) return quelle.neustart()
+        return GespeichertesSpiel(
+            id = 0L,
+            startzustand = quelle.startzustand,
+            ereignisse = quelle.ereignisse.take(grenze),
+            seed = quelle.seed,
+            herkunft = Herkunft(quelle.id, runde, grenze),
+        ).fuerAktuelleRegeln()
+    }
 }
 
 fun GespeichertesSpiel.rundenkopie(
@@ -100,7 +134,7 @@ fun GespeichertesSpiel.rundenkopie(
 ): GespeichertesSpiel {
     if (mitGeprueftenSeewegen !== this) return mitGeprueftenSeewegen.rundenkopie(neueId, runde, zugaenge, bots)
     require(neueId >= 0 && id != neueId) { "Die Kopie braucht eine eigene Spiel-ID." }
-    val grenze = requireNotNull(historie().rundenbeginn[runde]) { "Diese Runde fehlt im Verlauf." }
+    val grenze = requireNotNull(rundenAbspielen().first[runde]) { "Diese Runde fehlt im Verlauf." }
     val stand = de.teutonstudio.zentralbank.fachlogik.ablauf.SpielAblauf(startzustand, ereignisse.take(grenze)).zustand.mitAktuellenSeewegen()
     val sitze = stand.spieler.map { it.id }.toSet()
     require(sitze.containsAll(bots) && zugaenge.keys == sitze - bots) { "Jeder menschliche Sitz braucht einen neuen Zugang." }
@@ -129,8 +163,12 @@ fun SpielSitzung.alleinspielKopie(originalId: Long, seed: Long?): GespeichertesS
     ).fuerAktuelleRegeln()
 }
 
+/** Im Kapitelsystem zählt der interne Zähler abgeschlossene Wirtschaftsrunden. */
+val SpielZustand.angezeigteRunde: Int
+    get() = if (kapitel != null && spielabschnitt != Spielabschnitt.RUNDE_NULL) rundenzähler + 1 else rundenzähler
+
 val SpielZustand.istNeustartbasis: Boolean
-    get() = rundenzähler == 0 && ergebnis == null && !alleinspiel
+    get() = angezeigteRunde == 0 && ergebnis == null && !alleinspiel
 
 /** Eine neue Partie übernimmt die exakte Ausgangslage vor dem ersten Zug, auch aus einer Solokopie. */
 fun GespeichertesSpiel.neustart(): GespeichertesSpiel {

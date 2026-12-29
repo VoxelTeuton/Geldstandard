@@ -1,7 +1,7 @@
 package de.teutonstudio.zentralbank.netzwerk
 
 import de.teutonstudio.zentralbank.adapter.json.ArbeitsspeicherSpielAblage
-import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
+import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerFarbe
 import de.teutonstudio.zentralbank.protokoll.LobbyErstellenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.LobbyKonfigurationDto
@@ -19,10 +19,20 @@ import org.junit.Test
 
 class MehrspielerLobbyDienstTest {
     @Test
+    fun lobbyZeigtNurDieVorkommenDerGruendung() = runBlocking {
+        val dienst = MehrspielerLobbyDienst(ArbeitsspeicherSpielAblage())
+        val config = konfiguration()
+        val erstellt = dienst.erstellen(LobbyErstellenAnfrageDto(konfiguration = config))
+        val sichtbar = dienst.lesen(erstellt.lobbyId).konfiguration.karte.vorkommen
+        assertTrue(config.karte.vorkommen.any { it.art == VorkommensArt.ROHOEL })
+        assertEquals(config.karte.vorkommen.filter { it.art == VorkommensArt.LEHM || it.art == VorkommensArt.GOLD }, sichtbar)
+    }
+
+    @Test
     fun dreiBereiteSpielerKoennenDieLobbyStarten() = runBlocking {
         val ablage = ArbeitsspeicherSpielAblage()
         val dienst = MehrspielerLobbyDienst(ablage)
-        val erstellt = dienst.erstellen(LobbyErstellenAnfrageDto(konfiguration = konfiguration()))
+        val erstellt = dienst.erstellen(LobbyErstellenAnfrageDto(konfiguration = konfiguration().copy(fairnessModus = true)))
         val sitzungen = listOf(
             dienst.spielerRegistrieren(
                 erstellt.lobbyId,
@@ -49,6 +59,8 @@ class MehrspielerLobbyDienstTest {
         val gestartet = dienst.starten(erstellt.lobbyId, erstellt.hostToken)
 
         assertNotNull(ablage.spielLaden(gestartet.spielId.toLong()))
+        assertTrue(gestartet.lobby.konfiguration.fairnessModus)
+        assertTrue(ablage.spielLaden(gestartet.spielId.toLong())!!.startzustand.kapitel!!.fairnessModus)
     }
 
     @Test
@@ -183,7 +195,7 @@ class MehrspielerLobbyDienstTest {
     private fun konfiguration() = LobbyKonfigurationDto(
         name = "Testlobby",
         maximaleSpieler = 5,
-        karte = KartenVorlage(id = "testkarte", name = "Testkarte"),
+        karte = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlage("amerika-1-kompakt.json"),
         startBauteile = emptyMap(),
     )
 }

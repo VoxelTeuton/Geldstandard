@@ -42,6 +42,158 @@ import kotlinx.serialization.SerialName
 @Serializable
 sealed interface SpielEreignis {
     @Serializable
+    data class KapitelGebucht(
+        val spieler: SpielerId,
+        val zug: Long,
+        val buchung: de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag,
+        val wechsel: de.teutonstudio.zentralbank.fachlogik.kapitel.Wechsel? = null,
+        // Frühere Bauereignisse bleiben mit sofortigem Produktionsbeginn abspielbar.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val planbarerBau: Boolean = false,
+        // Bereits gespeicherte Abrisse bleiben mit ihrer damaligen Abrechnung abspielbar.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val bauZurueckgenommen: Boolean = false,
+        // In alten Partien bestimmte die gewählte Nachbarecke nur die Darstellung am Standort.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val aufNachbarecke: Boolean = false,
+        // Frühere Bauplätze und Schienenwege müssen beim Laden unverändert bleiben.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val ringschutz: Boolean = false,
+        // Bereits gespeicherte Märsche dürfen beim Laden keine neuen Schäden verursachen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val panzerschaeden: Boolean = false,
+        // Abgeschlossene Züge früherer Versionen haben keine Förderung ohne Anschluss.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val grubenvorrat: Boolean = false,
+        // Auch Prüfungen vorgemerkter Erträge müssen beim Laden die damaligen Regeln nutzen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val eigenversorgung: Boolean = false,
+        // Alte Züge und ihre Ertragsbindungen bleiben mit den damaligen Fixkosten abspielbar.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val stammverbrauch: Boolean = false,
+        // Frühere Ereignisse einschließlich ihrer Bauproben nutzen nur den Grundbedarf.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val betreuungskosten: Boolean = false,
+        // Frühere Großmarktplätze verbrauchten auch nach Einführung des Stammverbrauchs nur Nahrung.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val stammverbrauchGrossmarkt: Boolean = false,
+        // Bereits gespeicherte Züge lösen nachträglich keine Naturereignisse aus.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val naturgefahren: Boolean = false,
+        // Alte Brandstiftungen dürfen nachträglich keine gebuchten Handelsabschlüsse sperren.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val brandstifterErfasst: Boolean = false,
+        // Bei alten Panzermärschen bleiben die damals entstandenen Ruinen erhalten.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val ritterschutz: Boolean = false,
+        // Frühere Einsätze konnten überspringen, alte Kapitelwechsel entfernten die Figur.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val eckenbrand: Boolean = false,
+        // Frühere Stegabschlüsse bleiben beim Laden beim damaligen Zuschlag von einer Einheit.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val doppelterGoldaufschlag: Boolean = false,
+        // Vorher wurden mögliche Brückenkanten und jede Marschetappe wie Land behandelt.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val marschAufLinien: Boolean = false,
+        // Beim Nachspielen alter Zugenden bleiben Auswahl und Zufallsfolge der Naturgefahren erhalten.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val forstunfaelle: Boolean = false,
+        // Alte Tauschgeschäfte bestimmten den späteren Stegpreis mit den gesamten Liefermengen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val gekuerzteTauschkurse: Boolean = false,
+        // Frühere Züge begrenzten Erträge auf den freien Platz und nutzten nur bezahlte Standorte.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val netzversorgung: Boolean = false,
+        // Alte Partien haben weder Industriewurf noch privates Ereignisbuch.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val ereignisbuch: Boolean = false,
+        // Frühere Abrechnungen stoppten einzelne Läufe bei vollem Lager.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val lagerpruefungAmEnde: Boolean = false,
+        // Frühere Marktplätze und Stege rechneten bereits in ihrer Baurunde ab.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val standortAbFolgerunde: Boolean = false,
+        // Bereits gebuchte Panzer und Bahnhöfe behalten ihre damaligen Bauvoraussetzungen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val moderneStandorte: Boolean = false,
+        // Abgeschlossene Züge behalten ihre ursprüngliche Schadenswahrscheinlichkeit.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val doppeltesRisiko: Boolean = false,
+        // Bereits gebuchte Forstunfälle treffen weiterhin das damals ausgewählte Forsthaus.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val forstunfallAnHolzbauten: Boolean = false,
+        // Alte Zugenden verwenden weiterhin die damalige Auswahl je Wirtschaftszeitalter.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val gemeinsameNaturgefahren: Boolean = false,
+        // Bereits gespeicherte Emissionen und Zugenden behalten ihre damaligen Konditionen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val kreditpruefung: Boolean = false,
+        // Bereits protokollierte Kapitelwechsel behalten den alten Goldstandard.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val muenzstandard: Boolean = false,
+        // Frühere Bauaufträge behalten ihre Baukosten und die damalige Renovierung.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val direkterBankbau: Boolean = false,
+        // Frühere Zugenden und Brände waren auf einen Vorfall je Reich und Runde begrenzt.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val ereignisseJeStandort: Boolean = false,
+        // Frühere Buchungen durften Lager neuer Standorte erst ab der Folgerunde nutzen.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val lagerImBau: Boolean = false,
+        // Ältere Buchungen hatten nur den vorübergehenden Kriegsbericht.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val konfliktbuch: Boolean = false,
+        // Frühere Abfangaufträge erklärten auch ohne Eskorte Krieg und meldeten nur dem Gegner das Gefecht.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val pyromanenabwehr: Boolean = false,
+        // Frühere Zugenden behalten die Auswahl der Naturereignisse vor dem Asteroideneinschlag.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val asteroideneinschlaege: Boolean = false,
+        // Vorher erhielt bei normalen Angriffen nur die Verteidigung den Bericht.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val eigenerAngriffsbericht: Boolean = false,
+        // Früher konnten offene Warenangebote den Währungswechsel überdauern.
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val handelswechsel: Boolean = false,
+    ) : SpielEreignis
+
+    @Serializable
     @SerialName("lagerAktionAusgefuehrt")
     data class LagerAktionAusgefuehrt(val aktion: SpielAktion.LagerAktion) : SpielEreignis
 
@@ -159,6 +311,13 @@ sealed interface SpielEreignis {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         val hafenversorgung: Boolean = false,
+        /** Für einen beim Laden eines Altstands schon begonnenen Zug ohne festgehaltenen Marktwert. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val bankgrenzeNachholen: Boolean = false,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+        val standortplaene: List<de.teutonstudio.zentralbank.fachlogik.modell.Standortplan> = emptyList(),
     ) : SpielEreignis
 
     @Serializable
@@ -175,8 +334,12 @@ sealed interface SpielEreignis {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         val hafenkohle: Boolean = false,
+        /** Bereits gebuchte historische Züge verwendeten den jeweils laufenden Marktwert. */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val festeBankgrenze: Boolean = false,
     ) : SpielEreignis {
-        constructor(zugId: Long) : this(zugId, holzkette = true, hafenkohle = true)
+        constructor(zugId: Long) : this(zugId, holzkette = true, hafenkohle = true, festeBankgrenze = true)
     }
 
     @Serializable

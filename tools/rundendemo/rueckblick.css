@@ -1,0 +1,183 @@
+.rb {
+  --papier:light-dark(#faf7eb,#1c312c);--tinte:light-dark(#153f35,#fff9e6);
+  --leise:light-dark(#50675e,#b8cdbf);--linie:light-dark(#dcdacc,#38574b);
+  --zart:light-dark(#eeecdd,#273f37);--kopf:light-dark(#113e34,#0d2f28);
+  --gold:light-dark(#ffda8b,#ffd78d);--elfenbein:light-dark(#fff9e9,#fff9e9);
+  --betont:light-dark(#0d644e,#95d8ba);--auf:light-dark(#fffaf0,#103a32);
+  --hell:light-dark(#e2efe5,#294a3f);--markiert:light-dark(#ffedbe,#574123);
+  --ring:light-dark(#be8230,#f6cd7b);
+  container-type:inline-size;font:15px/1.35 system-ui,sans-serif;color:var(--tinte);font-variant-numeric:tabular-nums;
+  width:100%;margin:auto;box-sizing:border-box;padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
+}
+.rb *{box-sizing:border-box}
+.rb :is(h2,p,ol,li){margin:0;padding:0}
+.rb button{border:0;font:inherit;color:inherit;background:transparent;padding:0;touch-action:manipulation}
+.rb .blatt{min-width:0;border-radius:19px;background:var(--papier);overflow:hidden;border:1px solid var(--linie);box-shadow:0 6px 16px #0e23191a}
+.rb header,.rb footer,.rb .zeit,.rb .jetzt,.rb .person,.rb .geste,.rb .zelle,.rb .ware,.rb .ziel,.rb .tipp,.rb .link,.rb .haupt,.rb .schema,.rb .spieler small,.rb .rubrik span,.rb .sinn{
+  display:flex;align-items:center;gap:8px;
+}
+.rb header{background:var(--kopf);color:var(--elfenbein);padding:17px 22px;justify-content:space-between}
+.rb h2{color:inherit;font:700 29px/1.12 Georgia,serif;letter-spacing:-.02em}
+.rb .zeit{color:var(--gold);font-size:13px;margin-top:6px;gap:6px}
+.rb .zeichen{width:20px;height:20px;display:block;flex:none}
+.rb .zeit .zeichen,.rb .spieler small .zeichen{width:16px;height:16px}
+.rb .jetzt{font-size:17px;font-weight:650;gap:10px}
+.rb small{display:block;color:var(--leise);font-size:12px;font-weight:500;line-height:1.45}
+.rb .jetzt small{color:var(--gold);white-space:nowrap}
+.rb .wappen{width:35px;height:40px;flex:none;display:inline-grid;place-items:center;clip-path:polygon(0 0,100% 0,100% 61%,90% 78%,50% 100%,10% 78%,0 61%);padding:0 0 4px;font:700 21px Georgia,serif;color:#fffdf1}
+.rb .pC{background:#176c50}.rb .pB{background:#845990}.rb .pA{background:#b45124}.rb .pW{background:#346195}
+.rb .jetzt .wappen{background:var(--gold);color:var(--kopf)}
+.rb .spieler strong{font-size:16px;line-height:1.3}
+.rb .spieler small{gap:4px}
+.rb .zelle [hidden]{display:none}
+.rb .vergleich{padding:0 15px 4px}
+.rb .rubrik,.rb .reihe{display:grid;align-items:center;gap:4px;grid-template-columns:1.35fr 1fr 1.48fr 1.55fr 1.22fr}
+.rb .rubrik{min-height:44px}
+.rb .rubrik span{font-size:13px;font-weight:600;justify-content:center;color:var(--leise);gap:4px}
+.rb .rubrik span:first-child{justify-content:flex-start;padding-left:6px}
+.rb .rubrik .zeichen{width:17px}
+.rb .reihe,.rb .schritt+.schritt{border-top:1px solid var(--linie)}
+.rb .reihe{min-height:72px}
+.rb .person,.rb .zelle{min-width:0;border-radius:11px;min-height:58px}
+.rb .person{padding:6px;text-align:left}
+.rb .person>.zeichen{color:var(--leise);width:16px;margin-left:auto}
+.rb .zelle{justify-content:center;gap:4px}
+.rb .geste{gap:2px;flex:none;white-space:nowrap}
+.rb .mehr{display:grid;place-items:center;min-width:29px;height:26px;padding:0 4px;flex:none;border-radius:10px;font-size:14px;font-weight:750;color:var(--tinte);background:var(--markiert);box-shadow:inset 0 0 0 1px var(--ring)}
+.rb .person:hover,.rb .zelle:hover,.rb .link:hover{background:var(--hell)}
+.rb .zelle:hover .mehr{background:var(--gold);color:var(--kopf)}
+.rb .geste img,.rb .schema img{width:var(--mass);height:var(--mass);object-fit:contain;filter:drop-shadow(0 2px 1px #35180218)}
+.rb .geste img{width:min(4.5cqw,var(--mass));height:min(4.5cqw,var(--mass))}
+.rb .ware,.rb .ziel{gap:1px}
+.rb .geste .zeichen,.rb .schema .zeichen{color:var(--betont);width:18px;height:18px}
+.rb .ziel{font-size:13px;font-weight:600}
+.rb .ziel .zeichen{width:15px}
+.rb .ware b{font-size:16px;font-weight:650}
+.rb .leer{text-align:center;color:var(--leise)}
+.rb .kurz .geste{gap:0}
+.rb .fahrt.kurz .geste>img,.rb .kurz .ziel .zeichen,.rb .bau.kurz .zeichen{display:none}
+.rb .kurz.handel .ware b,.rb .eng .ziel,.rb .eng:not(.handel) .geste>.zeichen{display:none}
+.rb .eng{flex-direction:column;gap:2px;padding:3px 0}
+.rb .eng.handel .geste img{width:min(6cqw,26px)}
+.rb .wahl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:12px 16px}
+.rb .wahl button{padding:8px}
+.rb .wahl [aria-pressed=true]{background:var(--markiert);box-shadow:inset 0 0 0 1.5px var(--ring)}
+.rb .filterleiste{display:grid;grid-template-columns:1fr 1fr 1.14fr 1.35fr 1.15fr;gap:6px;margin:0 16px 12px}
+.rb .kategorie{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;background:var(--zart);border-radius:11px;font-size:14px;font-weight:600}
+.rb .kategorie .zeichen{width:18px;height:18px}
+.rb .kategorie b{display:grid;place-items:center;min-width:21px;height:21px;padding-inline:4px;border-radius:12px;background:var(--papier);font-size:12px}
+.rb .kategorie:disabled{color:var(--leise);background:var(--papier)}
+.rb .kategorie:disabled b{background:var(--zart)}
+.rb .kategorie:enabled:hover{background:var(--hell)}
+.rb .kategorie[aria-pressed=true],.rb .kategorie[aria-pressed=true]:hover{background:var(--betont);color:var(--auf);font-weight:750}
+.rb .kategorie[aria-pressed=true] b{color:var(--kopf);background:var(--gold)}
+.rb .einzeln{position:relative;height:332px;overflow-y:auto;overscroll-behavior:contain;margin:0 8px 0 14px;padding-right:6px;list-style:none;border-top:1px solid var(--linie)}
+.rb .schritt{display:grid;align-items:center;grid-template-columns:22px 65px 1.12fr 1fr;gap:10px;min-height:76px;padding:7px 8px}
+.rb .nummer{font-size:14px;font-weight:600;color:var(--leise);text-align:center}
+.rb .sinn{flex-direction:column;gap:2px}
+.rb .sinn .zeichen{color:var(--betont)}
+.rb .satz{font-size:14px;line-height:1.4}
+.rb .schema{background:var(--zart);border-radius:11px;justify-content:center;min-height:55px;padding:5px 7px;gap:5px}
+.rb footer{padding:11px 20px;border-top:1px solid var(--linie);justify-content:space-between;background:var(--hell)}
+.rb .haupt{min-height:46px;padding:8px 17px;border-radius:24px;background:var(--betont);color:var(--auf);font-weight:650;flex:none;justify-content:center}
+.rb .haupt:active{opacity:.88}
+.rb .tipp{font-size:14px;color:var(--leise)}
+.rb .link{min-height:46px;padding:6px 12px 6px 6px;border-radius:22px;color:var(--betont);font-weight:650;gap:4px}
+.rb .link:hover{background:var(--papier)}
+.rb .pause{display:grid;justify-items:center;align-content:center;gap:14px;min-height:360px;text-align:center;padding:20px}
+@container(max-width:810px){
+  .rb .vergleich{padding-inline:10px}
+  .rb .reihe,.rb .rubrik{gap:2px;grid-template-columns:1.38fr .97fr 1.48fr 1.55fr 1.23fr}
+  .rb .geste .zeichen{width:15px}
+  .rb .geste .ziel .zeichen{width:13px}
+  .rb .person{gap:6px;padding:5px 3px}
+  .rb .person>.zeichen{display:none}
+  .rb .person .wappen{width:28px;height:34px;font-size:16px}
+  .rb .spieler strong{font-size:14px}
+  .rb .geste,.rb .geste .ware,.rb .geste .ziel{gap:0}
+  .rb .wahl button{padding:6px 4px}
+  .rb .filterleiste{gap:4px;margin-inline:12px}
+  .rb .kategorie{font-size:13px;gap:4px}
+  .rb .schema{gap:3px}
+  .rb .schema img{width:min(5.15cqw,var(--mass))}
+  .rb .schritt{grid-template-columns:19px 60px 1.12fr 1fr;gap:6px}
+}
+@container(max-width:640px){
+  .rb header{padding:14px}
+  .rb h2{font-size:24px}
+  .rb .zeit{font-size:12px}
+  .rb .jetzt{font-size:15px}
+  .rb .zeit .zeichen,.rb .jetzt .wappen,.rb .rubrik .zeichen{display:none}
+  .rb .rubrik span{font-size:12px}
+  .rb .person{gap:4px}
+  .rb .vergleich{padding-inline:6px}
+  .rb .person .wappen{width:21px;height:26px;font-size:14px}
+  .rb .spieler strong{font-size:13px}
+  .rb .spieler small{gap:2px;font-size:11px}
+  .rb .geste .zeichen{width:13px}
+  .rb .ware b{font-size:14px}
+  .rb .ziel{font-size:11px}
+  .rb .geste .ziel .zeichen{display:none}
+  .rb .zelle{gap:2px}
+  .rb .mehr{min-width:24px;height:22px;font-size:12px;padding:0 3px;border-radius:8px}
+  .rb .wahl{padding:9px 6px;gap:3px}
+  .rb .wahl button{flex-direction:column;text-align:center}
+  .rb .wahl small{justify-content:center}
+  .rb .filterleiste{margin:0 6px 9px;gap:3px;grid-template-columns:1fr 1fr 1.1fr 1.32fr 1.1fr}
+  .rb .kategorie{display:grid;grid-template-columns:auto auto;align-content:center;gap:2px 4px;padding-block:5px;font-size:12px}
+  .rb .kategorie span{grid-row:2;grid-column:1/-1}
+  .rb .kategorie .zeichen{justify-self:end}
+  .rb .kategorie b{justify-self:start;min-width:18px;height:18px;font-size:11px}
+  .rb .schritt{grid-template-columns:18px 58px minmax(0,1fr);gap:4px;padding:8px 4px}
+  .rb .schema img{width:34px}
+  .rb .satz{grid-column:3;text-align:center;font-size:13px}
+  .rb .einzeln{margin:0 5px 0 8px;padding-right:3px;height:345px}
+  .rb footer{padding:10px}
+  .rb .tipp{font-size:13px;gap:5px}
+  .rb .haupt,.rb .link{font-size:14px;padding:8px 12px}
+}
+@container(max-width:495px){
+  .rb header{flex-wrap:wrap;gap:9px}
+  .rb .jetzt{gap:5px;font-size:14px}
+  .rb .jetzt div{display:flex;align-items:baseline;gap:8px}
+  .rb .jetzt .wappen{display:grid;width:20px;height:23px;font-size:13px}
+  .rb .rubrik,.rb .reihe{grid-template-columns:.87fr 1.14fr 1.11fr .88fr;min-height:0}
+  .rb .rubrik{padding:7px 0}
+  .rb .rubrik span:first-child{display:none}
+  .rb .reihe .person{grid-column:1/-1;min-height:44px;padding:3px 7px 0}
+  .rb .reihe .person>.zeichen{display:block}
+  .rb .reihe .spieler{display:flex;gap:6px;align-items:center}
+  .rb .reihe .wappen{width:18px;height:21px;font-size:12px}
+  .rb .reihe .zelle{min-height:44px}
+  .rb .geste img{width:6.7cqw;height:6.7cqw}
+  .rb .geste .zeichen{width:12px}
+  .rb .geste .ware b{font-size:12px}
+  .rb .tipp{font-size:12px}
+  .rb .link{padding-inline:4px}
+  .rb .wahl .spieler strong{font-size:12px}
+  .rb .wahl small{flex-wrap:wrap}
+  .rb .wahl .spieler small .zeichen{width:13px;height:14px}
+  .rb .schema{gap:2px}
+  .rb .schema img{width:min(8cqw,34px);height:32px}
+  .rb .schema .zeichen{width:15px}
+}
+@container(max-width:370px){
+  .rb .filterleiste{gap:2px;margin-inline:4px}
+  .rb .kategorie{font-size:11px}
+  .rb .wahl{padding-inline:3px;gap:1px}
+  .rb .wahl button{padding-inline:1px}
+  .rb .wahl .spieler strong{font-size:11px}
+  .rb .schritt{grid-template-columns:14px 58px minmax(0,1fr)}
+  .rb .schema{padding-inline:2px;gap:1px}
+  .rb .satz{font-size:12px}
+  .rb .tipp .zeichen{display:none}
+}
+.rb .einzeln::-webkit-scrollbar{width:6px}
+.rb .einzeln::-webkit-scrollbar-thumb{background:var(--betont);border-radius:8px}
+.rb .einzeln::-webkit-scrollbar-track{background:var(--zart)}
+.rb .abk{display:none}
+@container(max-width:565px) {
+  .rb .lang{display:none}
+  .rb .abk{display:inline}
+  .rb .spieler small{white-space:nowrap}
+}

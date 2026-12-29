@@ -248,7 +248,7 @@ private fun TabellenTitel(titel: String, zusatz: String) {
 }
 
 @Composable
-private fun AuswahlZeile(
+internal fun AuswahlZeile(
     titel: String, hinweis: String, wert: String, aktiv: Boolean, ware: Rohstoff? = null, waehlen: () -> Unit,
 ) {
     HorizontalDivider()

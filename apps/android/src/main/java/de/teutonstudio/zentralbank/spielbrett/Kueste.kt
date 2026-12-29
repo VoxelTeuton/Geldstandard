@@ -15,16 +15,17 @@ internal class Kueste(
     val indizes: List<Int>,
 )
 
-private data class Uferkante(val a: KartenEcke, val b: KartenEcke, val fels: Boolean, val samen: Int)
+internal data class Uferkante(val a: KartenEcke, val b: KartenEcke, val fels: Boolean, val samen: Int, val sichtbar: Boolean)
 private const val UFER_OBEN = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE - GELAENDE_BEVEL_HOEHE
 internal const val BRANDUNG_HOEHE = WASSER_DREIECK_HOEHE + .009f
 
 /** Nur die offene See bekommt Brandung, auch direkt an der äußeren Brettkante.
  * Gemeinsame Landkanten fallen beim zweiten Auftreten heraus. */
 internal fun erstelleKueste(
-    geometrie: SpielbrettGeometrie,
+    geometrie: LandschaftsGeometrie,
     auflagen: List<DreieckAuflage>,
     binnen: Set<DreieckPosition>,
+    zeichnen: (DreieckPosition) -> Boolean = { true },
 ): Kueste? {
     val rand = mutableMapOf<KartenKante, Uferkante>()
     for ((position, typ, ebene) in auflagen) {
@@ -36,12 +37,12 @@ internal fun erstelleKueste(
             // Jede Seite behält ihr Profil, auch wenn am Nachbarfeld Land hinzukommt.
             val samen = zufall.nextInt()
             if (rand.remove(kante) == null) {
-                rand[kante] = Uferkante(ecken[i], ecken[(i + 1) % 3], typ.relief == DreieckRelief.GEBIRGE, samen)
+                rand[kante] = Uferkante(ecken[i], ecken[(i + 1) % 3], typ.relief == DreieckRelief.GEBIRGE, samen, zeichnen(position))
             }
         }
     }
     for (feld in binnen) for (kante in feld.zuKartenFeld().kanten()) rand.remove(kante)
-    if (rand.isEmpty()) return null
+    if (rand.values.none { it.sichtbar }) return null
 
     // Benachbarte Streifen teilen die Winkelhalbierende. An Berührpunkten
     // mehrerer Inseln laufen die Streifen bis auf den gemeinsamen Punkt aus.
@@ -55,10 +56,13 @@ internal fun erstelleKueste(
     fun profil(p: BrettPunkt, richtung: BrettPunkt, fels: Float, breite: Float) =
         Brandungspunkt(p + richtung * breite, p + richtung * .92f, fels)
     val anschluss = anschluesse.mapValues { (ecke, kanten) ->
-        val richtung = if (kanten.size == 2) (kanten[0].seewaerts() + kanten[1].seewaerts()).einheit()
-            else BrettPunkt(0f, 0f)
         val fels = kanten.count { it.fels }.toFloat() / kanten.size
-        profil(punkt(ecke), richtung, fels, .24f - .11f * fels)
+        val breite = .24f - .11f * fels
+        when {
+            kanten.size != 2 -> Brandungspunkt(punkt(ecke), punkt(ecke), fels)
+            geometrie is Kugelausschnitt -> geometrie.uferanschluss(ecke, kanten[0], kanten[1], fels, breite)
+            else -> profil(punkt(ecke), (kanten[0].seewaerts() + kanten[1].seewaerts()).einheit(), fels, breite)
+        }
     }
 
     val sand = Bergflaechen()
@@ -66,6 +70,7 @@ internal fun erstelleKueste(
     val streifen = mutableListOf<Brandungspunkt>()
     val indizes = mutableListOf<Int>()
     for (kante in rand.values) {
+        if (!kante.sichtbar) continue
         val a = punkt(kante.a)
         val entlang = punkt(kante.b) - a
         val raus = kante.seewaerts()

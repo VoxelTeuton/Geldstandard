@@ -7,9 +7,14 @@ import kotlinx.serialization.Serializable
 data class KartenEcke(
     val x: Int,
     val y: Int,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kugel: Boolean = false,
 ) : Comparable<KartenEcke> {
+    init { require(!kugel || Kugelnetz.gueltig(this)) }
+    override fun toString() = "KartenEcke(x=$x, y=$y" + if (kugel) ", kugel=true)" else ")"
     override fun compareTo(other: KartenEcke): Int =
-        compareValuesBy(this, other, KartenEcke::y, KartenEcke::x)
+        compareValuesBy(this, other, KartenEcke::kugel, KartenEcke::y, KartenEcke::x)
 }
 
 @Serializable
@@ -18,7 +23,7 @@ data class KartenKante(
     val ende: KartenEcke,
 ) {
     init {
-        require(anfang < ende) { "Eine Kartenkante braucht zwei kanonisch sortierte Ecken." }
+        require(anfang.kugel == ende.kugel && (!anfang.kugel || anfang.y == ende.y) && anfang < ende) { "Eine Kartenkante braucht zwei kanonisch sortierte Ecken." }
     }
 
     companion object {
@@ -72,6 +77,9 @@ data class EckBelegung(
     val besitzer: SpielerId? = null,
     val zustand: BauwerkZustand = BauwerkZustand.INTAKT,
     val gebautInRunde: Int? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fuhrpark: Fuhrpark = Fuhrpark(),
 ) {
     init {
         require(gebautInRunde == null || gebautInRunde >= 0) {

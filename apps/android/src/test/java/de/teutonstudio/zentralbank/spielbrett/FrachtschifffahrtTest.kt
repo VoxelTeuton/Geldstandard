@@ -157,7 +157,7 @@ class FrachtschifffahrtTest {
         val modell = katalogHandelsschiffe()
         val geo = berechneSpielbrettGeometrie(modell.hexagon)
         val plan = geo.gleisplan(modell)
-        val netz = militaerkarte(modell, geo, plan, null, modus = PfadModus.HANDELSNETZ)
+        val netz = militaerkarte(modell, geo, plan, null, modus = PfadModus(handelsnetz = true))
         for (schiff in modell.kantenObjekte.filter { it.typ.form == SpielObjektForm.FRACHTSCHIFF }) {
             val fahrt = requireNotNull(schiff.frachtschifffahrt(geo, plan))
             pruefeVorwaertsfahrt(fahrt)

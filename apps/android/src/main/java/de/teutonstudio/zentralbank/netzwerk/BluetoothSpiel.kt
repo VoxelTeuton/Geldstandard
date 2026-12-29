@@ -55,13 +55,13 @@ private inline fun <T> BluetoothSocket.mitFrist(block: BluetoothSocket.() -> T):
 
 /** Derselbe Router wie im WLAN, über einen authentifizierten RFCOMM-Dienst. */
 class BluetoothSpielHost(adapter: BluetoothAdapter, private val router: (NetzwerkAnfrage) -> NetzwerkAntwort) : Closeable {
-    private val server = adapter.listenUsingRfcommWithServiceRecord("Fiatstandard", dienstId)
+    private val server = adapter.listenUsingRfcommWithServiceRecord("Geldstandard", dienstId)
     private val offen = ConcurrentHashMap.newKeySet<BluetoothSocket>()
     private val pool = Executors.newFixedThreadPool(7)
     @Volatile private var beendet = false
 
     init {
-        kotlin.concurrent.thread(name = "Fiatstandard-Bluetooth") {
+        kotlin.concurrent.thread(name = "Geldstandard-Bluetooth") {
             while (!beendet) {
                 val socket = try { server.accept() } catch (_: IOException) { break }
                 synchronized(this@BluetoothSpielHost) {

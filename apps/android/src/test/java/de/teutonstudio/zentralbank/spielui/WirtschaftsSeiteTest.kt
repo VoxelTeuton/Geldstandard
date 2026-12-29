@@ -15,8 +15,9 @@ class WirtschaftsSeiteTest {
         val mengen = Handelsmengen(importe = mapOf(Rohstoff.STAHL to 3L), exporte = mapOf(Rohstoff.DIESEL to 2L))
         val zeilen = preisliste(preise, 2, mengen).values.flatten()
         val soll = Rohstoff.entries.map { it.name } + BauteilTyp.entries.map { it.name } +
-            KriegsEinheitTyp.entries.map { it.name } + "BOHRINSEL"
+            KriegsEinheitTyp.entries.map { it.name } + listOf("BOHRINSEL", "LASTKRAFTWAGEN")
         assertEquals(soll.sorted(), zeilen.map { it.eintrag.id }.sorted())
+        assertEquals(mapOf(Rohstoff.STAHL to 2), zeilen.single { it.eintrag.id == "LASTKRAFTWAGEN" }.bedarf)
         for (z in zeilen) {
             assertEquals(Geld.cent(751) * z.bedarf.values.sum(), z.markt)
             for (art in AussenhandelsArt.entries) {

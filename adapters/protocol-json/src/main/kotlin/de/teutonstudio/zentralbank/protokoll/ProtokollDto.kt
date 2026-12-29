@@ -11,11 +11,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val API_VERSION = 5
+const val API_VERSION = 6
+const val STANDARD_LOBBYNAME = "Geldstandard WLAN-Spiel"
 
 @Serializable
 data class LobbyKonfigurationDto(
-    val name: String = "Fiatstandard WLAN-Spiel",
+    val name: String = STANDARD_LOBBYNAME,
     val spielVorlageId: String = "freier-aufbau",
     val maximaleSpieler: Int = 7,
     val karte: KartenVorlage,
@@ -38,6 +39,9 @@ data class LobbyKonfigurationDto(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val inflationsRunden: Int = 5,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fairnessModus: Boolean = false,
 )
 
 @Serializable
@@ -77,6 +81,7 @@ data class LobbySpielerDto(
     val farbe: String,
     val bereit: Boolean,
     val verbunden: Boolean,
+    val botProfil: String? = null,
 )
 
 @Serializable
@@ -136,7 +141,35 @@ data class SpielBeitretenAnfrageDto(
     val passwort: String = "",
     val anmeldungen: List<SpielerAnmeldungDto> = emptyList(),
     val betrachteterSpieler: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val beitritt: NetzwerkBeitrittDto? = null,
 )
+
+@Serializable
+data class NetzwerkBeitrittDto(val partie: String, val geraet: String, val letzterStand: NetzwerkStandDto? = null)
+
+@Serializable
+data class NetzwerkStandDto(
+    val partie: String, val spielId: Long, val runde: Int, val revision: Long, val pruefsumme: String,
+)
+
+@Serializable
+data class StandMeldungDto(
+    val gespeichert: NetzwerkStandDto? = null, val fortsetzen: Boolean = false, val verlassen: Boolean = false,
+)
+
+@Serializable
+data class StandAbgleichDto(
+    val stand: NetzwerkStandDto,
+    val menschen: List<String>,
+    val fehlen: List<String>,
+    val speichern: List<String>,
+    val bestaetigen: List<String>,
+    val selbstBestaetigt: Boolean,
+) {
+    val bereit: Boolean get() = fehlen.isEmpty() && speichern.isEmpty() && bestaetigen.isEmpty()
+}
 
 @Serializable
 data class SpielSitzungDto(

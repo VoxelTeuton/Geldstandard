@@ -45,6 +45,7 @@ internal val GelaendeDarstellung = mapOf(
         relief = DreieckRelief.GEBIRGE,
     ),
     GelaendeTyp.WUESTE to DreieckTyp("Wüste", Color(0xFFD8B56A), rauheit = 0.96f),
+    GelaendeTyp.EIS to DreieckTyp("Eis", Color(0xFFCEF1FA), rauheit = 0.38f),
     GelaendeTyp.SUMPF to DreieckTyp("Sumpf", Color(0xFF607D3B), rauheit = 0.72f),
 ).mapValues { (typ, darstellung) -> darstellung.copy(modellAsset = SpielbrettModellAsset.fuerGelaende(typ)) }
 
@@ -52,11 +53,12 @@ internal val VorkommensDarstellung = mapOf(
     VorkommensArt.WASSEROEL to Color(0xFF376B87),
     VorkommensArt.ROHOEL to Color(0xFF151515),
     VorkommensArt.EISENERZ to Color(0xFF78C7FA),
+    VorkommensArt.GOLD to Color(0xFFFFC532),
     VorkommensArt.KOHLE to Color(0xFF4C4C4C),
     VorkommensArt.LEHM to Color(0xFFEC7628),
 )
 
-private val SpielerPalette = listOf(
+internal val SpielerPalette = listOf(
     Color(0xFFA85D00),
     Color(0xFF827000),
     Color(0xFF367A3D),
@@ -67,7 +69,7 @@ private val SpielerPalette = listOf(
 )
 
 private val NeutralFarbe = Color(0xFF37474F)
-private val ZerstoertFarbe = Color(0xFF616161)
+internal val ZerstoertFarbe = Color(0xFF616161)
 private val AuswahlFarbe = Color(0xFFFFD600)
 
 /** Auf ein Grundmodell ohne Auswahl anwenden; alle übrigen Objekte bleiben erhalten. */
@@ -237,6 +239,7 @@ fun KartenBeobachtung.zu3DModell(
     )
 
     val land by lazy(LazyThreadSafetyMode.NONE) { gelaendefelder.mapTo(hashSetOf()) { it.position } }
+    val lkw = LkwFahrten(gelaendefelder, spezialfelder)
     return Spielbrett3DModell(
         hexagon = hexagon,
         weitereFrachtpfade = seewege.filter { !it.frachtschiffVorhanden && it.route.isNotEmpty() }.map {
@@ -273,11 +276,13 @@ fun KartenBeobachtung.zu3DModell(
                     },
                     form = eintrag.typ.zuForm(),
                     zustand = objektZustand,
+                    fuhrpark = eintrag.fuhrpark,
                     istVerwaltungsstandort = objektZustand != ObjektDarstellungsZustand.ZERSTOERT,
                     infos = bauwerkInfos(
                         spieler = eintrag.besitzer?.wert ?: "neutral",
                         gebaeude = name,
                         bauteil = eintrag.typ.zuBauteilTyp(),
+                        verbrauch = eintrag.fuhrpark.bedarf(eintrag.typ.zuBauteilTyp().verbrauch),
                         weitere = if (eintrag.typ.frachterLiegeplaetze > 0 && !gewaesser.hatMeereszugang(eintrag.position))
                             listOf(SpielObjektInfoEintrag("Hafen", BINNENHAFEN_WARNUNG)) else emptyList(),
                         gebautInRunde = null,
@@ -313,6 +318,8 @@ fun KartenBeobachtung.zu3DModell(
                     spieler = setOfNotNull(eintrag.erbautVon?.wert),
                 ),
             )
+        } + eckBauwerke.filter { it.zustand == BauwerkZustand.INTAKT }.flatMap { ort ->
+            lkw.ab(ort.position, ort.fuhrpark.fahrten.map { it.ziel }, spielerFarbe(ort.besitzer))
         } + seewege.filter { it.frachtschiffVorhanden }.mapNotNull { seeweg ->
             val route = seeweg.route.takeIf(List<KartenKante>::isNotEmpty) ?: return@mapNotNull null
             val gerichteteRoute = if (seeweg.richtung != de.teutonstudio.zentralbank.fachlogik.modell.FrachtRichtung.B_NACH_A) route else route.asReversed()
@@ -436,6 +443,7 @@ fun Spielkarte.zu3DModell(
         ?: NeutralFarbe
 
     val handelslinienKontrolle = KartenAuswertung.handelslinienKontrolle(this)
+    val lkw = LkwFahrten(gelaendefelder, spezialfelder)
     val feldAnlagenAuswertung = KartenAuswertung.feldAnlagenAuswertung(this, konflikte)
     val bankBestaende = festeBankBestaende ?: if (bankZinsenJeAnleihe.isEmpty()) emptyMap() else geschaeftsbankBestaende(
         bankZinsenJeAnleihe,
@@ -487,11 +495,13 @@ fun Spielkarte.zu3DModell(
                     },
                     form = eintrag.typ.zuForm(),
                     zustand = zustand,
+                    fuhrpark = eintrag.fuhrpark,
                     istVerwaltungsstandort = zustand != ObjektDarstellungsZustand.ZERSTOERT,
                     infos = bauwerkInfos(
                         spieler = eintrag.besitzer?.wert ?: "neutral",
                         gebaeude = name,
                         bauteil = eintrag.typ.zuBauteilTyp(),
+                        verbrauch = eintrag.fuhrpark.bedarf(eintrag.typ.zuBauteilTyp().verbrauch),
                         weitere = if (eintrag.typ.frachterLiegeplaetze > 0 && !gewaesser.hatMeereszugang(eintrag.position))
                             listOf(SpielObjektInfoEintrag("Hafen", BINNENHAFEN_WARNUNG)) else emptyList(),
                         gebautInRunde = eintrag.gebautInRunde,
@@ -550,6 +560,8 @@ fun Spielkarte.zu3DModell(
                     spieler = verbundeneSpieler,
                 ),
             )
+        } + belegung.ecken.filter { it.zustand == BauwerkZustand.INTAKT }.flatMap { ort ->
+            lkw.ab(ort.position, ort.fuhrpark.fahrten.map { it.ziel }, spielerFarbe(ort.besitzer))
         } + belegung.seewege.mapNotNull { seeweg ->
             val route = kuerzesterWasserweg(seeweg.hafenA, seeweg.hafenB)
                 ?: return@mapNotNull null
@@ -720,6 +732,7 @@ internal fun KartenKante.traegtBruecke(land: Set<KartenFeld>): Boolean =
 internal fun KartenFeld.zu3DPosition(): DreieckPosition = DreieckPosition(
     zeile = zeile,
     spalte = spalte,
+    kugel = kugel,
     ausrichtung = when (haelfte) {
         DreieckHaelfte.OBEN -> DreieckAusrichtung.OBEN
         DreieckHaelfte.UNTEN -> DreieckAusrichtung.UNTEN
@@ -729,6 +742,7 @@ internal fun KartenFeld.zu3DPosition(): DreieckPosition = DreieckPosition(
 internal fun DreieckPosition.zuKartenFeld(): KartenFeld = KartenFeld(
     zeile = zeile,
     spalte = spalte,
+    kugel = kugel,
     haelfte = when (ausrichtung) {
         DreieckAusrichtung.OBEN -> DreieckHaelfte.OBEN
         DreieckAusrichtung.UNTEN -> DreieckHaelfte.UNTEN

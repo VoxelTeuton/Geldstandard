@@ -9,11 +9,11 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import kotlinx.serialization.Serializable
 import de.teutonstudio.zentralbank.fachlogik.planung.*
 
-const val AKTUELLE_JSON_SCHEMA_VERSION = 5
+const val AKTUELLE_JSON_SCHEMA_VERSION = 6
 
 @Serializable
 data class GespeichertesSpielFormat(
-    val schemaVersion: Int = AKTUELLE_JSON_SCHEMA_VERSION,
+    @kotlinx.serialization.Required val schemaVersion: Int = AKTUELLE_JSON_SCHEMA_VERSION,
     val engineVersion: String = AKTUELLE_ENGINE_VERSION,
     val spielId: String,
     @Serializable(with = de.teutonstudio.zentralbank.anwendung.SpielstandStart::class) val startzustand: SpielZustand,
@@ -43,6 +43,7 @@ internal fun GespeichertesSpiel.zuJsonFormat(): GespeichertesSpielFormat =
     )
 
 internal fun GespeichertesSpielFormat.zuGespeichertemSpiel(): GespeichertesSpiel {
+    require(schemaVersion >= AKTUELLE_JSON_SCHEMA_VERSION) { "Archiv · Spielstand vor dem Kapitelsystem." }
     require(schemaVersion in 1..AKTUELLE_JSON_SCHEMA_VERSION) {
         "Nicht unterstützte JSON-Schema-Version $schemaVersion."
     }

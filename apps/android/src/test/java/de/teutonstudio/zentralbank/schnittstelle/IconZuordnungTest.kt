@@ -31,6 +31,7 @@ class IconZuordnungTest {
         Rohstoffe.KOHLE to Rohstoff.KOHLE,
         Rohstoffe.STAHL to Rohstoff.STAHL,
         Rohstoffe.EISEN to Rohstoff.EISEN,
+        Rohstoffe.GOLD to Rohstoff.GOLD,
         Rohstoffe.FLEISCH to Rohstoff.FLEISCH,
         Rohstoffe.WOLLE to Rohstoff.WOLLE,
         Rohstoffe.FISCH to Rohstoff.FISCH,
@@ -45,6 +46,8 @@ class IconZuordnungTest {
         Wirtschaftsregionen.METZGER to BauteilTyp.METZGER,
         Wirtschaftsregionen.ACKERBAU to BauteilTyp.ACKERBAU,
         Wirtschaftsregionen.WINDMUEHLE to BauteilTyp.WINDMUEHLE,
+        Wirtschaftsregionen.BRAUEREI to BauteilTyp.BRAUEREI,
+        Wirtschaftsregionen.SYNTHETIK_KOHLEWERK to BauteilTyp.SYNTHETIK_KOHLEWERK,
         Wirtschaftsregionen.BAECKER to BauteilTyp.BAECKER,
         Wirtschaftsregionen.ZIEGELBRENNER to BauteilTyp.ZIEGELBRENNER,
         Wirtschaftsregionen.LEHMINE to BauteilTyp.LEHMINE,
@@ -89,7 +92,7 @@ class IconZuordnungTest {
         val regionaleBauteile = BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION }.toSet()
         assertEquals(
             regionaleBauteile,
-            wirtschaftseinheitZuordnungen.map { it.second }.toSet() + BauteilTyp.LAGER,
+            wirtschaftseinheitZuordnungen.map { it.second }.toSet() + BauteilTyp.LAGER + BauteilTyp.GOLDMINE,
         )
 
         val iconPfade = wirtschaftseinheitZuordnungen.map { (alt, neu) ->
@@ -105,7 +108,7 @@ class IconZuordnungTest {
         assertEquals(lagerIcon, BauteilTyp.LAGER.bauteilIconPfadOderNull())
         assertEquals(
             regionaleBauteile.size,
-            (iconPfade + lagerIcon).filterNot { it == de.teutonstudio.zentralbank.R.drawable.leer }.distinct().size,
+            (iconPfade + lagerIcon + requireNotNull(BauteilTyp.GOLDMINE.wirtschaftseinheitIconPfadOderNull())).filterNot { it == de.teutonstudio.zentralbank.R.drawable.leer }.distinct().size,
         )
         assertEquals(
             de.teutonstudio.zentralbank.R.drawable.wirtschaftseinheit_angler,

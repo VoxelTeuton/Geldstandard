@@ -62,7 +62,7 @@ internal fun Matrix.Standort(v: VerwaltungsVerpflichtung, aktiv: Boolean, detail
     val saldo = v.auszahlbarerErtrag + v.bedarf.mapValues { -it.value }
     Zeile(v.name(), PlanBestand(Geld.NULL, saldo),
         Modifier.testTag("plan_restbedarf:${ort.x}:${ort.y}").clickable(role = Role.Button, onClick = details),
-        delta = true, hinweis = if (aktiv) "Instandhaltung · Bedarf und Ertrag" else "Ungeplant · Nicht versorgt",
+        delta = true, hinweis = if (aktiv) "Instandhaltung · ${v.fuhrpark.antrieb.titel} · ${v.fuhrpark.fahrten.size} Lkw" else "Ungeplant · Nicht versorgt",
         geplant = aktiv, schalten = { senden(planAuftrag(it, ort)) }, schalterId = "ort:${ort.x}:${ort.y}")
 }
 
@@ -73,11 +73,19 @@ internal fun Matrix.Zahlung(v: FaelligeVerbindlichkeit) {
 }
 
 @Composable
-internal fun FixkostenDialog(b: Bereichsplan, v: VerwaltungsVerpflichtung, aktiv: Boolean, schliessen: () -> Unit) {
+internal fun FixkostenDialog(
+    b: Bereichsplan, v: VerwaltungsVerpflichtung, aktiv: Boolean, plan: PhasenPlan, verlauf: PlanVerlauf,
+    land: () -> Map<KartenFeld, GelaendeTyp>, senden: (Bereichsauftrag) -> Unit, schliessen: () -> Unit,
+) {
     SpielHinweis(onDismissRequest = schliessen, title = { Text(v.name()) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 fun Map<Rohstoff, Int>.anzeige() = warenText().ifEmpty { "0" }
+                FuhrparkMenue(v, aktiv, plan, verlauf, land) { einstellung ->
+                    senden(Bereichsauftrag(Bereichsauftrag.Art.FUHRPARK, standortplan = einstellung))
+                    schliessen()
+                }
+                HorizontalDivider()
                 if (!aktiv) {
                     Text("Die Instandhaltung ist für diesen Zug ausgesetzt. Bedarf, Ertrag und Verarbeitung entfallen.")
                     Kennzahl("Bedarf bei Versorgung", v.bedarf.anzeige())

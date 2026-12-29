@@ -19,6 +19,7 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.planung.baukosten
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
+import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Handelsbeleg
 import de.teutonstudio.zentralbank.schnittstelle.theme.Leseblatt
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielTaste
@@ -57,6 +58,7 @@ fun PhasenPlanUebersicht(
     anfrageVerbraucht: () -> Unit = {},
     beiWeiterplanen: (() -> Unit)? = null,
     beiBereichsauftrag: (Bereichsauftrag) -> Unit = {},
+    lkwLand: () -> Map<KartenFeld, GelaendeTyp> = { emptyMap() },
 ) {
     var einzelnOffen by rememberSaveable(plan.spieler.wert, plan.zugId, plan.phase) { mutableStateOf(false) }
     val offen = beiWeiterplanen != null || einzelnOffen
@@ -90,7 +92,7 @@ fun PhasenPlanUebersicht(
         zustand.SaveableStateProvider(sitz) {
             SpielVollbildDialog("Zugplan", ::weiterplanen, hauptseite = true, darstellung = Darstellung.TABELLE,
                 kontext = kontext, rueckweg = "Weiterplanen") {
-                PlanTabelle(plan, verlauf, belege, konflikte, sperre, beiBereichsauftrag = beiBereichsauftrag, wlan = wlan,
+                PlanTabelle(plan, verlauf, belege, konflikte, sperre, lkwLand = lkwLand, beiBereichsauftrag = beiBereichsauftrag, wlan = wlan,
                     angebote = angebote, bearbeiten = { bearbeiten = it }, entfernen = { beiAendern(it, null) },
                     zuruecksetzen = { reset = true }, abschliessen = beiAbschluss, schliessen = ::weiterplanen,
                     beiPruefen = { pruefen = true })

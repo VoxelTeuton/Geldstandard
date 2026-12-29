@@ -379,7 +379,7 @@ object AktionsAuswertung {
         aufstockungErlaubt: Boolean = true,
     ): List<SpielAktion> = buildList {
         val marktwertGrenze by lazy(LazyThreadSafetyMode.NONE) {
-            MarktAuswertung.spielerMarktwert(zustand, spieler).geteiltDurch(10)
+            AnleihenAuswertung.bankMarktwert(zustand, spieler).geteiltDurch(10)
         }
         val kandidatenCent by lazy(LazyThreadSafetyMode.NONE) {
             val planFehlbetrag = ProzugAuswertung.plan(zustand)?.fehlendesGeld?.centWert

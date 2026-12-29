@@ -46,7 +46,7 @@ import kotlin.math.floor
 
 private const val MIN_DRAUFSICHT_ZOOM = 0.35f
 private const val MAX_DRAUFSICHT_ZOOM = 5f
-private val DREIECK_HOEHE_AUF_BILDSCHIRM = 36.dp
+internal val DREIECK_HOEHE_AUF_BILDSCHIRM = 36.dp
 internal val KartenEditorTransformation = SemanticsPropertyKey<List<Float>>("KartenEditorTransformation")
 
 private data class GelaendeZeichenkachel(
@@ -64,15 +64,17 @@ private val TeichRandFarbe = Color(0xFF0A4F7A)
 private val VorkommensRandFarbe = Color(0xE6FFFFFF)
 private const val TEICH_RADIUS = 0.58f
 private const val VORKOMMENS_RADIUS = 0.22f
-private val DraufsichtGelaendeFarben = mapOf(
+internal val DraufsichtGelaendeFarben = mapOf(
     GelaendeTyp.EBENE to Color(0xFF8DBB61),
     GelaendeTyp.WALD to Color(0xFF2E7D32),
     GelaendeTyp.GEBIRGE to Color(0xFF757575),
     GelaendeTyp.WUESTE to Color(0xFFD8B56A),
+    GelaendeTyp.EIS to Color(0xFFCEF1FA),
     GelaendeTyp.SUMPF to Color(0xFF607D3B),
 )
 
 @Immutable
+@kotlinx.serialization.Serializable
 internal data class DraufsichtTransformation(
     val zoom: Float = 1f,
     val fokusX: Float = 0f,
@@ -108,6 +110,8 @@ internal class KartenDraufsichtStatus(
             basisMassstab = basisMassstab,
         )
     }
+
+    fun setze(wert: DraufsichtTransformation) { transformation = wert }
 
     fun zuruecksetzen() {
         transformation = startTransformation

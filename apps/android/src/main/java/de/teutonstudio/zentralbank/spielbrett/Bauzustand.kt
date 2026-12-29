@@ -8,6 +8,8 @@ import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.regelwerk.SpielRegelwerk
 import kotlinx.coroutines.*
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag
+import de.teutonstudio.zentralbank.fachlogik.kapitel.truppenname
 
 internal data class GeplanterBauauftrag(
     val werkzeug: SpielKartenWerkzeug,
@@ -57,15 +59,37 @@ internal class Bauentwurf(val vorhaben: List<Bauvorhaben> = emptyList()) {
     fun ohne(index: Int) = Bauentwurf(vorhaben.filterIndexed { i, _ -> i != index })
 }
 
+internal data class Startbau(
+    val name: String,
+    val anzahl: Int,
+    val auftrag: de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag?,
+)
+
+internal data class KapitelNeubau(
+    val bau: de.teutonstudio.zentralbank.fachlogik.kapitel.Bau,
+    val auftrag: de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag,
+)
+
 internal data class Bauoption(
     val werkzeug: SpielKartenWerkzeug,
     // Die Zuweisung eines Frachters benötigt noch einen zweiten Ort.
     val auftrag: GeplanterBauauftrag? = null,
+    val start: Startbau? = null,
+    val neubau: KapitelNeubau? = null,
+    val einheit: Auftrag? = null,
 ) {
-    val titel get() = auftrag?.titel ?: "Frachter einsetzen"
+    val titel get() = einheit?.fahrzeug?.truppenname ?: start?.name ?: neubau?.bau?.name ?: auftrag?.titel ?: "Frachter einsetzen"
 }
 
-internal data class Bauauswahl(val optionen: List<Bauoption>, val hinweis: String? = null, val info: String? = null)
+internal data class Bauauswahl(
+    val optionen: List<Bauoption>,
+    val hinweis: String? = null,
+    val info: String? = null,
+    val bauvorrat: Map<Rohstoff, Int> = emptyMap(),
+    val truppenvorrat: Map<Rohstoff, Int>? = null,
+) {
+    fun vorratFuer(option: Bauoption) = if (option.einheit != null && truppenvorrat != null) truppenvorrat else bauvorrat
+}
 
 /** Ein Auftrag wird nur auf der Probe mit den fehlenden Materialien ermöglicht. */
 private fun bauauftrag(stand: SpielZustand, ort: KartenOrt, typ: SpielKartenWerkzeug,

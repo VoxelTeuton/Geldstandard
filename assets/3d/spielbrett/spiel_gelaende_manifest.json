@@ -54,6 +54,17 @@
         1.4895637035369873,
         0.30000001192092896
       ]
+    },
+    {
+      "id": "SPIEL_GELAENDE_EIS",
+      "name": "Eis",
+      "category": "SpielGelaende",
+      "file": "glb/spiel_gelaende_eis.glb",
+      "dimensions_blender": [
+        1.290000081062317,
+        1.4895637035369873,
+        0.3499999940395355
+      ]
     }
   ]
 }

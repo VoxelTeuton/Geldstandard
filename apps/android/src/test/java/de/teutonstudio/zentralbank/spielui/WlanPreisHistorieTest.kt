@@ -32,7 +32,7 @@ class WlanPreisHistorieTest {
                 }
             }
         }
-        assertEquals(2_130_000, punkte)
+        assertEquals(2_270_000, punkte)
         var vorbereitet = emptyMap<Rohstoff, WlanDiagrammReihe>()
         val aufbau = measureNanoTime { vorbereitet = wlanPreisReihen(historie) }
         val auswahl = mutableListOf<List<WlanDiagrammReihe>>()

@@ -12,20 +12,20 @@ class BotPreisAuswertungTest {
             karte = Spielkarte(id = "preise", name = "Preise", hexagon = hex,
                 gelaendefelder = hex.felder().take(20).map { GelaendeFeld(it, GelaendeTyp.EBENE) }))
     }
-    @Test fun nahrungVerwendetDasGuenstigereMetzgerrezept() {
+    @Test fun nahrungVerwendetDasGuenstigsteRezept() {
         val s = start().neuesRegelprofil()
         assertEquals(0, BotPreisAuswertung.geeigneteFelder(s.karte!!, Rohstoff.NAHRUNG))
         assertEquals(Geld.mark(5), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.FISCH, 1))
-        assertEquals(Geld.mark(5), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.NAHRUNG, 1))
-        val markt = s.copy(marktpreise = mapOf(Rohstoff.FISCH to Geld.mark(2)))
-        assertEquals(Geld.mark(2), BotPreisAuswertung.fairerGesamtpreis(markt, id, Rohstoff.NAHRUNG, 1))
+        assertEquals(Geld.cent(167), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.NAHRUNG, 1))
+        val markt = s.copy(marktpreise = mapOf(Rohstoff.FISCH to Geld.mark(1)))
+        assertEquals(Geld.mark(1), BotPreisAuswertung.fairerGesamtpreis(markt, id, Rohstoff.NAHRUNG, 1))
     }
 
     @Test fun brotBewertetGetreideUeberMehlAlsAlternativeZumMetzger() {
         val s = start().neuesRegelprofil().copy(marktpreise = mapOf(Rohstoff.GETREIDE to Geld.mark(2)))
         assertEquals(20, BotPreisAuswertung.geeigneteFelder(s.karte!!, Rohstoff.GETREIDE))
-        assertEquals(Geld.mark(2), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.MEHL, 1))
-        assertEquals(Geld.mark(2), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.NAHRUNG, 1))
+        assertEquals(Geld.mark(1), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.MEHL, 1))
+        assertEquals(Geld.cent(67), BotPreisAuswertung.fairerGesamtpreis(s, id, Rohstoff.NAHRUNG, 1))
     }
 
     @Test fun ersterPreisVerwendetAktuellesGeldUndGeeigneteFelder() {

@@ -8,7 +8,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import bpy
@@ -20,7 +20,13 @@ OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "glb").mkdir(exist_ok=True)
 LIBRARY_ONLY = globals().get("LIBRARY_ONLY", False)
 NUR_BANKEN = not LIBRARY_ONLY and "--nur-banken" in sys.argv
-if NUR_BANKEN:
+NUR_ZIEGELWERK = not LIBRARY_ONLY and "--nur-ziegelwerk" in sys.argv
+NUR_FOERSTER = not LIBRARY_ONLY and "--nur-foerster" in sys.argv
+NUR_MINEN = not LIBRARY_ONLY and "--nur-minen" in sys.argv
+NUR_BETRIEBE = not LIBRARY_ONLY and "--nur-betriebe" in sys.argv
+NUR_FASSADEN = not LIBRARY_ONLY and "--nur-fassaden" in sys.argv
+NUR_HOLZBAUTEN = not LIBRARY_ONLY and "--nur-holzbauten" in sys.argv
+if NUR_FASSADEN or NUR_HOLZBAUTEN or NUR_BETRIEBE or NUR_BANKEN or NUR_ZIEGELWERK or NUR_FOERSTER or NUR_MINEN:
     bpy.ops.wm.open_mainfile(filepath=str(OUT / "spielbrett_geometry_nodes.blend"))
 elif not LIBRARY_ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -41,11 +47,19 @@ def material(name, rgb):
 
 
 M = {name: bpy.data.materials.get(name) or material(name, color) for name, color in {
+    "Ziegelrot": (.575, .172, .085),
+    "Baustahl": (.052,.103,.155), "Stahlblech": (.389,.52,.588),
+    "Kranlack": (1,.45,.018), "Warnrot": (.786,.052,.022),
+    "Kabine": (.024,.093,.132), "Seeglas": (.019,.267,.273),
+    "Kalk": (.925,.86,.687), "Kupfer": (.802,.259,.07),
+    "Eichenholz": (.19,.069,.028), "Tonrot": (.50,.098,.039),
+    "Roggen": (.86,.461,.065), "Wiese": (.265,.402,.104),
     "Beton": (.66, .70, .68), "Spielerfarbe": (.19, .40, .52),
-    "Dach": (.68, .27, .16), "Holz": (.43, .26, .12),
+    "Dach": (.68, .27, .16), "Holz": (.43, .26, .12), "Holzschnitt": (.73, .53, .29),
     "Metall": (.21, .26, .29), "Dunkel": (.055, .075, .08), "Fenster": (.055, .075, .08),
     "Wasser": (.11, .48, .62), "Ebene": (.49, .67, .28),
     "Wald": (.14, .36, .17), "Fels": (.43, .47, .48),
+    "Eis": (.63, .88, .97), "Firn": (.91, .98, 1), "Gletschereis": (.30, .68, .87),
     "Sand": (.79, .61, .33), "Sumpf": (.31, .40, .15),
     "Signal": (.96, .66, .17), "Erz": (.52, .26, .14),
     "Eisenerz": (.12, .43, .76), "Erzkante": (.55, .86, 1.0),
@@ -63,6 +77,7 @@ class Primitive:
     material: str
     rotation_euler: Euler = field(default_factory=lambda: Euler((0, 0, 0)))
     scale: tuple = (1, 1, 1)
+    baugruppe: str = "Umgebung"
 
 
 def primitive(kind, pos, params, mat, rot=0):
@@ -217,13 +232,11 @@ def building_group():
     socket(g, "Dach aktiv", "NodeSocketBool", True)
     inputs = node(g, "NodeGroupInput", -1200, 300)
     w, d, h = [inputs.outputs[n] for n in ["Breite", "Tiefe", "Wandhoehe"]]
-    dims = vector_node(g, (w, d, h), -930, 400)
-    half = math_node(g, "MULTIPLY", h, .5, -930, 150)
-    center = vector_node(g, (0, 0, half), -700, 150)
-    cube = node(g, "GeometryNodeMeshCube", -700, 430, "Grundriss = Breite × Tiefe")
-    link(g, dims, cube.inputs["Size"])
-    walls = transform_geometry(g, cube.outputs["Mesh"], center, -450, 430)
-    walls = assign_material(g, walls, inputs.outputs["Fassade"], -190, 430)
+    wand = node(g, "GeometryNodeGroup", -450, 340, "Offene Türen und Fenster")
+    wand.node_tree = empfangswaende()
+    for key, value in [("Breite", w), ("Tiefe", d), ("Hoehe", h), ("Spielerfarbe", inputs.outputs["Fassade"])]:
+        link(g, value, wand.inputs[key])
+    walls = wand.outputs["Geometry"]
     roof_node = node(g, "GeometryNodeGroup", -700, 800, "Dachmaße aus demselben Grundriss")
     roof_node.node_tree = ROOF_GROUP
     for name in ["Breite", "Tiefe", "Dachhoehe", "Ueberstand"]:
@@ -238,44 +251,16 @@ def building_group():
     link(g, inputs.outputs["Dach aktiv"], roof_switch.inputs["Switch"])
     link(g, roof_geo, roof_switch.inputs["True"])
     link(g, roof_switch.outputs["Output"], join.inputs["Geometry"])
-    # Vier Fassaden, sechs Fenster; die Türen bleiben zwischen den Fenstern frei.
-    for i, (axis, sign, along) in enumerate([(0, -1, 0), (0, 1, 0),
-                                             (1, -1, -.28), (1, -1, .28),
-                                             (1, 1, -.28), (1, 1, .28)]):
-        y = -i*330-200
-        reach = math_node(g, "MULTIPLY", w if axis == 0 else d, sign*.5, -930, y)
-        reach = math_node(g, "ADD", reach, sign*.008, -700, y)
-        height = math_node(g, "MULTIPLY", h, .63, -930, y-150)
-        tangent = math_node(g, "MULTIPLY", w, along, -700, y-150)
-        pos = vector_node(g, (reach if axis == 0 else tangent, reach if axis == 1 else 0, height), -450, y)
-        window = node(g, "GeometryNodeMeshCube", -190, y, "Fenster an Fassade "+str(i+1))
-        window.inputs["Size"].default_value = (.018, .10, .075) if axis == 0 else (.075, .018, .075)
-        geo = transform_geometry(g, window.outputs["Mesh"], pos, 70, y)
-        geo = assign_material(g, geo, "Fenster", 320, y)
-        link(g, geo, join.inputs["Geometry"])
-    # Zwei Türen verbinden Vorder- und Rückseite mit dem Boden.
-    for i, sign in enumerate([-1, 1]):
-        y = -2300-i*330
-        reach = math_node(g, "MULTIPLY", d, sign*.5, -930, y)
-        reach = math_node(g, "ADD", reach, sign*.009, -700, y)
-        dh = math_node(g, "MULTIPLY", h, .52, -930, y-150)
-        cz = math_node(g, "MULTIPLY", dh, .5, -700, y-150)
-        pos = vector_node(g, (0, reach, cz), -450, y)
-        dims = vector_node(g, (.105, .018, dh), -450, y-150)
-        door = node(g, "GeometryNodeMeshCube", -190, y)
-        link(g, dims, door.inputs["Size"])
-        geo = transform_geometry(g, door.outputs["Mesh"], pos, 70, y)
-        geo = assign_material(g, geo, "Dunkel", 320, y)
-        link(g, geo, join.inputs["Geometry"])
     output = node(g, "NodeGroupOutput", 1310, 500)
     link(g, join.outputs["Geometry"], output.inputs["Geometry"])
     return g
 
 
-BUILDING_GROUP = bpy.data.node_groups.get("GN_Modul_Gebaeude_rundum") or building_group()
 
 
-def geometry_nodes(obj, identifier):
+def geometry_nodes(obj, identifier, primitives=None, bauteilnummern=False):
+    if primitives is None:
+        primitives = parts
     group = new_group("GN_"+identifier)
     group.is_modifier = True
     for name in ["Breite", "Tiefe", "Hoehe"]:
@@ -285,16 +270,16 @@ def geometry_nodes(obj, identifier):
     angle = socket(group, "Drehung", value=0)
     angle.subtype = "ANGLE"
     socket(group, "Spielerfarbe", "NodeSocketMaterial", M["Spielerfarbe"])
-    has_roof = any(p.kind in {"ROOF", "PYRAMID", "BUILDING"} for p in parts)
+    has_roof = any(p.kind in {"ROOF", "PYRAMID", "BUILDING"} for p in primitives)
     if has_roof:
         socket(group, "Dachhoehe", value=1).min_value = .1
         s = socket(group, "Dachueberstand", value=.035)
         s.min_value, s.max_value = 0, .15
     controls = node(group, "NodeGroupInput", -450, 400, "Gemeinsame Parameter")
     join = node(group, "GeometryNodeJoinGeometry", 2700, 100, "Alle geschlossenen Bauteile")
-    for index, part in enumerate(parts):
-        frame = node(group, "NodeFrame", (index % 3)*900, -(index//3)*800)
-        frame.label = f"{index+1:02d} / {part.kind} / {part.material}"
+    for bauteil_id, part in enumerate(primitives):
+        frame = node(group, "NodeFrame", (bauteil_id % 3)*900, -(bauteil_id//3)*800)
+        frame.label = f"{bauteil_id+1:02d} / {part.kind} / {part.material}"
         def n(kind, x, y=0, label=""):
             return node(group, kind, x, y, label, frame)
         if part.kind in {"ROOF", "PYRAMID", "BUILDING"}:
@@ -324,6 +309,61 @@ def geometry_nodes(obj, identifier):
             source.inputs["Radius"].default_value = part.parameters["Radius"]
             source.inputs["Subdivisions"].default_value = 1
             geometry = source.outputs["Mesh"]
+        elif part.kind in {"MOUNTAIN", "PROFILE"}:
+            # Die Ringe des Kegels bilden die Querschnitte und beide Abschlussflächen.
+            rings = part.parameters["Rings"]
+            count = len(rings[0])
+            assert all(len(r) == count for r in rings)
+            source = n("GeometryNodeMeshCone", -490, label="Querschnitte")
+            source.fill_type = "NGON"
+            source.inputs["Vertices"].default_value = count
+            source.inputs["Side Segments"].default_value = len(rings)-1
+            source.inputs["Radius Top"].default_value = 1
+            index = n("GeometryNodeInputIndex", -730, -440)
+            coords = n("GeometryNodeIndexSwitch", -490, -440, "Punkte der Querschnitte")
+            coords.data_type = "VECTOR"
+            link(group, index.outputs[0], coords.inputs["Index"])
+            for i, point in enumerate(p for ring in rings for p in ring):
+                if i >= len(coords.index_switch_items):
+                    coords.index_switch_items.new()
+                coords.inputs[i+1].default_value = point
+            shape = n("GeometryNodeSetPosition", -240, 0)
+            link(group, source.outputs["Mesh"], shape.inputs["Geometry"])
+            link(group, coords.outputs[0], shape.inputs["Position"])
+            facets = n("GeometryNodeTriangulate", 0, label="Flächen des Profils")
+            link(group, shape.outputs[0], facets.inputs["Mesh"])
+            geometry = facets.outputs["Mesh"]
+        elif part.kind in {"CHIMNEY", "BOARDS", "RAHMEN"}:
+            # Das geschlossene Wandprofil entlang des Grundrisses führen.
+            # Profil-X folgt der äußeren Diagonale, Profil-Y zeigt nach unten.
+            outline = part.parameters["Profile"]
+            sides = part.parameters.get("Sides", 4)
+            path = n("GeometryNodeCurvePrimitiveCircle", -240, 0, f"Grundriss mit {sides} Ecken")
+            path.inputs["Resolution"].default_value = sides
+            path.inputs["Radius"].default_value = .2
+            profile = n("GeometryNodeCurvePrimitiveCircle", -510, -240)
+            profile.inputs["Resolution"].default_value = len(outline)
+            index = n("GeometryNodeInputIndex", -750, -460)
+            points = n("GeometryNodeIndexSwitch", -510, -460, "Wand, Fugen und Innenkante")
+            points.data_type = "VECTOR"
+            link(group, index.outputs[0], points.inputs["Index"])
+            for i, (radius, z) in enumerate(outline):
+                if i >= len(points.index_switch_items):
+                    points.index_switch_items.new()
+                points.inputs[i+1].default_value = (radius/math.cos(math.pi/sides) - .2, -z, 0)
+            shape = n("GeometryNodeSetPosition", -240, -240)
+            link(group, profile.outputs["Curve"], shape.inputs["Geometry"])
+            link(group, points.outputs[0], shape.inputs["Position"])
+            source = n("GeometryNodeCurveToMesh", 0, -180)
+            link(group, path.outputs["Curve"], source.inputs["Curve"])
+            link(group, shape.outputs[0], source.inputs["Profile Curve"])
+            geometry = source.outputs["Mesh"]
+            if part.kind in {"BOARDS","RAHMEN"} and sides == 4:
+                # Die vier Ecken vor dem Skalieren auf die Gebäudediagonalen drehen.
+                turn = n("GeometryNodeTransform", 210, -180, "Ecken an den Stämmen")
+                turn.inputs["Rotation"].default_value = (0, 0, math.pi/4)
+                link(group, geometry, turn.inputs["Geometry"])
+                geometry = turn.outputs["Geometry"]
         elif part.kind == "TORUS":
             path = n("GeometryNodeCurvePrimitiveCircle", 0, label="Geschlossener Rand")
             path.inputs["Resolution"].default_value = 8
@@ -376,6 +416,14 @@ def geometry_nodes(obj, identifier):
                 link(group, geometry, end_material.inputs["Geometry"])
                 link(group, caps.outputs[0], end_material.inputs["Selection"])
                 geometry = end_material.outputs["Geometry"]
+        if bauteilnummern:
+            merkmal = n("GeometryNodeStoreNamedAttribute", 940, 70, "Bruchteil")
+            merkmal.domain = "FACE"
+            merkmal.data_type = "INT"
+            merkmal.inputs["Name"].default_value = "bauteil"
+            merkmal.inputs["Value"].default_value = bauteil_id
+            link(group, geometry, merkmal.inputs["Geometry"])
+            geometry = merkmal.outputs["Geometry"]
         link(group, geometry, join.inputs["Geometry"])
     bounds = node(group, "GeometryNodeBoundBox", 2950, -220)
     link(group, join.outputs["Geometry"], bounds.inputs["Geometry"])
@@ -391,10 +439,17 @@ def geometry_nodes(obj, identifier):
     flat.domain = "FACE"
     flat.inputs["Shade Smooth"].default_value = False
     link(group, geometry, flat.inputs["Geometry"])
+    if identifier.endswith("MINE"):
+        # Nur die Rinde der Stollenstützen runden. Die hellen Schnittflächen
+        # behalten ihre eigenen Normalen an den Stirnkanten.
+        bark = node(group, "GeometryNodeMaterialSelection", 4070, -180, "Rinde der Stämme")
+        bark.inputs["Material"].default_value = M["Holz"]
+        link(group, bark.outputs["Selection"], flat.inputs["Shade Smooth"])
     output = node(group, "NodeGroupOutput", 4540, 100)
     link(group, flat.outputs["Geometry"], output.inputs["Geometry"])
-    modifier = obj.modifiers.new("Prozedurales Spielbrett-Modell", "NODES")
-    modifier.node_group = group
+    if obj is not None:
+        modifier = obj.modifiers.new("Prozedurales Spielbrett-Modell", "NODES")
+        modifier.node_group = group
     return group
 
 
@@ -418,40 +473,85 @@ def rail(y=0, length=1.4):
 
 def station(kind, mit_gleis=True):
     box((0, .04, .055), (1.35, .77, .11))
-    house(w=.65 if kind == 0 else 1.05, d=.5, h=.4 if kind == 0 else .5, base=.11)
     if mit_gleis:
         rail(-.60, 1.5)
-    if kind >= 1:
-        box((-.42, .14, .56), (.24, .28, .90), "Spielerfarbe")
-        roof(-.42, .14, 1.01, .24, .28, .19, pyramid=True)
-        for y in [-.007, .287]:
-            box((-.42, y, .88), (.13, .016, .13), "Papier")
-        for x in [-.547, -.293]:
-            box((x, .14, .88), (.016, .13, .13), "Papier")
     if kind == 2:
-        box((.30, .08, .83), (.12, .12, .78), "Signal")
-        box((.30, .08, 1.15), (.36, .16, .14), "Signal")
+        # Der Hauptstadtumbau braucht nur Bretter und Ziegel.
+        holzhaus(0, 0, 1.05, .50, .11, .206, lagen=3, spalten=2, dachbretter=1, dachreihen=2,
+                 oeffnungen=[(0,0,.224,0,2), (0,-.344,.204,1,2), (0,.344,.204,1,2),
+                             (3,0,.204,1,2)])
+        box((0,0,.882),(.304,.304,.394),"Spielerfarbe")
+        box((0,0,1.076),(.35,.35,.046),"Holz")
+        roof(0,0,1.099,.294,.294,.201,"Tonrot",pyramid=True)
+        zifferblatt(0,-.16,.957)
+        return
+    # Empfangshalle mit Ziegelfeldern, Stahlstützen und Vordach am Gleis.
+    w, h = (.78,.40) if kind == 0 else (1.05,.50)
+    traufe = .11+h
+    house(w=w, d=.50, h=h, base=.11, mat="Ziegelrot", roof_material="Baustahl")
+    for s in (-1,1):
+        for y in (-.25,.25):
+            box((s*w/2,y,.11+h/2),(.052,.052,h),"Baustahl")
+        beam((s*w*.46,-.255,traufe-.156),(s*w*.46,-.35,traufe-.055),.031,"Baustahl")
+    box((0,-.303,traufe-.033),(w+.083,.124,.044),"Spielerfarbe")
+    box((0,-.308,traufe-.005),(w+.096,.132,.022),"Stahlblech")
+    if kind == 1:
+        box((0,0,traufe+.19),(.855,.164,.10),"Seeglas")
+        roof(0,0,traufe+.24,.848,.155,.069,"Stahlblech")
+    else:
+        for x in (-.21,.21):
+            roof(x,0,traufe,.001,.51,.198,"Stahlblech")
 
 
-def crane(x=0, y=0):
-    box((x, y, .11), (.20, .20, .12), "Metall")
-    box((x, y, .47), (.10, .10, .72), "Signal")
-    box((x+.22, y, .84), (.65, .09, .09), "Signal")
-    beam((x, y, .44), (x+.39, y, .80), .04, "Signal")
-    beam((x+.49, y, .81), (x+.49, y, .48), .025)
+def zifferblatt(x, y, z):
+    uhr = cyl((x,y,z),.102,.022,"Papier",8)
+    uhr.rotation_euler.x = math.pi/2
+    for dx,dz in ((.048,.052),(-.041,.014)):
+        winkelprofil((x,y-.017,z),(x+dx,y-.017,z+dz),.015,"Dunkel")
+
+
+def crane(x, y, h):
+    # Schwenkkran mit Gegengewicht, schrägem Ausleger und frei hängendem Haken.
+    box((x,y,.345),(.104,.11,.45),"Baustahl")
+    box((x,y,.57),(.256,.157,.093),"Kranlack")
+    box((x-.071,y,.663),(.113,.149,.108),"Kabine")
+    ende = x+.41
+    beam((x+.056,y,.582),(ende,y,h),.063,"Kranlack")
+    winkelprofil((x-.105,y,.593),(x+.012,y,h+.068),.042,"Kranlack")
+    winkelprofil((x+.012,y,h+.068),(ende,y,h),.019,"Baustahl")
+    beam((ende,y,h),(ende,y,h-.317),.016,"Baustahl")
+    box((ende,y,h-.325),(.057,.054,.072),"Kranlack")
 
 
 def harbor(big=False):
-    box((0, 0, .06), (1.3, .85, .12))
-    house(-.35, .13, .42, .4, .28, base=.12)
-    crane(.19, .12)
-    for x in [-.45, .35]:
-        box((x, -.53, .065), (.22, .55, .13), "Holz")
-        for y in [-.50, -.74]:
-            cyl((x, y, .16), .035, .11, "Metall", 6)
+    box((0,0,.06),(1.30,.85,.12))
+    # Durchfahrbarer Kaispeicher mit stahlblauem Blechdach.
+    x, y = -.302, .131
+    wandfeld(x,-.074,0,.59,.12,.327,"Ziegelrot",.60,True)
+    wandfeld(x,.336,math.pi,.59,.12,.327,"Ziegelrot",.60,True)
+    wandfeld(x-.295,y,-math.pi/2,.36,.12,.327,"Ziegelrot",.52)
+    box((x+.28,y,.2835),(.03,.36,.327),"Ziegelrot")
+    for seite in (-1,1):
+        for ende in (-1,1):
+            box((x+seite*.295,y+ende*.205,.2835),(.048,.048,.327),"Baustahl")
+    roof(x,y,.447,.59,.41,.122,"Baustahl")
+    box((x,-.088,.428),(.667,.082,.046),"Spielerfarbe")
+    crane(.226,.194,.874)
+    for u in (-.45,.35):
+        for v in (-.067,0,.067):
+            box((u+v,-.615,.065),(.063,.38,.13),"Holzschnitt" if v else "Holz")
+        for v in (-.50,-.74):
+            cyl((u,v,.16),.035,.11,"Baustahl",4)
     if big:
-        crane(-.46, -.26)
-        box((.39, -.17, .22), (.35, .24, .32), "Spielerfarbe")
+        crane(-.52,-.30,.785)
+        box((.392,-.174,.236),(.355,.24,.232),"Spielerfarbe")
+        for u in (.273,.511):
+            box((u,-.174,.239),(.027,.25,.24),"Baustahl")
+    else:
+        for u in (-.463,-.302,-.141):
+            roof(u,y,.447,.003,.417,.131,"Stahlblech")
+        for u in (.12,.30):
+            box((u,-.195,.191),(.158,.157,.142),"Holz")
 
 
 def ship(war=False):
@@ -506,14 +606,14 @@ def bank(fuellstand=0):
     box((0, 0, .055), (1.34, 1.07, .11), "Metall")
     box((0, 0, .133), (1.25, 1.00, .046), stein)
     box((0, 0, .44), (1.05, .72, .57), glas)
-    box((0, 0, .75), (1.22, .90, .08), stein)
+    box((0, 0, .75), (1.22, .90, .08), "Tonrot")
     box((0, 0, .805), (1.16, .86, .032), gold)
     box((0, 0, 1.015), (.57, .47, .39), glas)
-    box((0, 0, 1.245), (.65, .56, .07), stein)
-    box((0, 0, 1.306), (.50, .40, .052), "Spielerfarbe")
+    roof(0,0,1.204,.605,.49,.089,"Tonrot",pyramid=True)
+    box((0, 0, 1.296), (.252, .204, .072), "Spielerfarbe")
     for y in (-.356, .356):
         for x in (-.49, -.28, .28, .49):
-            box((x, y, .44), (.058, .104, .57), stein)
+            box((x, y, .44), (.086, .104, .57), stein if abs(x) < .4 else "Dach")
         bank_medaillon(0, y * .72, 1.05, .102)
     for x in (-.525, .525):
         box((x, 0, .48), (.026, .74, .040), gold)
@@ -566,221 +666,1072 @@ BANK_VARIANTEN = [
 ]
 
 
+def profilbrett(x, breite, querschnitt, farbe):
+    """Geschlossenes Profil zwischen zwei Stirnflächen entlang der X-Achse."""
+    # Die Punkte im YZ-Schnitt müssen von +X aus im Uhrzeigersinn laufen.
+    (a, b), (c, d), (e, f) = querschnitt[:3]
+    if (c-a)*(f-b) > (d-b)*(e-a):
+        querschnitt = querschnitt[::-1]
+    ringe = [[(x+ende*breite/2, y, z) for y, z in querschnitt] for ende in (-1, 1)]
+    return primitive("PROFILE", (0, 0, 0), {"Rings": ringe}, farbe)
+
+
+def ziegelhang(x, y, first, breite, tiefe, gefaelle, seite, spalten=3, reihen=3, bretter=2):
+    """Zwei Dachbretter und versetzte, keilförmige Tonziegel auf derselben Schräge."""
+    def punkt(abstand, hoehe):
+        return y + seite*abstand, first - gefaelle*abstand + hoehe
+
+    for i in range(bretter):
+        a, b = i*tiefe/bretter, (i+1)*tiefe/bretter - .003
+        profilbrett(x, breite, [punkt(a, 0), punkt(b, 0), punkt(b, .029), punkt(a, .029)],
+                    "Holz" if i == 0 else "Holzschnitt")
+    for reihe in range(reihen):
+        anfang = reihe*tiefe/reihen
+        ende = (reihe+1)*tiefe/reihen + .012
+        schnitt = [punkt(anfang, .028), punkt(ende, .028), punkt(ende, .066)]
+        # Der Stoß sitzt in jeder zweiten Reihe um ein Drittel des Ziegels versetzt.
+        fugen = [0] + [(i-.33*(reihe % 2))/spalten for i in range(1, spalten)] + [1]
+        for i, (links, rechts) in enumerate(zip(fugen, fugen[1:])):
+            farbe = "Dach" if (i+reihe) % 3 else "Ziegelrot"
+            profilbrett(x + breite*(links+rechts-1)/2, breite*(rechts-links)-.008, schnitt, farbe)
+
+
+def stammrahmen(x, y, winkel, breite, unten, oben, radius=.028, tuer=False, rund=False):
+    """Geschnittene Rundhölzer auf Gehrung. Die lichte Fläche bleibt vollständig frei."""
+    # Halbe Sechskantstämme mit flacher Auflage auf der Wand. Der Eingang
+    # reicht ohne unteren Querbalken bis zum Boden.
+    r = radius
+    profil = [(-r, -.009), (-.5*r, .866*r+.003), (.5*r, .866*r+.003), (r, -.009)]
+    if rund:
+        # Am Forsthaus ragt der unbesäumte Sturz über beide Stämme hinaus.
+        for s in (-1,1):
+            cyl((x+s*breite/2,y-.009,(oben+unten)/2),r,oben-unten,"Eichenholz",5)
+        sturz = cyl((x,y-.009,oben),r*1.12,breite+3.6*r,"Eichenholz",5)
+        sturz.rotation_euler.y = math.pi/2
+        sturz.parameters["Cap Material"] = "Holzschnitt"
+    elif not tuer:
+        halb = breite/2
+        ring = primitive("RAHMEN", (x,y,(oben+unten)/2),
+                         {"Profile": [(halb+u,v) for u,v in profil], "Sides":4}, "Eichenholz")
+        ring.rotation_euler = Euler((math.pi/2, 0, winkel))
+        ring.scale = (1, (oben-unten)/breite, 1)
+    else:
+        ringe = []
+        for s, z in [(-1,unten),(-1,oben),(1,oben),(1,unten)]:
+            ringe.append([(s*(breite/2+u), -v, z+(u if z==oben else 0))
+                          for u,v in profil])
+        primitive("PROFILE", (x,y,0), {"Rings":ringe}, "Eichenholz", winkel)
+
+
+def wandfeld(x, y, winkel, breite, basis, hoehe, material, anteil=.5, eingang=False, radius=.025):
+    """Wandfeld mit freiem Querschnitt. Der lokale Außenraum liegt vor der Wand (−Y)."""
+    halb = breite/2
+    licht = halb*anteil
+    if eingang:
+        sturz = hoehe*.72
+        pfad = [(-halb,0),(-halb,hoehe),(halb,hoehe),(halb,0),
+                (licht,0),(licht,sturz),(-licht,sturz),(-licht,0)]
+        ringe = [[(u,v,z) for u,z in pfad] for v in (.03,0)]
+        primitive("PROFILE",(x,y,basis),{"Rings":ringe},material,winkel)
+        stammrahmen(x,y,winkel,licht*2,basis,basis+sturz,radius,True)
+    else:
+        # Geschlossene, drei Zentimeter tiefe Fensterlaibung.
+        profil = [(licht,-.03),(licht,0),(halb,0),(halb,-.03)]
+        wand = primitive("RAHMEN",(x,y,basis+hoehe/2),{"Profile":profil},material)
+        wand.rotation_euler = Euler((math.pi/2,0,winkel))
+        wand.scale = (1,hoehe/breite,1)
+        rand = hoehe*(1-anteil)/2
+        stammrahmen(x,y,winkel,licht*2,basis+rand,basis+hoehe-rand,radius)
+
+
+def empfangswaende():
+    # Normierter hohler Baukörper. Dieselben Breiten- und Tiefeneingaben
+    # skalieren unten die Wandfelder und oben die Dachgruppe.
+    for s in (-1,1):
+        wandfeld(.5*s,0,s*math.pi/2,.94,0,1,"Spielerfarbe",.34,radius=.042)
+        wandfeld(.334*s,-.5,0,.332,0,1,"Spielerfarbe",.49,radius=.019)
+    wandfeld(0,-.5,0,.336,0,1,"Spielerfarbe",.59,True,.033)
+    wandfeld(0,.5,math.pi,1,0,1,"Spielerfarbe",.20,True,.033)
+    gruppe = geometry_nodes(None,"Empfangswaende")
+    parts.clear()
+    return gruppe
+
+
+def holzwaende(x, y, basis, breite, tiefe, hoehe, lagen, oeffnungen, seiten=4, rundtuer=False):
+    """Lagen an Tür- und Fensterpfosten enden lassen, über Eck auf Gehrung führen.
+
+    Öffnung = Wand (ab Front gegen Uhrzeigersinn), Mitte, Breite, erste und
+    letzte ausgesparte Lage. Lage 0 kennzeichnet einen ebenerdigen Eingang.
+    """
+    stufe = hoehe/lagen
+    halbe = breite/2
+    abstand = tiefe/2 if seiten==4 else halbe/math.tan(math.pi/seiten)
+    def punkt(j, t, aussen=0):
+        a = j*math.tau/seiten
+        r = halbe if seiten==4 and j%2 else abstand
+        return (x+t*math.cos(a)+(r+aussen)*math.sin(a),
+                y+t*math.sin(a)-(r+aussen)*math.cos(a))
+
+    for j, t, b, von, bis in oeffnungen:
+        stammrahmen(*punkt(j,t), j*math.tau/seiten, b, basis+von*stufe,
+                    basis+bis*stufe-(.024 if bis==lagen else 0), min(.029, b*.16), von==0, rundtuer and von==0)
+    i = 0
+    while i < lagen:
+        z = basis+i*stufe
+        farbe = "Sand" if i%2 else "Holzschnitt"
+        def aussparungen(lage):
+            return sorted((j,t-b/2,t+b/2) for j,t,b,von,bis in oeffnungen if von<=lage<bis)
+        luecken = aussparungen(i)
+        # Gleicher Verlauf in benachbarten Turmlagen: ein gemeinsames Innenprofil.
+        n = 1
+        while seiten==6 and i+n<lagen and aussparungen(i+n)==luecken:
+            n += 1
+        i += n
+        umriss = [(r,j*stufe) for j in range(n) for r in (-.006,.014)]
+        # Beim doppelten Profil bleibt eine durchgehende Innenwand hinter
+        # dem Falz. Sonst lägen drei Stirnpunkte auf derselben Geraden.
+        innen = -.013 if n>1 else -.006
+        umriss[0] = (innen, 0)
+        umriss.append((innen,n*stufe+.004))
+        if not luecken:
+            profil = [(halbe+r,h) if seiten==4 else (abstand+r,h) for r,h in reversed(umriss)]
+            kranz = primitive("BOARDS", (x,y,z), {"Profile":profil, "Sides":seiten}, farbe)
+            if seiten == 4:
+                kranz.scale = (1,tiefe/breite,1)
+            continue
+
+        def schnitt(j, t=None):
+            # Am rechten Ende der Wand verläuft der Schnitt auf der Winkelhalbierenden.
+            ecke = abstand if seiten==4 and j%2 else halbe
+            def punkt3d(q,h):
+                ort = t if t is not None else ecke+q*math.tan(math.pi/seiten)
+                return (*punkt(j, ort, q), z+h)
+            return [punkt3d(q,h) for q,h in umriss]
+
+        for k, (j, _, ende) in enumerate(luecken):
+            ziel, anfang, _ = luecken[(k+1)%len(luecken)]
+            if k==len(luecken)-1:
+                ziel += seiten
+            ringe = [schnitt(j, ende), *(schnitt(a) for a in range(j,ziel)), schnitt(ziel,anfang)]
+            primitive("PROFILE", (0,0,0), {"Rings":ringe}, farbe)
+
+
+def holzhaus(x, y, w, h, basis, giebel=.205, lagen=4, spalten=3, oeffnungen=(), dachbretter=2, rundtuer=False, dachreihen=3):
+    """Vier Rundstämme, überlappende Bretter, geschlossene Giebel und gedecktes Satteldach."""
+    anfang = len(parts)
+    d = w/2  # Achsabstand der Eckstämme im Verhältnis 2:1.
+    oben = basis+h
+    radius = .046
+    gefaelle = 2*giebel/d
+    giebelrand = d/2+.012/gefaelle
+    for seite in (-1, 1):
+        for ende in (-1, 1):
+            stamm = cyl((x+seite*w/2, y+ende*d/2, basis+h/2), radius, h, "Holz", 5)
+            stamm.parameters["Cap Material"] = "Holzschnitt"
+        profilbrett(x+seite*w/2, .034, [(y-giebelrand, oben-.012), (y, oben+giebel),
+                                        (y+giebelrand, oben-.012)], "Holz")
+    holzwaende(x, y, basis, w, d, h, lagen, oeffnungen, rundtuer=rundtuer)
+    dach = len(parts)
+    first = oben + giebel
+    breite = w+.126
+    for seite in (-1, 1):
+        ziegelhang(x, y, first, breite, d/2+.042, gefaelle, seite, spalten, reihen=dachreihen, bretter=dachbretter)
+    profilbrett(x, breite+.012, [(y-.039, first+.006), (y, first+.059),
+                                 (y+.039, first+.006)], "Tonrot")
+    for index in range(anfang, len(parts)):
+        parts[index].baugruppe = "Dach" if index >= dach else "Wand"
+
+
+STALL_X, STALL_Y = -.265, .19
+WEIDE = Vector((.44, .025, .06))
+TORFLUEGEL = {"Tor links": -1, "Tor rechts": 1}
+
+
 def farm():
-    house(-.25, .15, .55, .45, .36, "Dach")
-    for y in [-.41, -.10]:
-        box((.31, y, .18), (.66, .045, .08), "Holz")
-    for x in [0, .62]:
-        box((x, -.255, .18), (.045, .35, .08), "Holz")
-        for y in [-.41, -.10]:
-            box((x, y, .13), (.055, .055, .26), "Holz")
-    box((.31, -.26, .16), (.26, .12, .14), "Papier")
-    for x in [.23, .39]:
-        box((x, -.26, .05), (.045, .12, .10), "Dunkel")
-    box((.47, -.26, .21), (.10, .12, .12), "Papier")
+    box((0,0,.03),(1.50,.92,.06),"Wiese")
+    x, y = STALL_X, STALL_Y
+    w = .82
+    vorne, hinten = y-w/4, y+w/4
+    links, rechts = x-w/2, x+w/2
+    holzhaus(x,y,w,.446,.06,.215,lagen=3,spalten=2,dachbretter=1,
+             oeffnungen=[(0,0,.378,0,3),(1,0,.176,1,2)])
+    # Geschlossen bilden die vier Streben das Kreuz des alten Scheunentors.
+    for name, seite in TORFLUEGEL.items():
+        box((x+seite*.085,vorne-.057,.242),(.166,.038,.356),"Eichenholz")
+        for ende in (-1, 1):
+            winkelprofil((x+seite*.006,vorne-.085,.242),
+                         (x+seite*.152,vorne-.085,.242+ende*.152),.032,"Holzschnitt")
+        for teil in parts[-3:]:
+            teil.baugruppe = name
+    # Vom linken vorderen zum rechten hinteren Eckstamm um die ganze Weide.
+    zaun = [(links,vorne),(links,-.414),(.695,-.414),(.695,hinten),(rechts,hinten)]
+    for px,py in zaun[1:-1]:
+        winkelprofil((px,py,.06),(px,py,.312),.055,"Holz")
+    for a,b in zip(zaun,zaun[1:]):
+        winkelprofil((*a,.205),(*b,.205),.052,"Holzschnitt")
+    heu = cyl((.416,.302,.141),.081,.221,"Roggen",5)
+    heu.rotation_euler.y=math.pi/2
+    heu.parameters["Cap Material"]="Sand"
+
+    # Das Rind steht rechts auf der Weide und blickt zum vorderen Zaun.
+    for i,(dx,dy) in enumerate([(-.05,.088),(.05,.088),(-.05,-.039),(.05,-.039)]):
+        winkelprofil(WEIDE+Vector((dx,dy,0)),WEIDE+Vector((dx,dy,.111)),.036,"Dunkel")
+        parts[-1].baugruppe = f"Lauf{i}"
+    box(WEIDE+Vector((0,.012,.14)),(.134,.22,.13),"Kalk")
+    box(WEIDE+Vector((0,-.018,.142)),(.14,.081,.133),"Dunkel")
+    box(WEIDE+Vector((0,-.085,.168)),(.104,.100,.109),"Dunkel")
+    box(WEIDE+Vector((0,-.132,.143)),(.088,.050,.055),"Dach")
+    winkelprofil(WEIDE+Vector((-.095,-.066,.21)),WEIDE+Vector((.095,-.066,.21)),.033,"Eichenholz")
+    for teil in parts[-5:]:
+        teil.baugruppe = "Rind"
 
 
 def fisher():
-    for x in [-.35, 0, .35]:
-        box((x, -.09, .055), (.31, .70, .11), "Holz")
-    house(-.18, .10, .40, .38, .29, "Spielerfarbe", base=.11)
-    beam((.32, -.15, .09), (.58, -.15, .63), .03, "Holz")
-    beam((.58, -.15, .63), (.65, -.15, .08), .012)
+    # Landungssteg, Reusenhaus und zum Trocknen aufgehängter Fang.
+    for x in (-.65,.65):
+        for y in (-.293,.293):
+            cyl((x,y,.105),.052,.21,"Holz",4).parameters["Cap Material"]="Holzschnitt"
+    for i in range(4):
+        box(((i-1.5)*.361,0,.143),(.357,.72,.065),"Holzschnitt" if i%2 else "Sand")
+    holzhaus(-.252,.103,.779,.343,.175,.18,lagen=3,spalten=2,dachbretter=1,
+             oeffnungen=[(0,0,.207,1,2),(3,0,.16,1,2)])
+    for x in (.267,.633):
+        winkelprofil((x,.128,.175),(x,.128,.751),.051,"Holz")
+    winkelprofil((.209,.128,.744),(.697,.128,.744),.053,"Eichenholz")
+    for x in (.334,.54):
+        fisch = primitive("ICOSPHERE",(x,.128,.489),{"Radius":1},"Stahlblech")
+        fisch.scale = (.083,.054,.151)
+        schwanz = cone((x,.128,.664),.012,.084,.144,"Kabine",3)
+        schwanz.scale=(1,.46,1)
+    rumpf=cone((-.112,-.239,.255),.17,.23,.152,"Spielerfarbe",6)
+    rumpf.scale=(2.29,.532,1)
+    innen=cyl((-.112,-.239,.334),.188,.013,"Kabine",6)
+    innen.scale=(2.32,.5,1)
+    for x in (-.24,.054):
+        box((x,-.239,.351),(.072,.24,.028),"Holzschnitt")
+
+
+def ziegelofen(x, y, basis, mass, hoehe):
+    """Offener Feuerraum mit Wangen, fünf Bogensteinen und hohlem Schornstein."""
+    start = len(parts)
+    box((0,.176,.162),(.428,.086,.324),"Ziegelrot")
+    for seite in (-1, 1):
+        box((seite*.16,-.036,.162),(.108,.34,.324),"Dach")
+    # Der Bogen sitzt vor dem Feuerraum. Der gesimsartige Absatz trennt die Ziegellagen.
+    for i in range(-2,3):
+        a = i*math.pi/5
+        stein = cone((.147*math.sin(a),-.213,.132+.147*math.cos(a)),
+                     .048,.082,.084,"Tonrot" if i%2 else "Ziegelrot",4,math.pi/4)
+        stein.rotation_euler.rotate(Euler((0,a,0)))
+    profil = [(.064,hoehe/mass), (.064,.314), (.22,.314), (.123,.402),
+              (.123,hoehe/mass-.066), (.151,hoehe/mass)]
+    primitive("CHIMNEY", (0,0,0), {"Profile": profil[::-1]}, "Dach", math.pi/4)
+    for teil in parts[start:]:
+        teil.position = tuple(Vector((x,y,basis))+Vector(teil.position)*mass)
+        teil.scale = (mass,)*3
+    cone((x,y-.142*mass,basis+.081*mass),.085*mass,0,.162*mass,"Kranlack",4)
 
 
 def butcher():
     M["Eiche"] = bpy.data.materials.get("Eiche") or material("Eiche", (.21, .095, .04))
     M["Schinken"] = bpy.data.materials.get("Schinken") or material("Schinken", (.49, .055, .035))
 
-    # Verputzte Metzgerstube mit Eichenbalken und steilem Ziegeldach.
-    box((0, 0, .025), (1.22, .94, .05), "Fels")
-    stube = house(-.18, .125, .74, .56, .46, "Papier", .05)
-    stube.parameters["roof_height"] = .265
-    for x in (-.54, .18):
-        for y in (-.145, .395):
-            box((x, y, .28), (.055, .055, .46), "Eiche")
-    box((-.18, .125, .485), (.785, .605, .05), "Eiche")
-    for y in (-.16, .41):
-        for sign in (-1, 1):
-            beam((-.18 + sign*.16, y, .04), (-.18 + sign*.35, y, .47), .04, "Eiche")
+    box((0, 0, .025), (1.50, .75, .05), "Fels")
+    holzhaus(-.242, .1, .866, .46, .05, .223, lagen=3, spalten=2, dachbretter=1,
+             oeffnungen=[(3,0,.19,0,2)])
 
-    # Gemauerte Räucherkammer mit abgesetzter Schornsteinkrone.
-    box((.41, .19, .29), (.32, .36, .48), "Erz")
-    box((.41, .19, .54), (.36, .40, .06), "Dach")
-    box((.41, .19, .715), (.18, .18, .29), "Erz")
-    box((.41, .19, .885), (.23, .23, .06), "Dach")
-    box((.41, .19, .915), (.135, .135, .01), "Dunkel")
-    box((.57, .19, .255), (.024, .20, .31), "Dunkel")
+    ziegelofen(.54, .104, .05, .86, .87)
 
     # Zwei Schinken am Querbalken im Hof.
-    for x in (-.025, .55):
-        box((x, -.28, .30), (.055, .06, .50), "Eiche")
-    box((.26, -.28, .56), (.69, .08, .065), "Holz")
-    for x, z in ((.13, .29), (.39, .245)):
-        box((x, -.28, (z+.54)/2), (.033, .035, .54-z), "Papier")
-        cone((x, -.28, z+.10), .103, .035, .16, "Schinken", 6)
-        keule = primitive("ICOSPHERE", (x, -.28, z), {"Radius": 1}, "Schinken")
-        keule.scale = (.125, .095, .125)
-        # Den hellen Fettrand auch aus der erhöhten Brettansicht zeigen.
-        for y, radius, mat in ((-.359, .093, "Papier"), (-.37, .073, "Schinken")):
-            cyl((x, y, z+.023), radius, .038, mat, 7).rotation_euler.x = 1.28
+    for x in (-.112, .438):
+        winkelprofil((x,-.223,.05),(x,-.223,.576),.062,"Eiche")
+    box((.163, -.223, .56), (.636, .08, .065), "Holz")
+    for x, z in ((.036, .29), (.294, .245)):
+        winkelprofil((x,-.223,z),(x,-.223,.54),.036,"Papier")
+        keule = cone((x,-.223,z),.115,.097,.16,"Schinken",5)
+        keule.rotation_euler.x = 1.27
+        keule.parameters["Cap Material"] = "Dach"
 
     # Hackklotz mit heller Schnittfläche und schräg eingeschlagenem Beil.
-    klotz = cyl((-.39, -.31, .155), .145, .21, "Holz", 8)
+    klotz = cyl((-.431, -.243, .155), .119, .21, "Holz", 4)
     klotz.parameters["Cap Material"] = "Papier"
-    box((-.39, -.31, .30), (.16, .027, .14), "Metall").rotation_euler.y = -.48
-    beam((-.35, -.31, .378), (-.17, -.31, .472), .04, "Eiche")
+    box((-.431, -.243, .30), (.16, .027, .14), "Metall").rotation_euler.y = -.48
+    beam((-.391, -.243, .378), (-.211, -.243, .472), .04, "Eiche")
 
 
 def wheat_field():
-    # Furchen, goldene Ährenreihen und ein niedriger Holzzaun.
-    box((0, 0, .04), (1.22, .92, .08), "Holz")
-    for row in range(5):
-        x = (row - 2) * .22
-        box((x, 0, .13), (.175, .80, .12), "Sumpf")
-        for i in range(5):
-            z = .21 + .015 * ((row + i) % 3)
-            box((x, (i - 2) * .155, z), (.156, .146, z - .063),
-                "Signal" if (row + i) % 3 else "Sand")
-    for y in [-.44, .44]:
-        for x in [-.57, 0, .57]:
-            box((x, y, .17), (.05, .05, .25), "Holz")
-        box((0, y, .21), (1.21, .044, .06), "Holz")
+    # Vier parallele Getreidebahnen, eine halb abgeerntet.
+    box((0,0,.038),(1.24,.963,.076),"Eichenholz")
+    for reihe in range(4):
+        x=-.444+reihe*.296
+        box((x,0,.097),(.262,.90,.044),"Wiese")
+        for i in range(5 if reihe<3 else 2):
+            h=.203+.023*((i+reihe)%3)
+            bund=cone((x,.34-i*.171,.106+h/2),.093,.142,h,
+                      "Roggen" if (i+reihe)%2 else "Signal",4,math.pi/4)
+            bund.scale=(1.21,.814,1)
+            bund.parameters["Cap Material"]="Sand" if i%2 else "Signal"
+    for y in (-.43,.43):
+        for x in (-.59,.59):
+            box((x,y,.166),(.054,.058,.317),"Holz")
+        box((0,y,.205),(1.238,.034,.057),"Holzschnitt")
+    # Vogelscheuche mit Strohhut und ausgebreiteten Ärmeln.
+    box((.438,-.163,.347),(.044,.045,.58),"Holz")
+    box((.438,-.163,.512),(.353,.069,.061),"Spielerfarbe")
+    cone((.438,-.163,.437),.105,.075,.198,"Spielerfarbe",5)
+    cyl((.438,-.163,.622),.079,.145,"Holzschnitt",6)
+    cyl((.438,-.163,.702),.133,.033,"Tonrot",7)
+    cone((.438,-.163,.752),.086,.053,.074,"Roggen",6)
+
+
+MUEHLEN_NABE = Vector((0, -.501, .858))
 
 
 def windmill():
-    # Konischer Turm, umlaufende Galerie und vier bespannte Flügel.
-    cone((0, 0, .45), .38, .235, .9, "Papier", 12)
-    cyl((0, 0, .065), .39, .13, "Fels", 12)
-    cyl((0, 0, .42), .425, .06, "Holz", 12)
-    cyl((0, 0, .89), .295, .07, "Holz", 12)
-    cone((0, 0, 1.025), .34, .04, .23, "Dach", 12)
-    for sign in (-1, 1):
-        box((0, sign * .35, .154), (.16, .055, .30), "Holz")
-        box((sign * .275, 0, .64), (.045, .115, .165), "Dunkel")
-    cyl((0, -.33, .85), .065, .43, "Holz").rotation_euler.x = math.pi / 2
+    # Die vordere Turmwand steht parallel zur Flügelebene. Radius bis zur
+    # Stammmitte, Apothem bis zur Mitte jedes der sechs Bretter.
+    radius, sockel, traufe = .345, .094, 1.037
+    apothem = radius * math.cos(math.pi/6)
+    cyl((0, 0, sockel/2), .401, sockel, "Fels", 6)
+    for i in range(6):
+        winkel = i*math.pi/3
+        mitte = (radius*math.cos(winkel), radius*math.sin(winkel), (sockel+traufe)/2)
+        stamm = cyl(mitte, .043, traufe-sockel, "Holz", 5)
+        stamm.parameters["Cap Material"] = "Holzschnitt"
+    holzwaende(0,0,sockel,radius,2*apothem,traufe-sockel,5,
+               [(0,0,.191,0,2),(1,0,.173,2,3),(5,0,.173,2,3)], seiten=6)
+
+    # Sechs Dachflächen laufen in einem Punkt zusammen. Jede Ziegelreihe
+    # liegt auf der Holzschalung und ragt über die nächsttiefere Reihe.
+    dach = len(parts)
+    dachradius, hoehe = .444, .536
+    cone((0, 0, traufe+hoehe/2), dachradius, 0, hoehe, "Holzschnitt", 6)
+    innen = dachradius*math.cos(math.pi/6)
+    # Durchlaufende Pfannenreihen folgen den sechs Dachflächen ohne
+    # doppelte Stirnflächen an den Graten.
+    for i in range(3):
+        unten, oben = innen*(1-i/4), innen*(1-(i+1)/4)
+        profil = [(oben,(i+1)*hoehe/4),(unten+.034,i*hoehe/4),(unten-.001,i*hoehe/4)]
+        primitive("BOARDS", (0,0,traufe), {"Profile": profil,"Sides":6},
+                  "Dach" if i%2 else "Ziegelrot")
+    cone((0, 0, traufe+hoehe*.875+.013), dachradius/4+.037, 0, hoehe/4+.026, "Tonrot", 6)
+
+    # Welle über die Traufkante hinausführen, damit die vier Flügel frei bleiben.
+    rad = len(parts)
+    nabe, front = MUEHLEN_NABE.z, MUEHLEN_NABE.y
+    cyl((0, -.40, nabe), .06, .315, "Holz", 4).rotation_euler.x = math.pi/2
     for i in range(4):
         angle = math.radians(35 + i * 90)
         x, z = math.sin(angle), math.cos(angle)
-        box((x * .35, -.465, .85 + z * .35), (.048, .048, .70), "Holz").rotation_euler.y = angle
-        box((x * .46 + z * .08, -.46, .85 + z * .46 - x * .08),
-            (.14, .027, .45), "Sand").rotation_euler.y = angle
-        for r in [.235, .46, .685]:
-            box((x * r + z * .08, -.48, .85 + z * r - x * .08),
-                (.16, .02, .02), "Holz").rotation_euler.y = angle
-    cyl((0, -.506, .85), .09, .065, "Spielerfarbe").rotation_euler.x = math.pi / 2
+        if i < 2:
+            winkelprofil((-x*.72,front,nabe-z*.72),(x*.72,front,nabe+z*.72),.06,"Holz")
+        # Leicht zulaufendes Tuch mit schmaler Hinterkante.
+        segel = primitive("PROFILE", (x*.46+z*.08,front,nabe+z*.46-x*.08),
+                          {"Rings":[[(-.07,-.0135,h),(-.07,.0135,h),(.07,0,h)]
+                                    for h in (-.225,.225)]}, "Kalk")
+        segel.rotation_euler.y=angle
+    cyl((0,front-.041,nabe),.09,.065,"Spielerfarbe",5).rotation_euler.x=math.pi/2
+    for index in range(1, len(parts)):
+        parts[index].baugruppe = "Rad" if index >= rad else "Dach" if index >= dach else "Wand"
 
 
 def bakery():
     # Backstube mit gemauertem Ofen und Brotauslage unter dem Vordach.
-    box((0, 0, .035), (1.28, .94, .07), "Beton")
-    house(-.20, .09, .76, .64, .50, "Sand", .07, "Spielerfarbe")
-    box((.37, .16, .505), (.17, .18, .87), "Dach")
-    box((.37, .16, .94), (.215, .22, .07), "Holz")
-    box((.37, -.02, .215), (.46, .56, .29), "Dach")
-    cyl((.37, -.02, .35), .23, .56, "Dach", 10).rotation_euler.x = math.pi / 2
-    cyl((.37, -.31, .315), .14, .035, "Dunkel").rotation_euler.x = math.pi / 2
-    box((.37, -.318, .255), (.27, .035, .12), "Dunkel")
-    box((.37, -.35, .185), (.43, .14, .05), "Fels")
-    box((-.20, -.335, .49), (.82, .29, .046), "Spielerfarbe").rotation_euler.x = .27
-    box((-.20, -.345, .155), (.76, .23, .17), "Holz")
-    box((-.20, -.345, .25), (.80, .25, .035), "Papier")
+    box((0, 0, .035), (1.50, .75, .07), "Beton")
+    holzhaus(-.247,.1,.858,.49,.07,lagen=3,spalten=2,dachbretter=1,
+             oeffnungen=[(3,0,.19,0,2)])
+    for x in (-.449,-.045):
+        box((x,-.357,.441),(.167,.032,.096),"Kalk").baugruppe = "Blende"
+    for x in (-.617,.124):
+        winkelprofil((x,-.303,.219),(x,-.303,.481),.041,"Holz")
+        parts[-1].baugruppe = "Stütze"
+    ziegelofen(.489,.018,.07,1.08,.914)
+    vordach = box((-.247, -.239, .49), (.89, .246, .046), "Spielerfarbe")
+    vordach.rotation_euler.x = .27
+    vordach.baugruppe = "Vordach"
+    box((-.247, -.246, .155), (.82, .227, .17), "Holz").baugruppe = "Theke"
+    box((-.247, -.246, .25), (.86, .243, .035), "Papier").baugruppe = "Tischplatte"
     for i in range(3):
-        loaf = primitive("ICOSPHERE", (-.44 + i * .24, -.35, .309), {"Radius": 1}, "Signal")
-        loaf.scale = (.10, .125, .07)
-        box((-.44 + i * .24, -.35, .366), (.105, .02, .013), "Holz", .3)
+        loaf = cone((-.517+i*.27,-.248,.307),.11,.067,.095,"Signal",4,math.pi/4)
+        loaf.scale = (1,1.24,1)
+        loaf.baugruppe = "Brot"
 
 
 BROT_KETTE = [("FELD", "Ackerbau", wheat_field), ("WINDMUEHLE", "Windmühle", windmill),
-              ("BAECKER", "Bäcker", bakery)]
+              ("BAECKER", "Bäckerei", bakery)]
 
 
-def factory(kind):
-    house(-.20, .05, .82, .59, .36)
-    cyl((.38, .19, .46), .10, .92, "Dach", 6)
-    if kind == "ZIEGELBRENNER":
-        for i in range(3):
-            box((.34, -.30, .06+i*.10), (.42, .18, .09), "Dach")
-    else:
-        box((.31, -.28, .19), (.42, .23, .38), "Metall")
-        cyl((-.34, .08, .60), .09, .60, "Dach", 6)
+def brewery():
+    box((0, 0, .035), (1.50, .75, .07))
+    holzhaus(-.269,.104,.818,.526,.07,.203,lagen=3,spalten=2,dachbretter=1,
+             oeffnungen=[(0,0,.207,0,2),(3,0,.182,1,2)])
+    for x, y, h in ((.338,.194,.664), (.606,.179,.592), (.434,-.143,.437)):
+        cyl((x,y,.07+h/2),.129,h,"Kupfer",5)
+        cyl((x,y,.05+h),.137,.041,"Signal",4)
+        cone((x,y,.138+h),.137,.038,.136,"Kupfer",5)
+        cyl((x,y,.251+h),.036,.092,"Metall",4)
+    for x in (-.511, -.032):
+        cyl((x,-.239,.19), .105,.24,"Holz",4).parameters["Cap Material"]="Holzschnitt"
+        cyl((x,-.239,.209),.113,.052,"Dunkel",4)
+
+
+def charcoal():
+    box((0, 0, .035), (1.28, .96, .07))
+    for x in (-.32, .32):
+        cyl((x, .10, .31), .28, .48, "Dach", 7)
+        cone((x, .10, .65), .29, .095, .20, "Metall", 7)
+        cyl((x, .10, .85), .085, .21, "Dunkel")
+        cyl((x, .10, .96), .11, .055, "Metall")
+        for z in (.154,.478):
+            cyl((x,.10,z),.296,.035,"Baustahl",7)
+        for dx in (-.114,.114):
+            box((x+dx,-.175,.244),(.044,.074,.235),"Tonrot")
+        box((x,-.175,.381),(.293,.068,.052),"Tonrot")
+        box((x, -.172, .25), (.25, .055, .27), "Dunkel")
+        box((x, -.205, .29), (.16, .025, .04), "Lehm")
+    for y, z in ((-.30, .125), (-.41, .125), (-.355, .22)):
+        log=cyl((-.29,y,z),.055,.54,"Holz",6)
+        log.rotation_euler.y=math.pi/2
+        log.parameters["Cap Material"]="Holzschnitt"
+    for i in range(4):
+        cone((.10 + i*.12, -.34, .14), .108, .05, .14, "Dunkel", 5)
+
+
+CHIMNEY = (.30, .065, .92)
+# X, Y, Fuß, Radius, Höhe, Material. Die Flammen im hinteren Teil der
+# Brennkammer steigen bis in den Zug, dort flackert die helle Spitze.
+FLAMES = [
+    (.235, -.207, .041, .063, .121, "Ofenfeuer"),
+    (.366, -.195, .041, .064, .14, "Ofenfeuer"),
+    (.30, -.217, .041, .067, .163, "Flammenkern"),
+    (.254, -.086, .041, .09, .216, "Glutrot"),
+    (.35, -.074, .041, .089, .18, "Ofenfeuer"),
+    (.263, .097, .041, .106, .709, "Glutrot"),
+    (.342, .101, .041, .108, .728, "Ofenfeuer"),
+    (.303, .057, .50, .09, .338, "Flammenkern"),
+]
+FIRE_COLORS = {"Glutrot": (1, .028, .003), "Ofenfeuer": (1, .136, .008), "Flammenkern": (1, .59, .055)}
+
+
+def brickworks():
+    brickworks_body()
+    for name, rgb in FIRE_COLORS.items():
+        M[name] = bpy.data.materials.get(name) or material(name, rgb)
+        shader = M[name].node_tree.nodes["Principled BSDF"]
+        shader.inputs["Emission Color"].default_value = (*rgb, 1)
+        shader.inputs["Emission Strength"].default_value = 1.1 if name == "Flammenkern" else .62
+    M["Rauch"] = bpy.data.materials.get("Rauch") or material("Rauch", (.34, .33, .32))
+    M["Rauch"].surface_render_method = "BLENDED"
+    M["Rauch"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = .23
+    for i, (x, y, base, radius, height, name) in enumerate(FLAMES):
+        cone((x, y, base + height/2), radius, 0, height, name, 3, math.pi/2 + i*.27)
+    primitive("ICOSPHERE", (*CHIMNEY[:2], CHIMNEY[2] + .07), {"Radius": .06}, "Rauch")
+
+
+def brickworks_body():
+    x, y, top = CHIMNEY
+    # Boden, Rückwand und seitliche Wangen lassen die Ofentür frei.
+    box((x, -.035, .025), (.55, .70, .05), "Erz")
+    box((x, .276, .216), (.55, .128, .332), "Dach")
+    for side in (-1, 1):
+        box((x + side*.204, -.014, .216), (.142, .452, .332), "Dach")
+    box((x, -.177, .326), (.27, .126, .112), "Dach")
+
+    # Ofendecke und vier verjüngte Ziegellagen mit durchgehendem,
+    # 22 cm breitem Schacht. Die Einkerbungen bilden die Lagerfugen.
+    profile = [(.11, .85), (.11, .38), (.2975, .38), (.2975, .49)]
+    for i in range(4):
+        r = .16 - .007*i
+        z = .49 + .09*i
+        if i:
+            profile.append((r - .014, z))
+        profile.extend([(r, z + (.007 if i else 0)), (r, z + (.083 if i < 3 else .09))])
+    primitive("CHIMNEY", (x, y, 0), {"Profile": profile[::-1]}, "Dach", math.pi/4)
+    for side in (-1, 1):
+        box((x, y + side*.14, top - .035), (.34, .06, .07), "Tonrot")
+        box((x + side*.14, y, top - .035), (.06, .212, .07), "Tonrot")
+
+    # Die Bogensteine reichen bis in den Brennraum.
+    for side in (-1, 1):
+        box((x + side*.162, -.26, .105), (.076, .132, .11), "Dach")
+    for i in range(-2, 3):
+        angle = i * math.pi/5
+        stone = cone((x + .162*math.sin(angle), -.279 if i == 0 else -.27, .16 + .162*math.cos(angle)),
+                     .053, .089, .082, "Tonrot" if i else "Holzschnitt", 4, math.pi/4)
+        stone.rotation_euler.rotate(Euler((0, angle, 0)))
+
+    # Offener Trockenschuppen mit den hellen, versetzten Brettern des Rohstoffs.
+    # Die Bretter überlappen sich wie bei einer Stülpschalung.
+    slope = .48
+    pitch = math.atan(.36)
+    # Die Außenkante des letzten Bretts liegt bei y = ±0,385.
+    width, thickness = .154, .034
+    spacing = (.77 - width*math.cos(pitch) - thickness*math.sin(pitch)) / 5
+    for side in (-1, 1):
+        for post in (-.548, -.036):
+            # Sechskant und helles Stirnholz wie bei ROHSTOFF_STAMM.
+            log = cyl((post, side*.285, .207), .046, .414, "Holz", 6)
+            log.rotation_euler.z = math.pi/6
+            log.parameters["Cap Material"] = "Holzschnitt"
+        for row in range(3):
+            y = (row + .5)*spacing
+            plank = box((-.29 + .006*(row % 2), side*y, .56 - slope*y),
+                        (.615, width, thickness), "Sand" if row % 2 else "Holzschnitt")
+            plank.rotation_euler.x = -side*pitch
+    box((-.29, 0, .56), (.61, .068, .059), "Holz")
+
+    # Gebündelte Ziegel auf einer Holzpalette wie bei ROHSTOFF_ZIEGEL.
+    box((-.29, -.094, .026), (.41, .36, .052), "Holzschnitt")
+    box((-.29, -.094, .095), (.359, .31, .086), "Dach")
+    for col in (-1, 1):
+        box((-.29 + col*.092, -.094, .189), (.175, .31, .086), "Dach")
+    for strap in (-.39, -.19):
+        box((strap, -.094, .145), (.019, .324, .19), "Dunkel")
+
+
+def auszug(mesh, faces, name):
+    """Feste Zuordnung der Originalpolygone einschließlich aller Materialgrenzen."""
+    daten = bpy.data.meshes.new(name)
+    indizes = sorted({i for f in faces for i in f.vertices})
+    lokal = {v: i for i,v in enumerate(indizes)}
+    daten.from_pydata([mesh.vertices[v].co for v in indizes], [],
+                      [[lokal[v] for v in f.vertices] for f in faces])
+    materialien = sorted({f.material_index for f in faces})
+    for i in materialien:
+        daten.materials.append(mesh.materials[i])
+    for f, original in zip(daten.polygons, faces):
+        f.material_index = materialien.index(original.material_index)
+        f.use_smooth = original.use_smooth
+    daten.update()
+    return daten
+
+
+def hofweg(t):
+    """Von der seitlichen Weide in zwei Viertelkreisen zum Tor der Längsseite."""
+    r, y = .12, -.235
+    if t < .6:
+        return WEIDE.x, WEIDE.y+(y+r-WEIDE.y)*t/.6, 0
+    if t < 1.2:
+        a = (t-.6)/.6*math.pi/2
+        return WEIDE.x-r+r*math.cos(a), y+r-r*math.sin(a), -a
+    if t < 2.5:
+        return WEIDE.x-r+(STALL_X+2*r-WEIDE.x)*(t-1.2)/1.3, y, -math.pi/2
+    if t < 3.1:
+        a = (t-2.5)/.6*math.pi/2
+        return STALL_X+r-r*math.sin(a), y+r-r*math.cos(a), -math.pi/2-a
+    return STALL_X, y+r+(STALL_Y-y-r)*(t-3.1)/.9, -math.pi
+
+
+def weidegang(nodes):
+    rind = nodes["Rind"]
+    for v in rind.data.vertices:
+        v.co -= WEIDE
+    beine = [nodes[f"Lauf{i}"] for i in range(4)]
+    for bein in beine:
+        gelenk = sum((v.co for v in bein.data.vertices), Vector())/len(bein.data.vertices)
+        gelenk.z = .166
+        for v in bein.data.vertices:
+            v.co -= gelenk
+        bein.parent = rind
+        bein.location = gelenk-WEIDE
+
+    def weich(t):
+        t = min(1,max(0,t))
+        return t*t*(3-2*t)
+
+    for f in range(scene.frame_end+1):
+        zeit = 12*f/scene.frame_end
+        weg = min(4,max(0,min(zeit-.6,10.2-zeit)))
+        x,y,winkel = hofweg(weg)
+        wenden = weich((zeit-4.8)/1.2) - weich((zeit-10.4)/1.2)
+        rind.location = (x,y,WEIDE.z)
+        rind.rotation_euler.z = winkel-math.pi*wenden
+        for pfad in ("location","rotation_euler"):
+            rind.keyframe_insert(pfad,frame=f)
+        amplitude = .34 if 0 < weg < 4 else .16*math.sin(math.pi*wenden)
+        schritt = amplitude*math.sin((zeit-.6)*math.tau/.8)
+        for i, bein in enumerate(beine):
+            bein.rotation_euler.x = schritt*(1 if i in (0,3) else -1)
+            bein.keyframe_insert("rotation_euler",frame=f)
+        for name, seite in TORFLUEGEL.items():
+            tor = nodes[name]
+            tor.location.x = seite*.178*weich((weg-1.65)/.75)
+            tor.keyframe_insert("location",frame=f)
+
+
+def export_bewegt(obj, collection, path, muehle):
+    """Trenne bewegliche Baugruppen am tatsächlichen Drehpunkt."""
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    gruppen = {}
+    for face, attr in zip(mesh.polygons,mesh.attributes["bauteil"].data):
+        name = parts[attr.value].baugruppe
+        if name == "Rad":
+            name = "Mühlenrad"
+        elif not name.startswith("Lauf") and name!="Rind" and name not in TORFLUEGEL:
+            name = "Windmühle" if muehle else "Viehhof"
+        gruppen.setdefault(name,[]).append(face)
+    bpy.ops.object.select_all(action="DESELECT")
+    nodes = {}
+    start, end, frame = scene.frame_start, scene.frame_end, scene.frame_current
+    scene.frame_start, scene.frame_end = 0, round((6 if muehle else 12)*scene.render.fps/scene.render.fps_base)
+    try:
+        for name, faces in gruppen.items():
+            node = bpy.data.objects.new(name,auszug(mesh,faces,name))
+            nodes[name] = node
+            collection.objects.link(node)
+            node.select_set(True)
+        if muehle:
+            rad = nodes["Mühlenrad"]
+            for v in rad.data.vertices:
+                v.co -= MUEHLEN_NABE
+            rad.location = MUEHLEN_NABE
+            for f in range(scene.frame_end+1):
+                rad.rotation_euler.y = math.tau*f/scene.frame_end
+                rad.keyframe_insert("rotation_euler",frame=f)
+        else:
+            weidegang(nodes)
+        scene.frame_set(0)
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, use_active_scene=True,
+            export_animation_mode="SCENE", export_anim_scene_split_object=False,
+            export_frame_range=True, export_force_sampling=True)
+    finally:
+        for node in nodes.values():
+            if node.animation_data:
+                bpy.data.actions.remove(node.animation_data.action)
+            bpy.data.meshes.remove(node.data, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+        scene.frame_start, scene.frame_end = start, end
+        scene.frame_set(frame)
+        obj.select_set(True)
+
+
+def export_brickworks(collection, path):
+    # Der Katalog behält einen einzigen editierbaren Baum. Für glTF die
+    # beweglichen Teile an ihren eigenen lokalen Drehpunkten auswerten.
+    objects = []
+    meshes = []
+
+    def bake(name, primitives):
+        carrier = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+        collection.objects.link(carrier)
+        group = geometry_nodes(carrier, name, primitives)
+        deps = bpy.context.evaluated_depsgraph_get()
+        mesh = bpy.data.meshes.new_from_object(carrier.evaluated_get(deps))
+        bpy.data.meshes.remove(carrier.data, do_unlink=True)
+        bpy.data.node_groups.remove(group)
+        meshes.append(mesh)
+        return mesh
+
+    def instance(name, mesh):
+        node = bpy.data.objects.new(name, mesh)
+        collection.objects.link(node)
+        node.select_set(True)
+        objects.append(node)
+        return node
+
+    bpy.ops.object.select_all(action="DESELECT")
+    start, end, frame = scene.frame_start, scene.frame_end, scene.frame_current
+    # Ein kompletter Umlauf mit fünf zeitversetzten Rauchschwaden.
+    frames, count = 60, 5
+    scene.frame_start, scene.frame_end = 0, frames
+    try:
+        body = [p for p in parts if p.material not in FIRE_COLORS and p.material != "Rauch"]
+        flames = [p for p in parts if p.material in FIRE_COLORS]
+        smoke = next(p for p in parts if p.material == "Rauch")
+        instance("Ziegelwerk", bake("Ofen", body))
+        for i, flame in enumerate(flames):
+            x, y, z = flame.position
+            node = instance(f"Flamme_{i}", bake("Flamme", [replace(flame, position=(0, 0, 0))]))
+            node.location = (x, y, z - flame.parameters["Depth"]/2)
+            for f in range(frames + 1):
+                a = math.tau * f / frames
+                h = .95 + .19*math.sin(7*a + 2*i) + .13*math.cos(13*a - i) + .09*math.sin(3*a + i)
+                if y > 0:
+                    h = 1 + .50*(h - .95)
+                node.scale = (1.3 - .32*h, 1, h)
+                node.rotation_euler.y = (.065 if y > 0 else .19) * (math.sin(5*a + i) + .4*math.sin(11*a - i))
+                node.keyframe_insert("scale", frame=f)
+                node.keyframe_insert("rotation_euler", frame=f)
+
+        # Ein gemeinsames Mesh. Am Schleifenübergang ist die Schwade
+        # verschwunden, bevor sie wieder an der Kaminöffnung ansetzt.
+        cloud = bake("Schwade", [replace(smoke, position=(0, 0, 0))])
+        for v in cloud.vertices:
+            v.co.z -= smoke.parameters["Radius"]
+        for i in range(count):
+            node = instance(f"Rauch_{i}", cloud)
+            for f in range(frames + 1):
+                t = (f + i*frames//count) % frames / frames
+                radius = (.78 + 1.65*t)*max(.001, min(1, t*10, (1-t-1/frames)*4))
+                node.scale = (radius*1.12, radius, radius*.86)
+                node.location = (CHIMNEY[0] - .27*t*t + .04*t*math.sin(9*t + i),
+                                 CHIMNEY[1] + .07*t*math.cos(7*t + i),
+                                 CHIMNEY[2] + .59*t)
+                node.keyframe_insert("location", frame=f)
+                node.keyframe_insert("scale", frame=f)
+        scene.frame_set(0)
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, use_active_scene=True,
+                                  export_animation_mode="SCENE", export_anim_scene_split_object=False,
+                                  export_frame_range=True, export_force_sampling=True)
+    finally:
+        for node in objects:
+            if node.animation_data:
+                bpy.data.actions.remove(node.animation_data.action)
+            bpy.data.objects.remove(node, do_unlink=True)
+        for mesh in meshes:
+            bpy.data.meshes.remove(mesh)
+        scene.frame_start, scene.frame_end = start, end
+        scene.frame_set(frame)
+
+
+def steelworks():
+    # Die Gießhalle wird vor dem ersten Abstich aus Brettern und Ziegeln gebaut.
+    box((0,0,.034),(1.32,.956,.068),"Fels")
+    holzhaus(-.275,.111,.636,.447,.068,.15,lagen=3,spalten=2,dachbretter=1,dachreihen=2,
+             oeffnungen=[(0,0,.277,0,2),(3,0,.146,1,2)])
+    box((-.275,.126,.177),(.19,.035,.205),"Kranlack")
+    for x in (-.48,-.148):
+        cyl((x,.249,.849),.079,.716,"Tonrot",4)
+        cyl((x,.249,1.215),.096,.092,"Metall",4).parameters["Cap Material"]="Dunkel"
+    cyl((.347,.151,.353),.236,.574,"Baustahl",5)
+    cone((.347,.151,.823),.252,.103,.38,"Dach",5)
+    cyl((.347,.151,.616),.261,.059,"Dunkel",5)
+    cyl((.347,.151,1.079),.115,.15,"Baustahl",5)
+    leitung((.347,.151,1.14),(.347,.151,1.28),(.128,.151,1.28),(.128,.151,.404),
+            staerke=.079,farbe="Metall")
+    box((.347,-.119,.192),(.252,.135,.211),"Dunkel")
+    box((.347,-.191,.191),(.16,.018,.14),"Kranlack")
+    for x in (.229,.465):
+        box((x,-.298,.122),(.034,.32,.11),"Metall")
+    box((.347,-.296,.116),(.211,.312,.093),"Kranlack")
+    for x in (-.574,-.451):
+        box((x,-.32,.122),(.113,.236,.108),"Stahlblech")
+    box((-.512,-.32,.221),(.115,.238,.091),"Metall")
 
 
 def mine(kind):
-    cone((-.20, .12, .25), .49, .22, .50, "Fels", 5)
-    box((-.20, -.245, .16), (.25, .035, .31), "Dunkel")
-    beam((-.41, -.29, 0), (-.41, -.29, .39), .07, "Holz")
-    beam((.01, -.29, 0), (.01, -.29, .39), .07, "Holz")
-    beam((-.45, -.29, .36), (.05, -.29, .36), .07, "Holz")
-    # Der Haufen zeigt dasselbe Motiv wie das Vorkommen. Seine rechte Kante
-    # bleibt bei x = .63, damit die Karte den Stollen weiterhin gleich groß zeigt.
-    start = len(parts)
-    deposit({"LEHMINE": "LEHM", "KOHLEMINE": "KOHLE", "EISENMINE": "EISENERZ"}[kind])
-    pile = parts[start:]
-    right = max(p.position[0] + p.parameters["Radius Bottom"] for p in pile)
-    scale = .66
-    for part in pile:
-        x, y, z = part.position
-        part.position = (.63 + (x-right)*scale, -.06 + y*scale, z)
-        part.scale = (scale, scale, 1)
+    x = -.23
+    front, portal, lip, end = -.585, -.361, -.225, .165
+    level, bottom = .475, .024
 
-    # Fördergerüst mit Tiefe statt einer einzelnen flachen Front.
-    for y in [-.29, .11]:
-        for x in [-.41, .01]:
-            if y > 0:
-                beam((x, y, 0), (x, y, .39), .07, "Holz")
-    for x in [-.41, .01]:
-        beam((x, -.29, .36), (x, .11, .36), .07, "Holz")
+    # Ein durchgehender Felskörper mit einem blinden Stollen. Alle Profile
+    # laufen von links unten über den Boden und die rechte Wand zum Scheitel.
+    def tunnel(y, z):
+        return [(x+dx, y, z+dz) for dx, dz in (
+            (-.181, 0), (.181, 0), (.186, .142), (.181, .340), (.145, .485),
+            (0, .510), (-.145, .485), (-.181, .340), (-.186, .142),
+        )]
+
+    primitive("MOUNTAIN", (0, 0, 0), {"Rings": [
+        tunnel(end, bottom), tunnel(lip, level),
+        # Felswand um das Portal.
+        [(-.704, -.298, 0), (.590, -.508, 0), (.530, -.430, .525),
+         (.153, -.292, .764), (.067, -.255, 1.014), (-.208, -.236, 1.14),
+         (-.445, -.259, 1.028), (-.627, -.338, .829), (-.697, -.394, .422)],
+        # Der Hauptgipfel sitzt über dem Stollen, rechts folgt ein niedrigerer Grat.
+        [(-.75, .234, 0), (.733, .155, 0), (.662, .122, .65),
+         (.409, .158, 1.237), (.088, .215, 1.073), (-.177, .079, 1.556),
+         (-.426, .162, 1.412), (-.670, .043, 1.027), (-.773, -.035, .675)],
+        # Abgeschrägte Rückseite.
+        [(px, .685 - .30*pz, pz) for px, pz in (
+            (-.538, 0), (.472, 0), (.50, .366), (.353, .803), (.102, .674),
+            (-.121, .983), (-.314, .775), (-.456, .584), (-.59, .259),
+        )],
+    ]}, "Fels")
+
+    # Nur die Oberseite des Felsvorsprungs muss für das Gleis eben sein.
+    # Seine Rückkante schließt bündig an den Stollenboden an.
+    primitive("MOUNTAIN", (0, 0, 0), {"Rings": [
+        [(px, py, level) for px, py in (
+            (-.682, lip), (-.504, -.613), (.440, -.644), (.674, -.511), (.666, lip),
+        )],
+        [(-.774, -.365, 0), (-.352, -.774, 0),
+         (.349, -.682, 0), (.787, -.447, 0), (.65, -.023, 0)],
+    ]}, "Fels")
+
+    # Ziegelpfeiler und fünf radial gesetzte Bogensteine mit schmalen Fugen.
+    for side in (-1, 1):
+        for row in range(2):
+            box((x + side*.224, portal, level + .060 + row*.126), (.105, .112, .120), "Tonrot" if row else "Dach")
+    for i in range(-2, 3):
+        angle = i * math.pi/5
+        stone = cone((x + .224*math.sin(angle), portal if i else portal-.014,
+                      level + .252 + .224*math.cos(angle)), .074, .122, .105, "Dach" if i else "Kalk", 4, math.pi/4)
+        stone.rotation_euler.rotate(Euler((0, angle, 0)))
+
+    # Kurzes Schutzdach nur über dem gemauerten Bogen.
+    for side in (-1, 1):
+        plank = box((x + side*.165, portal+.01, level+.50), (.376, .198, .042), "Holzschnitt")
+        plank.rotation_euler.y = side*math.atan(.48)
+    box((x, portal-.02, level+.586), (.071, .255, .052), "Sand")
+
+    # Der Knick liegt hinter der innersten Ziegelkante. In +Y geht es bergab.
+    run = end - lip
+    drop = level - bottom
+    pitch = math.atan2(drop, run)
+    length = math.hypot(run, drop)
+
+    # Zwei Rahmen aus Rundholz. Die Füße greifen neben den Schwellen
+    # in den geneigten Boden, die Querhölzer in die Felsdecke.
+    for y in (-.154, .065):
+        floor = level - (y - lip)*drop/run
+        foot, top = floor - .039, floor + .438
+        for side in (-1, 1):
+            post = cyl((x + side*.149, y, (foot+top)/2), .035, top-foot, "Holz", 6)
+            post.rotation_euler.z = math.pi/6
+            post.parameters["Cap Material"] = "Holzschnitt"
+        lintel = cyl((x, y, floor+.455), .044, .364, "Holz", 6)
+        lintel.rotation_euler.y = math.pi/2
+        lintel.rotation_euler.rotate_axis("Z", math.pi/6)
+        lintel.parameters["Cap Material"] = "Holzschnitt"
+
+    # Längsposition und Höhe über dem geneigten Stollenboden.
+    def track(distance, height):
+        return (lip + distance*math.cos(pitch) + height*math.sin(pitch),
+                level - distance*math.sin(pitch) + height*math.cos(pitch))
+
+    # Die Schwellen zeigen eine volle Brettoberseite. Der keilförmige
+    # Unterbau verschwindet im Fels und spart je Brett vier Dreiecke.
+    sleeper_height, rail_height, gauge = .028, .058, .182
+    profile = [(-.024, sleeper_height), (.024, sleeper_height), (-.024, -.036)]
+    for i in range(4):
+        y = front + (i+.5)*(lip-front)/4
+        profilbrett(x, .318, [(y+dy, level+h) for dy, h in profile], "Eichenholz")
+    for distance in (.055, .167, .306, .451):
+        profilbrett(x, .236, [track(distance+dy, h) for dy, h in profile], "Eichenholz")
+
+    # Durchgehende Schienen mit einem gemeinsamen Knick für beide Strecken.
+    def rail_edge(h):
+        return [(front, level+h), (lip + h*math.tan(pitch/2), level+h), track(length, h)]
+
+    section = rail_edge(rail_height) + rail_edge(sleeper_height)[::-1]
+    for side in (-1, 1):
+        profilbrett(x + side*gauge/2, .032, section, "Metall")
+
+    # Die ganze Lore im Koordinatensystem des Gleises aufbauen. So bleiben
+    # die vier Radaufstandspunkte auch bei geänderter Neigung auf dem Stahl.
+    cart = len(parts)
+    radius = .025
+    for side in (-1, 1):
+        for dy in (-.046, .046):
+            wheel = cyl((side*gauge/2, dy, radius), radius, .030, "Dunkel", 5)
+            wheel.rotation_euler.y = math.pi/2
+            wheel.parameters["Cap Material"] = "Baustahl"
+    primitive("PROFILE", (0, 0, 0), {"Rings": [
+        [(-w, -d, z), (-w, d, z), (w, d, z), (w, -d, z)]
+        for w, d, z in ((.093, .058, .038), (.106, .072, .097))
+    ]}, "Holzschnitt")
+    box((0, 0, .100), (.223, .155, .020), "Dunkel")
+    load_z = .105
+
+    # Die Ladung übernimmt Form und Farbe des jeweiligen Kartenvorkommens.
+    if kind == "GOLDMINE":
+        # Wie das Goldvorkommen in kapitel.py (Farbton #ffbd22).
+        M["Gold"] = bpy.data.materials.get("Gold") or material("Gold", (1, (189/255)**2.2, (34/255)**2.2))
+        shader = M["Gold"].node_tree.nodes["Principled BSDF"]
+        shader.inputs["Metallic"].default_value = .46
+        shader.inputs["Roughness"].default_value = .32
+        for dx, dy, size in [(-.041, .006, .060), (.046, -.010, .053)]:
+            nugget = primitive("ICOSPHERE", (dx, dy, load_z + size*.41), {"Radius": size}, "Gold")
+            nugget.scale = (1, .95, .96)
+    else:
+        start = len(parts)
+        deposit({"LEHMINE": "LEHM", "KOHLEMINE": "KOHLE", "EISENMINE": "EISENERZ"}[kind], pieces=2)
+        center_y = 0 if kind == "LEHMINE" else .08
+        for part in parts[start:]:
+            dx, dy, dz = part.position
+            if kind == "LEHMINE":
+                part.parameters["Vertices"] = 4
+            elif part.material == "Erzkante":
+                part.parameters["Radius Top"] = 0
+            part.scale = (.25, .17, .197)
+            part.position = (dx*.25, (dy - center_y)*.17, load_z + dz*.197)
+
+    distance = .42*length
+    rotation = Euler((-pitch, 0, 0))
+    for part in parts[cart:]:
+        dx, dy, dz = part.position
+        part.position = (x+dx, *track(distance+dy, rail_height+dz))
+        part.rotation_euler.rotate(rotation)
+
+
+MINEN = [
+    ("LEHMINE", "Lehmine", lambda: mine("LEHMINE")),
+    ("KOHLEMINE", "Kohlemine", lambda: mine("KOHLEMINE")),
+    ("EISENMINE", "Eisenmine", lambda: mine("EISENMINE")),
+    ("GOLDMINE", "Goldmine", lambda: mine("GOLDMINE")),
+]
 
 
 def carpenter():
     # Werkstatt mit offenem Holzlager, gestapelten Brettern und einem Sägebock.
-    box((0, 0, .035), (1.28, .96, .07), "Beton")
-    house(-.20, .11, .75, .58, .48, "Holz", .07, "Spielerfarbe")
-    for x in [.21, .56]:
-        for y in [-.16, .37]:
-            box((x, y, .30), (.05, .05, .46), "Holz")
-    box((.39, .105, .54), (.50, .72, .06), "Spielerfarbe").rotation_euler.y = .22
+    box((0, 0, .035), (1.50, .75, .07), "Beton")
+    holzhaus(-.27,.112,.808,.48,.07,.205,lagen=3,spalten=2,dachbretter=1,
+             oeffnungen=[(3,0,.19,0,2)])
+    # Kreissäge und Anschlag vor dem offenen Gestell.
+    cyl((-.254,-.198,.363),.148,.024,"Stahlblech",7).rotation_euler.x=math.pi/2
     for i in range(5):
-        box((.385, .085, .107+i*.07), (.29, .72, .056), "Sand" if i % 2 else "Papier")
-    for x in [-.46, -.02]:
+        a=(i+1)*math.pi/6
+        zahn=cone((-.254+.149*math.cos(a),-.198,.363+.149*math.sin(a)),.03,0,.052,"Metall",3)
+        zahn.rotation_euler.y=math.pi/2-a+.55
+    box((-.28,-.238,.301),(.728,.231,.049),"Holzschnitt")
+    # Das Holzlager bekommt ein eigenes Pultdach mit derselben Schalung.
+    for x in (.277,.661):
+        for y in (-.173,.285):
+            h = .537 - (.342-y)*.226 - .07
+            cyl((x,y,.07+h/2),.032,h,"Holz",5)
+    ziegelhang(.468,.342,.537,.503,.596,.226,-1,spalten=2,reihen=2)
+    for i in range(3):
+        box((.469,.005,.12+i*.096),(.312,.619,.082),"Sand" if i%2 else "Holzschnitt")
+
+    for x in [-.513, -.047]:
         for sign in [-1, 1]:
-            box((x, -.326, .18), (.046, .044, .24), "Holz").rotation_euler.x = .66 * sign
-    log = cyl((-.24, -.326, .30), .07, .72, "Holz", 8)
+            winkelprofil((x,-.238-sign*.082,.07),(x,-.238+sign*.082,.284),.045,"Holz")
+    log = cyl((-.28, -.302, .377), .054, .72, "Holz", 5)
     log.rotation_euler.y = math.pi / 2
     log.parameters["Cap Material"] = "Sand"
 
 
 def forester():
-    house(-.24, -.10, .5, .42, .31, "Holz")
-    tree(.35, .19, .9)
-    for i in range(2):
-        log = cyl((.23+i*.15, -.32, .07), .07, .36, "Holz", 6)
+    # Dieselben Wand- und Dachmaße wie bei den übrigen Betrieben.
+    box((-.25,-.054,.009),(.856,.425,.018),"Eichenholz").baugruppe = "Schwelle"
+    holzhaus(-.25, -.054, .858, .474, 0, .207, lagen=3, spalten=2, rundtuer=True,
+             oeffnungen=[(0,0,.194,0,2),(0,-.246,.155,1,2),(0,.246,.155,1,2),
+                         (1,0,.17,1,2),(3,0,.17,1,2)])
+    tree(.4995, .134858, 1.01)
+    for x in (.385, .545):
+        log = cyl((x,-.185,.071), .071, .38, "Holz", 5)
         log.rotation_euler.x = math.pi/2
+        log.parameters["Cap Material"] = "Holzschnitt"
+
+
+def winkelprofil(a, b, breite, farbe):
+    # Dreikantprofil statt Vollbalken für die dünnen Diagonalen.
+    v = Vector(b)-Vector(a)
+    stab = cyl((Vector(a)+Vector(b))*.5, breite*.79, v.length, farbe, 3)
+    stab.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
+
+
+def fachwerk_mast(x, y, z, r, h):
+    # Schräge Eckgurte mit drei sich verjüngenden Gefachen. Auf den
+    # Breitseiten kreuzen sich die Streben, seitlich laufen sie im Zickzack.
+    def punkt(i, j, t):
+        a = r*(1-.76*t)
+        return x+i*a, y+j*a, z+h*t
+
+    for i in (-1, 1):
+        for j in (-1, 1):
+            beam(punkt(i,j,0), punkt(i,j,1), .042, "Kranlack")
+    for n, (a, b) in enumerate(((0,.39),(.39,.73),(.73,1))):
+        for s in (-1, 1):
+            for i in (-1,1):
+                winkelprofil(punkt(i,s,a), punkt(-i,s,b), .023, "Kranlack")
+            i = (-1)**n
+            winkelprofil(punkt(s,i,a), punkt(s,-i,b), .023, "Kranlack")
+        w = 2*r*(1-.76*b)+.10
+        box((x,y,z+b*h),(w,w,.036),"Baustahl")
+    cyl((x,y,z+h*.5),.033,h,"Dunkel",4)
+    box((x,y,z+h+.044),(.105,.092,.064),"Warnrot")
 
 
 def derrick():
-    box((0, 0, .05), (.73, .65, .10), "Metall")
-    for x in [-.27, .27]:
-        for y in [-.22, .22]:
-            beam((x, y, .10), (x*.28, y*.28, 1.07), .065, "Signal")
-    box((0, 0, .61), (.39, .33, .055), "Signal")
-    box((0, 0, 1.08), (.25, .23, .07), "Metall")
-    for y in [-.17, .17]:
-        beam((-.23, y, .20), (.14, y*.4, .74), .035, "Metall")
-    for x in [-.20, .20]:
-        beam((x, -.19, .20), (x*.4, .13, .74), .035, "Metall")
+    # Landanlage mit Bohrgestänge, Spülpumpe, Lagertank und Rohrbrücke.
+    box((0,0,.032),(1.15,.85,.064),"Fels")
+    box((-.18,.04,.119),(.71,.70,.11),"Baustahl")
+    fachwerk_mast(-.18,.04,.174,.275,1.14)
+    cyl((.35,.17,.285),.185,.442,"Stahlblech",8)
+    for z in (.12,.443):
+        cyl((.35,.17,z),.193,.044,"Warnrot",8)
+    cone((.35,.17,.532),.19,.065,.065,"Kalk",8)
+    box((.35,-.203,.163),(.33,.24,.198),"Baustahl")
+    cyl((.35,-.204,.304),.094,.25,"Warnrot",6).rotation_euler.y=math.pi/2
+    for x in (.12,.55):
+        beam((x,-.204,.302),(x,-.204,.099),.044,"Kranlack")
+    beam((.12,-.204,.302),(.55,-.204,.302),.044,"Kranlack")
+    leitung((.35,.17,.55),(.35,.17,.669),(.35,-.204,.669),(.35,-.204,.343),farbe="Baustahl")
+    for x in (-.475,.081):
+        box((x,-.366,.155),(.042,.095,.173),"Kranlack")
+    for i in range(3):
+        cyl((-.195,-.363,.10+i*.067),.034,.66,"Stahlblech",5).rotation_euler.y=math.pi/2
+
+
+def offshore():
+    # Vier Beine und Diagonalverbände lassen den Wasserspiegel sichtbar.
+    for i in (-1, 1):
+        for j in (-1, 1):
+            box((.48*i,.34*j,.235),(.095,.095,.47),"Baustahl")
+            box((.48*i,.34*j,.072),(.13,.13,.144),"Kranlack")
+            winkelprofil((.48*i,.34*j,.12),(-.48*i,.34*j,.44),.034,"Baustahl")
+        winkelprofil((.48*i,-.34*i,.095),(.48*i,.34*i,.45),.035,"Baustahl")
+    box((0,0,.475),(1.22,.93,.10),"Baustahl")
+    box((0,0,.529),(1.23,.94,.037),"Kranlack")
+    fachwerk_mast(.245,.075,.547,.213,.84)
+    box((-.30,.115,.68),(.48,.43,.27),"Kalk")
+    box((-.30,.115,.729),(.491,.445,.069),"Kabine")
+    # Helideck mit umlaufender Markierung und eingelassenem Landezeichen.
+    cyl((-.30,.115,.815),.315,.039,"Papier",8)
+    cyl((-.30,.115,.839),.282,.018,"Seeglas",8)
+    for dx in (-.08,.08):
+        box((-.30+dx,.115,.854),(.044,.27,.014),"Papier")
+    box((-.30,.115,.854),(.12,.044,.014),"Papier")
+    box((-.38,-.29,.625),(.18,.16,.156),"Baustahl")
+    beam((-.38,-.29,.69),(.18,-.29,1.07),.065,"Warnrot")
+    beam((-.38,-.29,.69),(-.38,-.29,.90),.036,"Warnrot")
+    winkelprofil((-.38,-.29,.90),(.18,-.29,1.07),.016,"Dunkel")
+    winkelprofil((.18,-.29,1.07),(.18,-.29,.788),.017,"Dunkel")
+    box((.18,-.29,.77),(.065,.054,.074),"Warnrot")
+
+
+def leitung(*punkte, staerke=.048, farbe="Kranlack"):
+    for a,b in zip(punkte,punkte[1:]):
+        v = (Vector(b)-Vector(a)).normalized()*(staerke*.48)
+        beam(Vector(a)-v,Vector(b)+v,staerke,farbe)
 
 
 def refinery(synthetic=False):
-    box((0, 0, .04), (1.18, .78, .08))
-    for x, radius, height in [(-.37, .18, .42), (.04, .16, .65), (.39, .11, .95)]:
-        cyl((x, .10, .08+height/2), radius, height, "Metall", 8)
-        beam((x, .10, .22), (x, -.25, .22), .06, "Signal")
-    beam((-.37, -.25, .22), (.39, -.25, .22), .06, "Signal")
-    beam((-.37, .28, .22), (.39, .28, .22), .06, "Signal")
+    box((0,0,.04),(1.30,.92,.08),"Baustahl")
+    box((0,0,.087),(1.26,.88,.025),"Stahlblech")
     if synthetic:
-        box((-.25, -.26, .37), (.37, .28, .31), "Dunkel")
+        # Gedeckeltes Reaktorpaar mit isolierten Leitungen und Kohlebunker.
+        for x in (.025,.414):
+            cyl((x,.16,.567),.164,.94,"Seeglas",8)
+            cone((x,.16,1.091),.165,.079,.114,"Stahlblech",8)
+            for z in (.255,.866):
+                cyl((x,.16,z),.179,.066,"Kupfer",8)
+            leitung((x,.16,.55),(x,-.18,.55),(x,-.18,.145),farbe="Kupfer")
+        leitung((.025,.16,1.12),(.025,.16,1.254),(.414,.16,1.254),(.414,.16,1.12),staerke=.074)
+        box((-.39,-.07,.23),(.403,.52,.264),"Baustahl")
+        box((-.39,-.07,.368),(.445,.55,.06),"Kupfer")
+        for i,(x,y) in enumerate(((-.48,-.226),(-.32,-.24),(-.40,-.12),(-.49,.018),(-.277,-.043),(-.31,.086))):
+            cone((x,y,.423),.122,.046,.16+.049*(i%3),"Dunkel",5,i*.62)
+        for t in (.44,.75):
+            box((-.40,.022+.30*t,.372+.562*t),(.175,.04,.034),"Stahlblech").rotation_euler.x=-.493
+        for x in (-.495,-.306):
+            winkelprofil((x,.045,.36),(x,.345,.922),.036,"Kranlack")
+        band=box((-.40,.195,.64),(.165,.049,.65),"Dunkel")
+        band.rotation_euler.x=-.493
+        leitung((-.40,.34,.90),(.025,.34,.90),(.025,.16,.90),staerke=.079,farbe="Baustahl")
+    else:
+        # Lagertank, zwei unterschiedlich hohe Kolonnen und Arbeitsbühnen.
+        cyl((-.36,.102,.342),.24,.49,"Kalk",6)
+        cyl((-.36,.102,.416),.244,.079,"Warnrot",6)
+        cone((-.36,.102,.625),.246,.065,.08,"Stahlblech",6)
+        for x,y,r,h in ((.058,.203,.126,1.20),(.425,.073,.12,.87)):
+            cyl((x,y,.10+h/2),r,h,"Stahlblech",6)
+            cone((x,y,.139+h),r,.048,.083,"Kalk",6)
+            for t in (.34,.90):
+                cyl((x,y,.10+h*t),r+.034,.046,"Baustahl",5)
+            cyl((x,y,.1+h*.80),r+.004,.12,"Warnrot",6)
+            leitung((x,y,.13+h),(x,y,.24+h),(x-.177,y,.24+h),(x-.177,y,.10+h*.61),(x,y,.10+h*.61))
+        leitung((-.36,.10,.65),(-.36,.10,.78),(-.04,.10,.78),(-.04,.10,.43),(.425,.10,.43),farbe="Warnrot")
+        wandfeld(.27,-.313,0,.54,.097,.27,"Kalk",.58,radius=.022)
+        box((.27,-.148,.232),(.54,.03,.27),"Kalk")
+        for x in (.015,.525):
+            box((x,-.223,.232),(.03,.12,.27),"Kalk")
+        box((.27,-.223,.377),(.596,.216,.047),"Baustahl")
+    for y in (-.39,-.32):
+        leitung((-.533,y,.10),(-.533,y,.20),(.525,y,.20),(.525,y,.10),
+                farbe="Kranlack" if y==-.39 else "Baustahl")
 
 
 def tank_hull():
@@ -839,7 +1790,7 @@ def marker():
 
 def terrain(kind):
     color = {"EBENE": "Ebene", "WALD": "Wald", "GEBIRGE": "Fels",
-             "WUESTE": "Sand", "SUMPF": "Sumpf", "WASSER": "Wasser"}[kind]
+             "EIS": "Eis", "WUESTE": "Sand", "SUMPF": "Sumpf", "WASSER": "Wasser"}[kind]
     cone((0, 0, .04), .86, .86, .08, color, 3)
     if kind == "WALD":
         tree(-.20, -.16, .75)
@@ -848,6 +1799,10 @@ def terrain(kind):
     elif kind == "GEBIRGE":
         cone((-.13, .08, .33), .28, 0, .50, "Fels", 5)
         cone((.23, -.13, .24), .23, 0, .32, "Beton", 4)
+    elif kind == "EIS":
+        cone((-.09, .04, .20), .18, .07, .24, "Gletschereis", 5)
+        cone((-.09, .04, .335), .07, .02, .03, "Firn", 5)
+        cone((.16, -.09, .15), .12, .05, .14, "Firn", 4)
     elif kind == "WUESTE":
         cone((-.11, .12, .16), .30, 0, .16, "Sand", 4)
     elif kind == "SUMPF":
@@ -861,10 +1816,10 @@ def pond():
     cyl((0, 0, .085), .57, .012, "Wasser", 12)
 
 
-def deposit(kind):
+def deposit(kind, pieces=3):
     # Auch senkrecht von oben sollen sich Erzspitzen und Lehmschichten unterscheiden.
     if kind == "EISENERZ":
-        for x, y, radius, height in [(-.16, .08, .235, .42), (.16, .08, .21, .29), (.015, -.16, .195, .23)]:
+        for x, y, radius, height in [(-.16, .08, .235, .42), (.16, .08, .21, .29), (.015, -.16, .195, .23)][:pieces]:
             cone((x, y, height*.35), radius, radius*.77, height*.70, "Eisenerz", 4)
             cone((x, y, height*.85), radius*.77, radius*.10, height*.30, "Erzkante", 4)
         return
@@ -878,9 +1833,15 @@ def deposit(kind):
         cyl((0, 0, .018), .34, .036, color, 8)
         cone((.05, .05, .13), .09, .04, .20, color, 6)
     else:
-        for x, y, radius, height in [(-.18, .06, .22, .24), (.15, .10, .20, .32), (0, -.18, .18, .19)]:
+        for x, y, radius, height in [(-.18, .06, .22, .24), (.15, .10, .20, .32), (0, -.18, .18, .19)][:pieces]:
             cone((x, y, height/2), radius, radius*.35, height, color, 5)
 
+
+if NUR_FASSADEN:
+    for name in ("GN_Modul_Gebaeude_rundum","GN_Empfangswaende"):
+        if name in bpy.data.node_groups:
+            bpy.data.node_groups.remove(bpy.data.node_groups[name])
+BUILDING_GROUP = bpy.data.node_groups.get("GN_Modul_Gebaeude_rundum") or building_group()
 
 assets = []
 library = bpy.data.collections.get("SPIELBRETT_MODELLE")
@@ -900,7 +1861,8 @@ def add(identifier, label, category, build, parent=None, position=None):
     collection.objects.link(obj)
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    group = geometry_nodes(obj, identifier)
+    bewegt = identifier in {"WINDMUEHLE","VIEHHOF"}
+    group = geometry_nodes(obj, identifier, bauteilnummern=bewegt)
     obj["spiel_typ"] = identifier
     obj["bezeichnung"] = label
     obj["kategorie"] = category
@@ -924,9 +1886,15 @@ def add(identifier, label, category, build, parent=None, position=None):
         obj.select_set(False)
         temporary = list(tank_export_nodes(collection))
         bpy.context.view_layer.update()
-    bpy.ops.export_scene.gltf(filepath=str(OUT / "glb" / (identifier.lower()+".glb")),
-                              export_format="GLB", use_selection=True, use_active_scene=True, export_yup=True,
-                              export_cameras=False, export_lights=False, export_apply=True)
+    path = OUT / "glb" / (identifier.lower()+".glb")
+    if identifier == "ZIEGELBRENNER":
+        export_brickworks(collection, path)
+    elif bewegt:
+        export_bewegt(obj, collection, path, identifier=="WINDMUEHLE")
+    else:
+        bpy.ops.export_scene.gltf(filepath=str(path),
+                                  export_format="GLB", use_selection=True, use_active_scene=True, export_yup=True,
+                                  export_cameras=False, export_lights=False, export_apply=True)
     for node in temporary:
         data, nodes = node.data, node.modifiers[0].node_group
         bpy.data.objects.remove(node, do_unlink=True)
@@ -943,8 +1911,26 @@ def add(identifier, label, category, build, parent=None, position=None):
     return assets[-1]
 
 
-def build_catalog():
+BETRIEBE = [
+        ("GESCHAEFTSBANK", "Geschäftsbank", bank),
+        ("VIEHHOF", "Viehhof", farm),
+        ("ANGLER", "Fischer", fisher),
+        ("METZGER", "Metzgerei", butcher),
+        *BROT_KETTE,
+        ("BRAUEREI", "Brauerei", brewery),
+        ("SYNTHETIK_KOHLEWERK", "Synthetik-Kohlewerk", charcoal),
+        ("ZIEGELBRENNER", "Ziegelwerk", brickworks),
+        *MINEN,
+        ("FOERSTER", "Förster", forester),
+        ("SCHREINER", "Schreiner", carpenter),
+        ("BOHRTURM", "Bohrturm", derrick),
+        ("RAFFINERIE", "Raffinerie", refinery),
+        ("SYNTHETIK_RAFFINERIE", "Synthetik-Raffinerie", lambda: refinery(True)),
+        ("STAHLFABRIK", "Stahlwerk", steelworks),
+    ]
 
+
+def build_catalog():
     for identifier, label, build in [
         ("HAUPTBAHNHOF", "Hauptbahnhof", lambda: station(2)),
         ("BAHNHOF", "Bahnhof", lambda: station(0)),
@@ -953,21 +1939,7 @@ def build_catalog():
         ("GROSSHAFEN", "Großhafen", lambda: harbor(True)),
         ("EISENBAHNLINIE", "Eisenbahnlinie", rail),
         ("FRACHTSCHIFF", "Frachtschiff", ship),
-        ("GESCHAEFTSBANK", "Geschäftsbank", bank),
-        ("VIEHHOF", "Viehhof", farm),
-        ("ANGLER", "Fischer", fisher),
-        ("METZGER", "Metzger", butcher),
-        *BROT_KETTE,
-        ("ZIEGELBRENNER", "Ziegelbrenner", lambda: factory("ZIEGELBRENNER")),
-        ("LEHMINE", "Lehmine", lambda: mine("LEHMINE")),
-        ("FOERSTER", "Förster", forester),
-        ("SCHREINER", "Schreiner", carpenter),
-        ("BOHRTURM", "Bohrturm", derrick),
-        ("RAFFINERIE", "Raffinerie", refinery),
-        ("SYNTHETIK_RAFFINERIE", "Synthetik-Raffinerie", lambda: refinery(True)),
-        ("KOHLEMINE", "Kohlemine", lambda: mine("KOHLEMINE")),
-        ("STAHLFABRIK", "Stahlfabrik", lambda: factory("STAHLFABRIK")),
-        ("EISENMINE", "Eisenmine", lambda: mine("EISENMINE")),
+        *BETRIEBE,
     ]:
         add(identifier, label, "BauteilTyp", build)
     add("PANZER", "Panzer", "KriegsEinheitTyp", tank)
@@ -976,7 +1948,7 @@ def build_catalog():
     add("MARKIERUNG", "Markierung", "SpielObjektForm", marker)
     add("TEICH", "Teich · Sonderfeld", "SpezialfeldTyp", pond)
     for kind, label in [("EBENE", "Ebene"), ("WALD", "Wald"), ("GEBIRGE", "Gebirge"),
-                        ("WUESTE", "Wüste"), ("SUMPF", "Sumpf"), ("WASSER", "Wasser")]:
+                        ("WUESTE", "Wüste"), ("SUMPF", "Sumpf"), ("EIS", "Eis"), ("WASSER", "Wasser")]:
         add("GELAENDE_"+kind, label, "GelaendeTyp" if kind != "WASSER" else "Wasser", lambda k=kind: terrain(k))
     for kind, label in [("ROHOEL", "Rohöl"), ("EISENERZ", "Eisenerz"), ("KOHLE", "Kohle"), ("LEHM", "Lehm")]:
         add("VORKOMMEN_"+kind, label+" · Vorkommen", "VorkommensArt", lambda k=kind: deposit(k))
@@ -997,8 +1969,8 @@ def build_catalog():
         expected = {prefix + name for name in re.findall(r"^    ([A-Z][A-Z_]+)\s*[,\(]", body, re.M)}
         if enum == "BauteilTyp":
             expected = {"FELD" if name == "ACKERBAU" else name for name in expected}
-        # Lager und Wasseröl werden in lager_modell.py und offshore_modelle.py exportiert.
-        expected -= {"LAGER", "VORKOMMEN_WASSEROEL"}
+        # Separate Exporte in lager_modell.py, offshore_modelle.py und kapitel.py.
+        expected -= {"LAGER", "VORKOMMEN_WASSEROEL", "VORKOMMEN_GOLD"}
         actual = {a["id"] for a in assets if a["category"] == category}
         assert expected and expected == actual, (enum, expected, actual)
 
@@ -1109,15 +2081,24 @@ def build_catalog():
     print("FERTIG:", len(assets), "Modelle, maximal", max(a["triangles"] for a in assets), "Dreiecke.")
 
 
-def aktualisiere_banken():
+def aktualisiere_modelle(modelle):
     manifest_path = OUT / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    bankmodelle = [("GESCHAEFTSBANK", "Geschäftsbank", bank), *BANK_VARIANTEN]
     alte_asset_daten = {asset["id"]: asset for asset in manifest["assets"]}
     presentation = bpy.data.collections["PRAESENTATION_nicht_exportieren"]
-    for index, (identifier, label, build) in enumerate(bankmodelle):
+    for identifier, label, build in modelle:
         alt = bpy.data.objects.get(identifier)
-        position = alt.location.copy() if alt else ((index - 2.5) * 2.5, -21.6, 0)
+        # Auch nachträglich ergänzte Modelle wie Brauerei und Kohlewerk
+        # brauchen eigene Plätze. Bereits freie Originalplätze beibehalten.
+        belegt = {(round(o.location.x, 2), round(o.location.y, 2))
+                  for o in library.all_objects if o != alt and o.type == "MESH"}
+        if alt and (round(alt.location.x, 2), round(alt.location.y, 2)) not in belegt:
+            position = alt.location.copy()
+        else:
+            index = 0
+            while ((index % 6 - 2.5)*2.5, round(-(index//6)*3.6, 2)) in belegt:
+                index += 1
+            position = ((index % 6 - 2.5)*2.5, -(index//6)*3.6, 0)
         if alt:
             collection = alt.users_collection[0]
             group = alt.modifiers[0].node_group
@@ -1126,7 +2107,7 @@ def aktualisiere_banken():
             bpy.data.collections.remove(collection)
             bpy.data.node_groups.remove(group)
             bpy.data.meshes.remove(mesh)
-        category = "BauteilTyp" if index == 0 else "BankDarstellung"
+        category = "BankDarstellung" if identifier in {name for name, _, _ in BANK_VARIANTEN} else "BauteilTyp"
         asset = add(identifier, label, category, build, position=position)
         alte_asset_daten[identifier] = asset
         bpy.data.objects[identifier].rotation_euler.z = math.radians(35)
@@ -1152,10 +2133,34 @@ def aktualisiere_banken():
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "spielbrett_geometry_nodes.blend"))
 
 
-if NUR_BANKEN:
-    aktualisiere_banken()
+if NUR_FASSADEN:
+    aktualisiere_modelle([("STAHLFABRIK","Stahlwerk",steelworks),("RAFFINERIE","Raffinerie",refinery),
+                          ("BAHNHOF", "Bahnhof", lambda: station(0)),
+                          ("GROSSBAHNHOF", "Großbahnhof", lambda: station(1)),
+                          ("HAUPTBAHNHOF", "Hauptbahnhof", lambda: station(2)),
+                          ("HAFEN", "Hafen", harbor), ("GROSSHAFEN","Großhafen",lambda: harbor(True))])
+elif NUR_HOLZBAUTEN:
+    holzbauten = {"FOERSTER", "VIEHHOF", "ANGLER", "WINDMUEHLE", "METZGER", "BAECKER", "BRAUEREI", "SCHREINER"}
+    aktualisiere_modelle([modell for modell in BETRIEBE if modell[0] in holzbauten])
+elif NUR_BETRIEBE:
+    aktualisiere_modelle([*BETRIEBE, *BANK_VARIANTEN[:-1]])
+elif NUR_BANKEN:
+    aktualisiere_modelle([("GESCHAEFTSBANK", "Geschäftsbank", bank), *BANK_VARIANTEN])
+elif NUR_ZIEGELWERK:
+    aktualisiere_modelle([("ZIEGELBRENNER", "Ziegelwerk", brickworks)])
+elif not LIBRARY_ONLY and "--nur-eis" in sys.argv:
+    path = OUT / "manifest.json"
+    manifest = json.loads(path.read_text())
+    katalog = {a["id"]: a for a in manifest["assets"]}
+    katalog["GELAENDE_EIS"] = add("GELAENDE_EIS", "Eis", "GelaendeTyp", lambda: terrain("EIS"))
+    manifest["assets"] = list(katalog.values())
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 elif not LIBRARY_ONLY and "--nur-panzer" in sys.argv:
     add("PANZER", "Panzer", "KriegsEinheitTyp", tank)
+elif NUR_MINEN:
+    aktualisiere_modelle(MINEN)
+elif NUR_FOERSTER:
+    aktualisiere_modelle([("FOERSTER", "Förster", forester)])
 elif not LIBRARY_ONLY and "--nur-vorkommen" in sys.argv:
     # Einzelne Exporte aktualisieren, ohne die bearbeitbare Katalogszene zu überschreiben.
     manifest_path = OUT / "manifest.json"

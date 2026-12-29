@@ -6,7 +6,71 @@
       "dimensions_blender": [
         1.36,
         1.02,
-        0.712
+        0.8575
+      ]
+    },
+    {
+      "id": "HUETTEN_2",
+      "dimensions_blender": [
+        1.10557,
+        0.343,
+        0.37387
+      ]
+    },
+    {
+      "id": "LAGER_2",
+      "dimensions_blender": [
+        1.36,
+        1.02,
+        1.1625
+      ]
+    },
+    {
+      "id": "HUETTEN_3",
+      "dimensions_blender": [
+        1.10557,
+        0.773,
+        0.37387
+      ]
+    },
+    {
+      "id": "LAGER_3",
+      "dimensions_blender": [
+        1.36,
+        1.02,
+        1.4675
+      ]
+    },
+    {
+      "id": "LASTKUTSCHE",
+      "dimensions_blender": [
+        1.61,
+        0.526,
+        0.805
+      ]
+    },
+    {
+      "id": "FLACHWAGEN",
+      "dimensions_blender": [
+        0.384,
+        0.16,
+        0.159
+      ]
+    },
+    {
+      "id": "MARKTPLATZ_UNVERSORGT",
+      "dimensions_blender": [
+        1.6,
+        1.385641,
+        0.820355
+      ]
+    },
+    {
+      "id": "GROSSMARKTPLATZ_UNVERSORGT",
+      "dimensions_blender": [
+        1.6,
+        1.385641,
+        0.92
       ]
     }
   ]

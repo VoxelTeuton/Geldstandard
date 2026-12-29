@@ -1,7 +1,5 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkSchaltflaeche
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,13 +65,6 @@ fun AktionsMenue(
     val liste = rememberLazyListState()
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Aktiver Spieler: ${zustand.aktiverSpieler}", style = MaterialTheme.typography.titleMedium)
-        RegelwerkSchaltflaeche(when (zustand.ausgewaehlterBereich) {
-            AktionsBereich.KONFLIKT, AktionsBereich.TRUPPEN -> RegelwerkAbschnitt.KRIEG_UND_FRIEDEN
-            AktionsBereich.DIPLOMATIE -> RegelwerkAbschnitt.FRIEDEN
-            AktionsBereich.HANDEL -> RegelwerkAbschnitt.HANDEL
-            AktionsBereich.ANLEIHEN -> RegelwerkAbschnitt.ANLEIHEN
-            else -> RegelwerkAbschnitt.SPIELZUG
-        })
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             zustand.bestaetigung?.let { bestaetigung ->
                 Text(bestaetigung.titel, style = MaterialTheme.typography.titleMedium)

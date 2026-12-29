@@ -40,6 +40,23 @@ class EinzelzugTest {
     private fun SpielSitzung.import(art: Rohstoff) = planen(SpielAktion.MitAuslandHandeln(id, art, 1,
         AussenhandelsAuswertung.gesamtpreis(vorschauZustand, id, art, 1, AussenhandelsArt.IMPORT), AussenhandelsArt.IMPORT))
 
+    @Test fun hafenWechseltErstAbFolgezugUndBehaeltSeinenSchweroelbedarf() {
+        val s = SpielSitzung(start())
+        val auftrag = Bereichsauftrag(Bereichsauftrag.Art.FUHRPARK,
+            standortplan = Standortplan(ost, Lokantrieb.DIESEL, abFolgezug = true))
+        assertTrue(s.bereichAendern(Kuestenprobe.clara, auftrag).isFailure)
+        s.bereichAendern(id, auftrag).getOrThrow()
+        val hafen = s.verlauf().bereiche.flatMap { it.pflichten }.single { it.id.ecke == ost }
+        assertEquals(1, hafen.bedarf[Rohstoff.SCHWEROEL])
+        assertEquals(1, hafen.bedarf[Rohstoff.KOHLE])
+        assertEquals(Lokantrieb.DAMPF, s.vorschauZustand.karte!!.belegung.eckenNachPosition.getValue(ost).fuhrpark.antrieb)
+        val prognose = BeobachtungsAuswertung.fuerSpieler(s.vorschauZustand, id, mitLagerplan = true).lager!!
+        assertEquals(2, prognose.fehlendeFolgerunde!![Rohstoff.DIESEL])
+        s.planen(SpielAktion.ZugBeenden)
+        assertEquals(Lokantrieb.DIESEL, s.zustand.karte!!.belegung.eckenNachPosition.getValue(ost).fuhrpark.antrieb)
+        assertEquals(s.zustand, s.alsGespeichertesSpiel(1).aktuellerZustand())
+    }
+
     @Test fun langerBauplanPrueftJedeZeileEinmalUndBuchtDenAbriss() {
         val standard = StandardSpielEngine(false)
         var aufrufe = 0

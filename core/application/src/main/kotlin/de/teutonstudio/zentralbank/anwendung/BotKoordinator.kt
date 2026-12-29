@@ -116,6 +116,16 @@ class BotKoordinator(
         val snapshot = synchronized(sitzung) { Triple(sitzung.zustand, sitzung.revision, sitzung.botFortschritt) }
         val (basis, revision, fort) = snapshot
         if (fort.pausiert || basis.ergebnis != null || fort.handelsblatt != null) return false
+        if (basis.kapitel != null) return synchronized(sitzung) {
+            if (sitzung.revision != revision || fort != sitzung.botFortschritt) return@synchronized true
+            if (!sitzung.kapitelBotZug()) return@synchronized false
+            val name = basis.spieler.first { it.id==basis.aktiverSpieler }.name
+            val meldung = if (basis.spielabschnitt==Spielabschnitt.RUNDE_NULL)
+                "$name hat einen Marktplatz und sechs Betriebe gegründet."
+            else "$name hat den Zug in Runde ${basis.rundenzähler+1} beendet."
+            sitzung.botFortschritt = fort.copy(meldung=meldung)
+            true
+        }
         for (u in basis.kriegsurkunden) {
             val bot = basis.spieler.firstOrNull {
                 it.steuerung == SpielerSteuerung.BOT && it.id !in basis.ausgeschiedeneSpieler && u.darfZeichnen(it.id)

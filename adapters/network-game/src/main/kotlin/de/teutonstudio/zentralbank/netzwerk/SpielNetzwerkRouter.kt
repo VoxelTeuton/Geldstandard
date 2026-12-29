@@ -45,6 +45,9 @@ class SpielNetzwerkRouter(
         val methode = anfrage.methode.uppercase()
         val teile = anfrage.pfad.substringBefore('?').trim('/').split('/').filter(String::isNotBlank)
         when {
+            methode == "GET" && teile == listOf("api", "v1", "angebot") && freigegebenesSpielId != null ->
+                jsonAntwort(200, freigegebenesSpielId.toString())
+
             methode == "GET" && teile == listOf("health") ->
                 jsonAntwort(
                     200,
@@ -57,6 +60,18 @@ class SpielNetzwerkRouter(
             methode == "POST" && teile == listOf("api", "v1", "games") && spielErstellenErlaubt -> runBlocking {
                 val dto = json.decodeFromString<SpielErstellenAnfrageDto>(anfrage.inhalt)
                 jsonAntwort(201, json.encodeToString(dienst.erstellen(dto)))
+            }
+
+            methode == "GET" && teile.size == 5 && teile.take(3) == listOf("api", "v1", "games") &&
+                teile[4] == "stand" -> runBlocking {
+                jsonAntwort(200, json.encodeToString(dienst.netzwerkStand(freigegebeneSpielId(teile[3]))))
+            }
+
+            methode == "POST" && teile.size == 5 && teile.take(3) == listOf("api", "v1", "games") &&
+                teile[4] == "abgleich" -> runBlocking {
+                val status = dienst.standMelden(freigegebeneSpielId(teile[3]), bearer(anfrage),
+                    json.decodeFromString(anfrage.inhalt))
+                jsonAntwort(200, json.encodeToString(status))
             }
 
             methode == "POST" && teile.size == 5 &&
@@ -100,6 +115,7 @@ class SpielNetzwerkRouter(
                 jsonAntwort(200, json.encodeToString(
                     dienst.beobachten(id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"),
                         mitRundenwerten = queryParameter(anfrage.pfad, "rundenwerte") == "1",
+                        mitRueckblick = queryParameter(anfrage.pfad, "rueckblick") == "1",
                         mitLagerplan = queryParameter(anfrage.pfad, "lagerplan") == "1",
                         mitKapitalverlauf = queryParameter(anfrage.pfad, "kapital") == "1",
                         mitZwischenpreisen = queryParameter(anfrage.pfad, "zwischenpreise") == "1",
@@ -147,6 +163,7 @@ class SpielNetzwerkRouter(
                 jsonAntwort(200, json.encodeToString(dienst.planAendern(
                     id, bearer(anfrage), queryParameter(anfrage.pfad, "spieler"), dto,
                     mitRundenwerten = queryParameter(anfrage.pfad, "rundenwerte") == "1",
+                    mitRueckblick = queryParameter(anfrage.pfad, "rueckblick") == "1",
                     mitLagerplan = queryParameter(anfrage.pfad, "lagerplan") == "1",
                     mitKapitalverlauf = queryParameter(anfrage.pfad, "kapital") == "1",
                     mitZwischenpreisen = queryParameter(anfrage.pfad, "zwischenpreise") == "1",

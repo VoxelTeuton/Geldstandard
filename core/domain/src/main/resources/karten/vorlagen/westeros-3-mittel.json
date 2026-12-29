@@ -16,7 +16,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -24,7 +24,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -32,7 +32,23 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 4,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -40,7 +56,15 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -48,7 +72,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -56,7 +80,23 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -64,7 +104,15 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -72,7 +120,7 @@
         "spalte": 9,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -80,7 +128,111 @@
         "spalte": 9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 15,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -19,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 1,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -88,7 +240,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -96,7 +248,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -104,7 +256,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -112,7 +264,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -120,7 +272,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -128,7 +280,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -136,7 +288,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -144,7 +296,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -152,7 +304,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -160,7 +312,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -168,7 +320,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -176,7 +328,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -184,7 +336,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -192,7 +344,7 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -200,7 +352,7 @@
         "spalte": 9,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -208,7 +360,7 @@
         "spalte": 9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -216,7 +368,7 @@
         "spalte": 10,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -224,7 +376,79 @@
         "spalte": 10,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 14,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -18,
+        "spalte": 15,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -232,7 +456,15 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 1,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -240,7 +472,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -248,7 +480,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -256,7 +488,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -264,7 +496,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -272,7 +504,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -280,7 +512,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -288,7 +520,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -296,7 +528,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -304,7 +536,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -312,7 +544,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -320,7 +552,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -328,7 +560,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -336,7 +568,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -344,7 +576,7 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -352,7 +584,7 @@
         "spalte": 9,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -360,7 +592,15 @@
         "spalte": 9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 10,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -368,7 +608,71 @@
         "spalte": 10,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 11,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 11,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 12,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 12,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 13,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 13,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -17,
+        "spalte": 14,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -16,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -376,7 +680,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -384,7 +688,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -392,7 +696,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -400,7 +704,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -408,7 +712,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -416,7 +720,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -424,7 +728,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -432,7 +736,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -440,7 +744,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -448,7 +752,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -456,7 +760,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -464,7 +768,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -472,7 +776,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -480,7 +784,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -488,7 +792,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -496,7 +800,15 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -16,
+        "spalte": 9,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -504,7 +816,31 @@
         "spalte": 9,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -16,
+        "spalte": 10,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -15,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -15,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -512,7 +848,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -520,7 +856,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -528,7 +864,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -536,7 +872,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -544,7 +880,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -552,7 +888,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -560,7 +896,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -568,7 +904,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -576,7 +912,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -584,7 +920,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -592,7 +928,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -600,7 +936,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -608,7 +944,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -616,7 +952,15 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -15,
+        "spalte": 8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -624,7 +968,31 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -15,
+        "spalte": 9,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -14,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -14,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -632,7 +1000,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -640,7 +1008,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -648,7 +1016,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -656,7 +1024,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -664,7 +1032,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -672,7 +1040,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -680,7 +1048,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -688,7 +1056,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -696,7 +1064,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -704,7 +1072,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -712,7 +1080,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -720,7 +1088,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -728,7 +1096,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -736,7 +1104,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -744,7 +1112,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -752,7 +1120,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -760,7 +1128,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -768,7 +1136,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -776,7 +1144,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -784,7 +1152,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -792,7 +1160,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -808,7 +1176,7 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -824,7 +1192,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -832,7 +1200,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -840,7 +1208,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -848,7 +1216,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -856,7 +1224,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -864,7 +1232,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -872,7 +1240,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -880,7 +1248,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -960,7 +1328,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -976,7 +1344,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -1064,7 +1432,7 @@
         "spalte": 11,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -5292,6 +5660,7 @@
         "haelfte": "OBEN"
       },
       "art": "WASSEROEL"
-    }
+    },
+    {"position": {"zeile": 3, "spalte": -7, "haelfte": "OBEN"}, "art": "GOLD"}
   ]
 }

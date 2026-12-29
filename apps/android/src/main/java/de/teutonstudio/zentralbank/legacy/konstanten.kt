@@ -1,6 +1,8 @@
 /* LEGACY-ÜBERGANGSMODELLE: Keine neue Fachlogik hinzufügen; siehe docs/legacy-migration.md. */
 package de.teutonstudio.zentralbank.datenbank
 
+import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoff
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.DIESEL
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.EISEN
 import de.teutonstudio.zentralbank.datenbank.Rohstoffe.BRETTER
@@ -124,6 +126,8 @@ enum class Verwaltungsstandort(override val str: String, override val kosten: En
     GROSSHAFEN("großhafen",Rohstoffe.anzahl(bretter = 2, ziegel = 3) + 2*Handelslinie.SEE.kosten,Rohstoffe.anzahl(nahrung=2,kohle=2,schweröl=2)),
 }
 
+private fun BauteilTyp.legacyBaukosten() = Rohstoffe.associateWith { kosten.getOrDefault(it.zuRohstoff(), 0) }
+
 private fun wirtschaftsstandortBaukosten(): EnumMap<Rohstoffe, Int> =
     Rohstoffe.anzahl(bretter = 3, ziegel = 2)
 
@@ -133,15 +137,17 @@ enum class Wirtschaftsregionen(override val str:String, override val kosten: Enu
     ANGLER("angler",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(fisch=1),Rohstoffe.anzahl(wolle=1)),
     METZGER("metzger",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),Rohstoffe.anzahl(fleisch=1)),
     ACKERBAU("ackerbau",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(getreide=1),emptyMap()),
-    WINDMUEHLE("windmühle",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(mehl=1),Rohstoffe.anzahl(getreide=1)),
-    BAECKER("bäcker",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),Rohstoffe.anzahl(mehl=1)),
+    WINDMUEHLE("windmühle",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(mehl=2),Rohstoffe.anzahl(getreide=1)),
+    BAECKER("bäcker",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=3),Rohstoffe.anzahl(mehl=2)),
+    BRAUEREI("brauerei",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(nahrung=1),Rohstoffe.anzahl(getreide=2)),
+    SYNTHETIK_KOHLEWERK("synthetik-kohlewerk",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(kohle=1),Rohstoffe.anzahl(stamm=1)),
     ZIEGELBRENNER("ziegelbrenner",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(ziegel=1),Rohstoffe.anzahl(lehm=1)),
     LEHMINE("lehmmine",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(lehm=1),emptyMap()),
     FÖRSTER("förster",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(stamm=1),emptyMap()),
     SCHREINER("schreiner",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(bretter=2),Rohstoffe.anzahl(stamm=1)),
-    BOHRTURM("bohrturm",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(rohöl = 1),emptyMap()),
-    RAFFINERIE("raffinerie",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(rohöl=2)),
-    SRAFINNERIE("synthetik raffinerie",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(kohle=3)),
+    BOHRTURM("bohrturm",BauteilTyp.BOHRTURM.legacyBaukosten(),Rohstoffe.anzahl(rohöl = 1),emptyMap()),
+    RAFFINERIE("raffinerie",BauteilTyp.RAFFINERIE.legacyBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(rohöl=2)),
+    SRAFINNERIE("synthetik raffinerie",BauteilTyp.SYNTHETIK_RAFFINERIE.legacyBaukosten(),Rohstoffe.anzahl(diesel=2,schweröl=1),Rohstoffe.anzahl(kohle=3)),
     KOHLEMINE("kohlemine",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(kohle=1),emptyMap()),
     STAHLFABRIK("stahlfabrik",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(stahl=2),Rohstoffe.anzahl(eisen=1,kohle=1)),
     EISENMINE("eisenmine",wirtschaftsstandortBaukosten(),Rohstoffe.anzahl(eisen=1),emptyMap()),
@@ -163,6 +169,7 @@ enum class Rohstoffe(val str: String) {
     FISCH("fisch"),
     GETREIDE("getreide"),
     MEHL("mehl"),
+    GOLD("Goldkilo"),
     STAMM("baumstämme");
 
     companion object {

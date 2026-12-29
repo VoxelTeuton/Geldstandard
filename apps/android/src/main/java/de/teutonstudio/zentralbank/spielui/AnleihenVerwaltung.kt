@@ -65,7 +65,9 @@ private fun Schuldenstand(sicht: SpielBeobachtung, rahmen: Bankrahmen) {
         }
         Betrag("Nennwert gesamt", schuld.zuMarkString())
         Betrag("Frei verfügbar", rahmen.frei.zuMarkString())
+        Betrag("Marktwert zu Zugbeginn", rahmen.spieler.bankMarktwert.zuMarkString())
         Betrag("Bankgrenze je Anleihe", rahmen.grenze.zuMarkString())
+        Betrag("Marktwert nach Zugplan", rahmen.spieler.marktwert.zuMarkString())
         Betrag("Freie Bankplätze", rahmen.plaetze.toString())
         Betrag("Kreditrahmen frei", (rahmen.grenze * rahmen.plaetze).zuMarkString())
         Betrag("Leitzins", Basispunkte(rahmen.leitzins).zuProzentString())

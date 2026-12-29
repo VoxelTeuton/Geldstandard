@@ -33,7 +33,7 @@ class BelagerungsfeuerTest {
                 KantenObjektAuflage(kante, SpielObjektTyp("Panzer", Color.Blue, SpielObjektForm.PANZER,
                     spieler = setOf(a.wert)))) },
             feldObjekte = felder.filter { it.zeile == 0 }.map { feld ->
-                FeldObjektAuflage(feld.zu3DPosition(), SpielObjektTyp("Bäcker", Color(0xff9a4632),
+                FeldObjektAuflage(feld.zu3DPosition(), SpielObjektTyp("Bäckerei", Color(0xff9a4632),
                     SpielObjektForm.ABBAUEINHEIT, spieler = setOf(b.wert), modellAsset = SpielbrettModellAsset.BAECKER))
             },
         )

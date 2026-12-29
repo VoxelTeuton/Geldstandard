@@ -22,6 +22,7 @@ object BotPreisAuswertung {
             Rohstoff.ROHOEL -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.ROHOEL)
             Rohstoff.EISEN -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.EISENERZ)
             Rohstoff.KOHLE -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.KOHLE)
+            Rohstoff.GOLD -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.GOLD)
             Rohstoff.LEHM -> !teich && karte.hatVorkommenFuerAbbau(feld.position, VorkommensArt.LEHM)
             else -> false
         }

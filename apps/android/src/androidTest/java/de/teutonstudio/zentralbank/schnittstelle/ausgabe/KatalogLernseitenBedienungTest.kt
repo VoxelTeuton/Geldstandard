@@ -192,15 +192,15 @@ class KatalogLernseitenBedienungTest {
                 "Der Wechsel der Markierung hat den Trenner verschoben (y=$position)."
             }
         }
-        for (id in listOf("BAHNHOF", "HAFEN")) {
+        for ((id,modern) in listOf("MARKTPLATZ" to "BAHNHOF", "STEG" to "HAFEN")) {
             val grund = compose.onNodeWithTag("katalog-eintrag-$id")
-            val gross = compose.onNodeWithTag("katalog-eintrag-GROSS$id")
+            val gross = compose.onNodeWithTag("katalog-eintrag-$modern")
             compose.onNodeWithTag("katalog-liste").performScrollToKey(id)
             val links = grund.fetchSemanticsNode().boundsInRoot
             val rechts = gross.fetchSemanticsNode().boundsInRoot
             check(links.right < rechts.left && links.top == rechts.top && links.bottom == rechts.bottom)
             gross.performClick().assertIsSelected()
-            compose.onNodeWithTag("katalog-titel-GROSS$id").assertIsDisplayed()
+            compose.onNodeWithTag("katalog-titel-$modern").assertIsDisplayed()
             grund.assertIsNotSelected()
             liste.performScrollToKey("trenner")
             scrolleTrennerAuf(.68f)
@@ -215,15 +215,15 @@ class KatalogLernseitenBedienungTest {
         }
     }
 
-    @Test fun sucheUndRueckwegErhaltenDenAbschnittDesGrossgebaeudes() {
+    @Test fun sucheUndRueckwegErhaltenDenAbschnittDesBahnhofs() {
         oeffnen(instandhaltung)
         val suche = compose.onNodeWithText("Im Regelbuch suchen")
-        suche.performTextReplacement("Großhafen")
-        val gross = compose.onNodeWithTag("katalog-eintrag-GROSSHAFEN")
+        suche.performTextReplacement("Großbahnhof")
+        val gross = compose.onNodeWithTag("katalog-eintrag-GROSSBAHNHOF")
         gross.assertIsSelected()
-        compose.onNodeWithTag("katalog-titel-GROSSHAFEN").assertIsDisplayed()
-        compose.onNodeWithTag("katalog-eintrag-HAFEN").performClick().assertIsSelected()
-        compose.onNodeWithTag("katalog-titel-HAFEN").assertIsDisplayed()
+        compose.onNodeWithTag("katalog-titel-GROSSBAHNHOF").assertIsDisplayed()
+        compose.onNodeWithTag("katalog-eintrag-GROSSMARKTPLATZ").performClick().assertIsSelected()
+        compose.onNodeWithTag("katalog-titel-GROSSMARKTPLATZ").assertIsDisplayed()
         gross.performClick()
         compose.onNodeWithTag("katalog-detail-liste").performScrollToKey("aufwertung-BAUKOSTEN")
         val bretter = compose.onNodeWithTag("graph-verbrauch-BRETTER")
@@ -231,7 +231,7 @@ class KatalogLernseitenBedienungTest {
         bretter.performClick()
         compose.onNodeWithTag("katalog-titel-BRETTER").assertIsDisplayed()
         compose.onNodeWithTag("graph-zurueck").performClick()
-        suche.assertTextContains("Großhafen")
+        suche.assertTextContains("Großbahnhof")
         gross.assertIsSelected()
         check(vorher == bretter.fetchSemanticsNode().boundsInRoot)
     }
@@ -241,7 +241,7 @@ class KatalogLernseitenBedienungTest {
         for (typ in EckGebaeudeTyp.entries) {
             compose.onNodeWithTag("katalog-detail-liste").performScrollToKey("standorte")
             compose.onNodeWithTag("instand-${typ.name}").performScrollTo().performClick()
-            val ausbau = typ == EckGebaeudeTyp.GROSSBAHNHOF || typ == EckGebaeudeTyp.GROSSHAFEN
+            val ausbau = typ !in setOf(EckGebaeudeTyp.HAUPTBAHNHOF, EckGebaeudeTyp.GROSSHAFEN)
             compose.onNodeWithTag("katalog-titel-${typ.name}").assertIsDisplayed()
             compose.onNodeWithTag("katalog-detail-liste").performScrollToKey(
                 if (ausbau) "aufwertung-ertragsringe" else "ertragsringe"

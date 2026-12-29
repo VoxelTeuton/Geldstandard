@@ -259,13 +259,13 @@ ihm der Baustoff für einen Ziegelbrenner und sein laufender Bedarf stieg.
 Bei dieser Startausstattung vergleichen Bots mehrere Regionen und bevorzugen
 Holz, Kohle und Weiden im ersten Ring. Beim Ausbau prüfen sie, ob ein Brenner
 die knappen Ziegel sofort ersetzen kann. Sie beginnen die Viehzucht so früh,
-dass beim Bau des Metzgers Fleisch zur Verfügung steht. Für einen weiteren
+dass beim Bau der Metzgerei Fleisch zur Verfügung steht. Für einen weiteren
 Bahnhof zählen nur Folgeanlagen, die mit den freien Baustoffen bezahlbar sind.
 
 Für den Vergleich blieben die Aufstellung und der erste menschliche Zug gleich.
 Ab dem ersten Bot-Zug spielte ein festes Skript den Menschen. Es nahm ausführbare
 Verkäufe der Bots an, lehnte ihre Kaufanfragen ab und baute in den Runden 2 bis 4
-eine Kohlemine, einen Metzger und einen Viehhof. Beide Strategien liefen mit
+eine Kohlemine, eine Metzgerei und einen Viehhof. Beide Strategien liefen mit
 derselben Regelversion.
 
 | Beobachtung im Vergleichslauf | Bisher | Geändert |

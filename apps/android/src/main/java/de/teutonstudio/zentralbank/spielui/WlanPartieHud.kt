@@ -11,7 +11,6 @@ import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
 import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
 import de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import de.teutonstudio.zentralbank.protokoll.ArbeitsbereichAntwortDto
 
 import androidx.compose.foundation.horizontalScroll
@@ -147,6 +146,13 @@ fun WlanPartieHud(
 ) {
     val beobachtung = ui.beobachtung ?: run {
         SpielUiBildschirm(ui, beiAktion, modifier)
+        return
+    }
+    val netzZug = beobachtung.netzwerkZug(planAntwort?.takeIf { it.revision == ui.revision }?.plan, ui.zugVeraltet)
+    ZugwechselHinweis(netzZug, beobachtung.betrachtenderSpieler)
+    beobachtung.kapitelspiel?.let { stand ->
+        KapitelSpiel(stand, beobachtung.betrachtenderSpieler, { beiAktion(SpielInteraktionsKatalog.zuordnen(it)) },
+            beiVerlassen, wechseln = geraeteSpieler, wechsel = beiSpielerwechsel, netzZug=netzZug, rueckblick=beobachtung.rueckblick)
         return
     }
     var gezeigteRunde by remember(betrachteterSpieler) { mutableStateOf(beobachtung.runde) }
@@ -350,7 +356,6 @@ fun WlanPartieHud(
             val pflicht = istAmZug && beobachtung.startaufstellung == null && phase == ZugPhase.Prozug && abschliessen == null
             var pruefen by remember(eigenerPlan) { mutableStateOf(false) }
             val aktiv = (aktivesEvent?.inhalt as? SpielEventInhalt.Datenseite)?.seite
-            val nameAktiv = beobachtung.spieler.find { it.id == beobachtung.zug?.aktiverSpieler }?.name
             val mengen = planAntwort?.rohstoffPlan?.takeIf { it.spieler == eigeneWirtschaft.id }
             fun phaseOeffnen(umschalten: Boolean) {
                 arbeitsbereich.events.firstOrNull { it.istPhase }?.let {
@@ -364,7 +369,7 @@ fun WlanPartieHud(
                 leitzins = Basispunkte(beobachtung.markt.leitzinsBasispunkte).zuProzentString(),
                 geld = eigeneWirtschaft.geld.zuMarkString(),
                 bestand = { art -> eigeneWirtschaft.rohstoffe.firstOrNull { it.rohstoff == art }?.menge ?: 0 },
-                zugText = "Aktiv · ${nameAktiv ?: "–"}", zugZeitText = nacht?.let {
+                zugText = netzZug.text, zugZeitText = nacht?.let {
                     de.teutonstudio.zentralbank.spielbrett.HimmelsDarstellung.fuerNachtFortschritt(it.value).uhrzeitText
                 } ?: beobachtung.zug?.let { zug ->
                     spielzugZeitfenster(beobachtung.spieler.indexOfFirst { it.id == zug.aktiverSpieler }.coerceAtLeast(0),
@@ -403,13 +408,13 @@ fun WlanPartieHud(
                 beiVorraeten = if (beobachtung.lager != null) ({ seiten.offen = Zusatzseite.VORRAETE }) else null,
                 phasenAktion = when {
                     pflicht -> "Pflichten ansehen"
-                    !istAmZug -> "Am Zug · ${nameAktiv ?: "–"}"
+                    !istAmZug -> netzZug.text
                     phase == ZugPhase.Prozug -> "Prozug abschließen"
                     else -> "Zug beenden"
                 },
-                phasenAktionAktiv = pflicht || abschliessen != null, rohstoffPlan = mengen,
+                phasenAktionAktiv = netzZug.eigenerZug && (pflicht || abschliessen != null), rohstoffPlan = mengen,
                 beiBrett = { speichern(SpielEventReducer.minimieren(arbeitsbereich)) },
-                wlan = true,
+                netzZug = netzZug,
                 anderePlaetze = geraeteSpieler.filterNot { it == betrachteterSpieler },
                 uebergeben = { uebergabe = it },
                 beiAuswahlAufheben = if (kartenAuswahl == null) null else ({
@@ -422,6 +427,11 @@ fun WlanPartieHud(
                     ZugplanTaste(eigenerPlan, planAntwort.planKonflikte, aktiv, oeffnen)
                 }),
             ) { freiraum ->
+                KlassischerRundenwechsel(beobachtung.rueckblick, netzZug.eigenerZug && nacht==null,
+                    beobachtung.karte?.hexagon, lokal=false) {
+                    seiten.offen=null
+                    speichern(SpielEventReducer.minimieren(arbeitsbereich))
+                }
                 if (startbauzustand != null) {
                     KartenSpielBildschirm(
                         zustand = startbauzustand,
@@ -478,6 +488,7 @@ fun WlanPartieHud(
                     plan = if (eigenerPlan == null) null else ({ weiterplanen ->
                         PhasenPlanUebersicht(
                             eigenerPlan, planAntwort.planKonflikte,
+                            lkwLand = { beobachtung.karte?.let { de.teutonstudio.zentralbank.fachlogik.modell.lkwLand(it.gelaendefelder, it.spezialfelder) }.orEmpty() },
                             beiBereichsauftrag = beiBereichsauftrag,
                             beiAendern = { id, ersatz -> beiPlanAendern(id, ersatz) },
                             beiZuruecksetzen = { beiPlanAendern(null, null) },

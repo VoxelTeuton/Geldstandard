@@ -19,12 +19,14 @@ data class Wirtschaftsring(
     val standort: KartenEcke, val besitzer: SpielerId, val farbe: Color, val faktor: Int, val felder: List<KartenFeld>,
     private val festeFaktorfarbe: Boolean = false,
 ) {
-    // Einmal gegen Weiß mischen, damit die Geländefarbe den Faktor nicht verfälscht.
-    val ton = when {
-        festeFaktorfarbe || faktor == 3 -> farbe.copy(alpha = 1f)
-        faktor == 2 -> farbe.copy(alpha = .7f).compositeOver(Color.White)
-        else -> farbe.copy(alpha = .4f).compositeOver(Color.White)
-    }
+    val ton = if (festeFaktorfarbe) farbe.copy(alpha = 1f) else ringfarbe(farbe, faktor)
+}
+
+// Legende und Brett verwenden denselben, gegen Weiß gemischten Farbton.
+internal fun ringfarbe(farbe: Color, faktor: Int) = when {
+    faktor == 3 -> farbe.copy(alpha = 1f)
+    faktor == 2 -> farbe.copy(alpha = .7f).compositeOver(Color.White)
+    else -> farbe.copy(alpha = .4f).compositeOver(Color.White)
 }
 
 internal fun wirtschaftsringe(

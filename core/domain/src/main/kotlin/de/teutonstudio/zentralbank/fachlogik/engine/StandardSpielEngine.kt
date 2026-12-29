@@ -2,6 +2,7 @@ package de.teutonstudio.zentralbank.fachlogik.engine
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.fachlogik.kapitel.KapitelRegeln
 import de.teutonstudio.zentralbank.fachlogik.auswertung.ProzugAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.RundenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.SpielEndeAuswertung
@@ -39,12 +40,13 @@ import kotlin.reflect.KClass
 
 class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = true) : SpielEngine, TypisierteAktionsAuswahl {
     override fun pruefe(zustand: SpielZustand, aktion: SpielAktion): Result<Unit> =
-        aktionsPruefer(zustand)(aktion)
+        if (zustand.kapitel != null) anwenden(zustand, aktion).map { Unit } else aktionsPruefer(zustand)(aktion)
 
     override fun anwenden(
         zustand: SpielZustand,
         aktion: SpielAktion,
     ): Result<SpielSchrittErgebnis> = runCatching {
+        if (zustand.kapitel != null) return@runCatching KapitelRegeln.schritt(zustand, aktion)
         ZustandsInvarianten.pruefe(zustand).getOrThrow()
         anwendenMitGeprueftemAusgangszustand(zustand, aktion)
     }
@@ -180,6 +182,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         zustand: SpielZustand,
         spieler: SpielerId,
     ): List<SpielAktion> {
+        if (zustand.kapitel != null) return KapitelRegeln.aktionen(zustand,spieler)
         return AktionsAuswertung.erlaubteAktionen(zustand, spieler).aktionen
     }
 
@@ -187,10 +190,10 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
         zustand: SpielZustand,
         spieler: SpielerId,
         typ: KClass<out SpielAktion>,
-    ): List<SpielAktion> = AktionsAuswertung.erlaubteAktionenVomTyp(zustand, spieler, typ).aktionen
+    ): List<SpielAktion> = if (zustand.kapitel != null) erlaubteAktionen(zustand,spieler).filter { typ.isInstance(it) } else AktionsAuswertung.erlaubteAktionenVomTyp(zustand, spieler, typ).aktionen
 
     override fun erlaubteAktionenOhneTruppenbewegungen(zustand: SpielZustand, spieler: SpielerId): List<SpielAktion> =
-        AktionsAuswertung.erlaubteAktionenOhneTruppenbewegungen(zustand, spieler).aktionen
+        if (zustand.kapitel != null) erlaubteAktionen(zustand,spieler) else AktionsAuswertung.erlaubteAktionenOhneTruppenbewegungen(zustand, spieler).aktionen
 
     private fun anlagenEreignis(aktion: SpielAktion.AnlageErrichten) =
         SpielEreignis.NeutraleAnlageErrichtet(aktion.spieler, aktion.feld, aktion.anlage)
@@ -296,6 +299,7 @@ class StandardSpielEngine(private val automatischenProzugBeginnen: Boolean = tru
             )
         }
         return listOf(when (aktion) {
+            is SpielAktion.Kapitel -> error("Keine Kapitelpartie.")
             is SpielAktion.LagerAktion -> SpielEreignis.LagerAktionAusgefuehrt(aktion)
             is SpielAktion.SpielerStilSetzen -> SpielEreignis.SpielerStilGesetzt(
                 aktion.spieler,

@@ -36,6 +36,7 @@ internal const val ROHSTOFF_ICON_SKALIERUNG = 1f
 fun Rohstoffe.zuPfad(): Int = rohstoffIconPfad()
 
 fun Rohstoffe.rohstoffIconPfad(): Int = when (this) {
+    Rohstoffe.GOLD -> R.drawable.rohstoff_gold
     Rohstoffe.NAHRUNG -> R.drawable.rohstoff_nahrung
     Rohstoffe.LEHM -> R.drawable.rohstoff_lehm
     Rohstoffe.ZIEGEL -> R.drawable.rohstoff_ziegel
@@ -55,6 +56,7 @@ fun Rohstoffe.rohstoffIconPfad(): Int = when (this) {
 }
 
 fun Rohstoff.rohstoffIconPfad(): Int = when (this) {
+    Rohstoff.GOLD -> R.drawable.rohstoff_gold
     Rohstoff.NAHRUNG -> R.drawable.rohstoff_nahrung
     Rohstoff.LEHM -> R.drawable.rohstoff_lehm
     Rohstoff.ZIEGEL -> R.drawable.rohstoff_ziegel
@@ -93,6 +95,8 @@ fun Wirtschaftsregionen.wirtschaftseinheitIconPfad(): Int = when (this) {
     Wirtschaftsregionen.METZGER -> R.drawable.wirtschaftseinheit_metzger
     Wirtschaftsregionen.ACKERBAU -> R.drawable.wirtschaftseinheit_feld
     Wirtschaftsregionen.WINDMUEHLE -> R.drawable.wirtschaftseinheit_windmuehle
+    Wirtschaftsregionen.BRAUEREI -> R.drawable.wirtschaftseinheit_brauerei
+    Wirtschaftsregionen.SYNTHETIK_KOHLEWERK -> R.drawable.wirtschaftseinheit_synthetik_kohlewerk
     Wirtschaftsregionen.BAECKER -> R.drawable.wirtschaftseinheit_baecker
     Wirtschaftsregionen.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     Wirtschaftsregionen.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
@@ -132,6 +136,8 @@ fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
     BauteilTyp.METZGER -> R.drawable.wirtschaftseinheit_metzger
     BauteilTyp.ACKERBAU -> R.drawable.wirtschaftseinheit_feld
     BauteilTyp.WINDMUEHLE -> R.drawable.wirtschaftseinheit_windmuehle
+    BauteilTyp.BRAUEREI -> R.drawable.wirtschaftseinheit_brauerei
+    BauteilTyp.SYNTHETIK_KOHLEWERK -> R.drawable.wirtschaftseinheit_synthetik_kohlewerk
     BauteilTyp.BAECKER -> R.drawable.wirtschaftseinheit_baecker
     BauteilTyp.ZIEGELBRENNER -> R.drawable.wirtschaftseinheit_ziegelbrenner
     BauteilTyp.LEHMINE -> R.drawable.wirtschaftseinheit_lehmmine
@@ -143,6 +149,7 @@ fun BauteilTyp.wirtschaftseinheitIconPfadOderNull(): Int? = when (this) {
     BauteilTyp.KOHLEMINE -> R.drawable.wirtschaftseinheit_kohlemine
     BauteilTyp.STAHLFABRIK -> R.drawable.wirtschaftseinheit_stahlfabrik
     BauteilTyp.EISENMINE -> R.drawable.wirtschaftseinheit_eisenmine
+    BauteilTyp.GOLDMINE -> R.drawable.wirtschaftseinheit_goldmine
     BauteilTyp.LAGER -> R.drawable.wirtschaftseinheit_lager
     else -> null
 }
@@ -175,7 +182,8 @@ fun zeigeRohstoff(
     iconSize: Dp = 24.dp,
     text: Boolean = true,
     icon_rechts: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    grau: Boolean = false,
 ) {
     Row(
         modifier = modifier,
@@ -203,6 +211,8 @@ fun zeigeRohstoff(
                             .fillMaxSize()
                             .scale(ROHSTOFF_ICON_SKALIERUNG),
                         painter = rememberSpielIcon(rohstoff.zuPfad(), iconSize),
+                        colorFilter = if (grau) androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }) else null,
                         contentDescription = rohstoff.str.uppercase(),
                         contentScale = ContentScale.Fit
                     )

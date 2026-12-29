@@ -5,10 +5,14 @@
       "name": "Bohrinsel",
       "category": "Offshore",
       "file": "glb/bohrinsel.glb",
+      "node_group": "GN_BOHRINSEL",
+      "nodes": 265,
+      "vertices": 412,
+      "triangles": 600,
       "dimensions_blender": [
-        1.02,
-        0.84,
-        1.2775
+        1.2300000190734863,
+        0.9399999976158142,
+        1.462999939918518
       ]
     },
     {

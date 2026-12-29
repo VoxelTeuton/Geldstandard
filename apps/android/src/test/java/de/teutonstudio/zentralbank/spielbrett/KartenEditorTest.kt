@@ -36,6 +36,14 @@ class KartenEditorTest {
     }
 
     @Test
+    fun eisIstEinEigenesLandfeldUndLaesstSichWiederEntfernen() {
+        val treffer = DreieckTreffer(DreieckPosition(0, 1, DreieckAusrichtung.OBEN), 0)
+        val karte = leereKarte().wendeWerkzeugAn(treffer, KartenWerkzeug.EIS)
+        assertEquals(GelaendeTyp.EIS, karte.landNachPosition.values.single())
+        assertTrue(karte.wendeWerkzeugAn(treffer, KartenWerkzeug.WASSER).landfelder.isEmpty())
+    }
+
+    @Test
     fun wasserEntferntNurDasGetroffeneGelaendefeld() {
         val trefferA = DreieckTreffer(DreieckPosition(1, 1, DreieckAusrichtung.UNTEN), 0)
         val trefferB = DreieckTreffer(DreieckPosition(1, 1, DreieckAusrichtung.OBEN), 0)

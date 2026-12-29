@@ -6,10 +6,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -44,6 +47,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -67,8 +71,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Standard
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
+
+@Composable
+internal fun KatalogRahmen(leiste: Boolean = true, inhalt: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        if (leiste) Surface(color = blattFarben.kopf, contentColor = Elfenbein) {
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                horizontalArrangement = Arrangement.End,
+            ) { KatalogSchaltflaeche() }
+        }
+        Box(Modifier.weight(1f)) { inhalt() }
+    }
+}
 
 @Composable
 internal fun KatalogSchaltflaeche() {
@@ -78,15 +96,17 @@ internal fun KatalogSchaltflaeche() {
 }
 
 @Composable
-internal fun KatalogDialog(rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null, beiSchliessen: () -> Unit) {
+internal fun KatalogDialog(rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null,
+                           startPrimitiv: Boolean = false, beiSchliessen: () -> Unit) {
     SpielVollbildDialog("Regelbuch", beiSchliessen, darstellung = Darstellung.REGELBUCH, kontext = "Interaktiver Katalog",
         zustandsId = "katalog:${rohstoff?.name}:${startZiel?.bereich}:${startZiel?.eintrag?.id}") {
-        KatalogInhalt(Modifier.fillMaxSize(), rohstoff, startZiel)
+        KatalogInhalt(Modifier.fillMaxSize(), rohstoff, startZiel, startPrimitiv)
     }
 }
 
 @Composable
-internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = null, startZiel: KatalogZiel? = null) {
+internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = null,
+                           startZiel: KatalogZiel? = null, startPrimitiv: Boolean = false) {
     val startId = startZiel?.eintrag?.id ?: rohstoff?.name
     val startBereich = startZiel?.bereich ?: if (rohstoff == null) KatalogBereich.WIRTSCHAFT else KatalogBereich.ROHSTOFFE
     var aktiv by rememberSaveable(startBereich, startId) { mutableStateOf(startBereich) }
@@ -105,7 +125,7 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
     val treffer = remember(suche) { katalogTreffer(suche) }
     var bankId by rememberSaveable(startId) { mutableStateOf(startId.takeIf { startZiel?.eintrag in banken }) }
     val bankZiele = remember(treffer) {
-        banken.mapNotNull { bank -> treffer.find { it.einstieg.eintrag == bank }?.einstieg }
+        treffer.find { it.seite == zentralbankSeite }?.seite?.ziele.orEmpty()
     }
     val gruppen = remember(treffer) {
         treffer.filterNot { it.einstieg.eintrag in banken }.groupBy { it.seite.bereich }
@@ -188,7 +208,7 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
                     Text("${treffer.size} Treffer",
                         Modifier.padding(bottom = 8.dp), color = Gold, style = MaterialTheme.typography.labelLarge)
                 }
-                if (bankZiele.isNotEmpty()) KatalogZeile(bankZiele, ziel, spalten) {
+                if (bankZiele.isNotEmpty()) KatalogZeile(bankZiele, bankZiele.find { it.eintrag.id == markierung.value }, spalten) {
                     verlauf = arrayListOf()
                     waehlen(it)
                 }
@@ -241,7 +261,7 @@ internal fun KatalogInhalt(modifier: Modifier = Modifier, rohstoff: Rohstoff? = 
                     }
                     if (!bankOffen || rueckweg) HorizontalDivider()
                     zustand.SaveableStateProvider("detail-${seite.bereich.name}-${seite.id}") {
-                        KatalogArtikel(seite, ziel, springen, { springen = false }, { markierung.value = it.eintrag.id }) { knoten ->
+                        KatalogArtikel(seite, ziel, startPrimitiv, springen, { springen = false }, { markierung.value = it.eintrag.id }) { knoten ->
                             val stand = arrayListOf(ziel.bereich.name, markierung.value ?: ziel.eintrag.id, suche).apply { addAll(offen) }
                             verlauf = ArrayList(verlauf).apply { add(stand) }
                             suche = ""
@@ -258,16 +278,21 @@ private val einzug = 10.dp
 private val paarAbstand = 6.dp
 private val paarSymbol = 34.dp
 private val paarTitel by lazy {
-    val paare = katalogTreffer("").filter { it.seite.zweitesZiel != null }
-        .map { it.seite.ziele.map(KatalogZiel::eintrag) } + listOf(banken)
-    List(2) { spalte -> paare.map { it[spalte].kurzTitel } }
+    val zeilen = katalogTreffer("").map { it.seite.ziele }
+    List(2) { spalte -> zeilen.mapNotNull { ziele ->
+        when (ziele.zeilenart()) {
+            KatalogZeilenart.PAAR -> ziele[spalte].eintrag.kurzTitel
+            KatalogZeilenart.RECHTS -> ziele.single().eintrag.kurzTitel.takeIf { spalte == 1 }
+            KatalogZeilenart.DURCHGEHEND -> null
+        }
+    } + if (spalte == 0) "Primitiv" else "Industriell" }
 }
 
-private data class KatalogSpalten(val breite: Dp, val links: Dp, val kompakt: Boolean, val stil: TextStyle)
+internal data class KatalogSpalten(val breite: Dp, val links: Dp, val kompakt: Boolean, val stil: TextStyle)
 
 /** Alle Paare teilen sich eine Grenze. Suche und aufgeklappte Kapitel ändern die Maße nicht. */
 @Composable
-private fun KatalogNavigation(mass: BlattMass, inhalt: @Composable ColumnScope.(KatalogSpalten) -> Unit) {
+internal fun KatalogNavigation(mass: BlattMass, inhalt: @Composable ColumnScope.(KatalogSpalten) -> Unit) {
     val messer = rememberTextMeasurer(cacheSize = 32)
     val dichte = LocalDensity.current
     val schrift = MaterialTheme.typography
@@ -385,35 +410,67 @@ private fun KatalogZeile(
     spalten: KatalogSpalten,
     waehlen: (KatalogZiel) -> Unit,
 ) {
-    val zeile = Modifier.fillMaxWidth().padding(start = einzug)
-    if (ziele.size == 1) {
-        val ziel = ziele.single()
-        KatalogFeld(ziel.eintrag, ziel == auswahl, zeile) { waehlen(ziel) }
-        return
+    KatalogZeilenlayout(spalten, ziele.zeilenart(), ziele.first().eintrag.historisch) { index, feld, mass, epoche ->
+        val ziel = ziele[index]
+        KatalogFeld(ziel.eintrag, ziel == auswahl, feld, mass, epoche) { waehlen(ziel) }
     }
-    Row(zeile.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(paarAbstand)) {
-        ziele.forEachIndexed { index, ziel ->
+}
+
+@Composable
+internal fun KatalogZeilenlayout(
+    spalten: KatalogSpalten,
+    art: KatalogZeilenart,
+    historisch: Boolean,
+    inhalt: @Composable (Int, Modifier, KatalogSpalten?, String?) -> Unit,
+) {
+    val zeile = Modifier.fillMaxWidth().padding(start = einzug)
+    when (art) {
+        KatalogZeilenart.DURCHGEHEND -> {
+            inhalt(0, zeile, null, null)
+            return
+        }
+        KatalogZeilenart.RECHTS -> {
+            Row(zeile, horizontalArrangement = Arrangement.spacedBy(paarAbstand)) {
+                Spacer(Modifier.width(spalten.links))
+                inhalt(0, Modifier.weight(1f), spalten, "Industriell")
+            }
+            return
+        }
+        KatalogZeilenart.PAAR -> Unit
+    }
+    Row(zeile.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(paarAbstand)) {
+        repeat(2) { index ->
             val feld = if (index == 0) Modifier.width(spalten.links) else Modifier.weight(1f)
-            KatalogFeld(ziel.eintrag, ziel == auswahl, feld.fillMaxHeight(), spalten) { waehlen(ziel) }
+            val epoche = when {
+                !historisch -> null
+                index == 0 -> "Primitiv"
+                else -> "Industriell"
+            }
+            inhalt(index, feld.fillMaxHeight(), spalten, epoche)
         }
     }
 }
 
 @Composable
-private fun KatalogFeld(
+internal fun KatalogFeld(
     eintrag: KatalogEintrag,
     aktiv: Boolean,
     modifier: Modifier,
     spalten: KatalogSpalten? = null,
+    epoche: String? = null,
+    tag: String = "katalog-eintrag-${eintrag.id}",
     beiKlick: () -> Unit,
 ) {
     Surface(modifier = modifier, color = if (aktiv) blattFarben.auswahl else Color.Transparent,
         contentColor = if (aktiv) blattFarben.text else Elfenbein, shape = MaterialTheme.shapes.small) {
         val feld = Modifier.fillMaxWidth().selectable(aktiv, role = Role.RadioButton, onClick = beiKlick)
-            .testTag("katalog-eintrag-${eintrag.id}").heightIn(min = 60.dp).padding(if (spalten != null) paarAbstand else 8.dp)
+            .testTag(tag).heightIn(min = 60.dp).padding(if (spalten != null) paarAbstand else 8.dp)
         if (spalten?.kompakt == true) {
             Column(feld, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 KatalogSymbol(eintrag, 30.dp)
+                if (epoche != null) Text(epoche, Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    style = spalten.stil.copy(fontSize = spalten.stil.fontSize * .8f))
                 Text(eintrag.kurzTitel, Modifier.fillMaxWidth(), style = spalten.stil,
                     textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
             }
@@ -421,8 +478,11 @@ private fun KatalogFeld(
             Row(feld, horizontalArrangement = Arrangement.spacedBy(if (spalten != null) paarAbstand else 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 KatalogSymbol(eintrag, if (spalten != null) paarSymbol else 42.dp)
-                Text(eintrag.kurzTitel, Modifier.weight(1f), style = spalten?.stil ?: MaterialTheme.typography.titleMedium,
-                    maxLines = if (spalten != null) 1 else Int.MAX_VALUE, softWrap = spalten == null)
+                Column(Modifier.weight(1f)) {
+                    if (epoche != null) Text(epoche, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall)
+                    Text(eintrag.kurzTitel, Modifier.fillMaxWidth(), style = spalten?.stil ?: MaterialTheme.typography.titleMedium,
+                        maxLines = if (spalten != null) 1 else Int.MAX_VALUE, softWrap = spalten == null)
+                }
                 if (aktiv && spalten == null) Symbol(Zeichen.Ende, 18.dp)
             }
         }
@@ -433,18 +493,19 @@ private fun KatalogFeld(
 private fun KatalogArtikel(
     seite: KatalogSeite,
     ziel: KatalogZiel,
+    startPrimitiv: Boolean,
     springen: Boolean,
     sprungErledigt: () -> Unit,
     markieren: (KatalogZiel) -> Unit,
     oeffnen: (KatalogZiel) -> Unit,
 ) {
     val eintrag = ziel.eintrag
-    if (eintrag == zentralbank) {
-        KatalogZentralbank()
+    if (seite == zentralbankSeite) {
+        KatalogZentralbank(ziel, springen, sprungErledigt, markieren)
         return
     }
     if (eintrag == wirtschaftsuebersicht) {
-        KatalogWirtschaftsuebersicht(oeffnen)
+        KatalogWirtschaftsuebersicht(startPrimitiv, oeffnen)
         return
     }
     if (eintrag == instandhaltung) {
@@ -456,8 +517,8 @@ private fun KatalogArtikel(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(eintrag.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             KatalogSzenarioAnsicht(eintrag.szenario)
-            Text(eintrag.beschreibung)
-            eintrag.angaben.forEach { Text(it.titel, style = MaterialTheme.typography.titleMedium); Text(it.text) }
+            Spieltext(eintrag.beschreibung)
+            eintrag.angaben.forEach { Spieltext(it.titel, style = MaterialTheme.typography.titleMedium); Spieltext(it.text) }
         }
         return
     }
@@ -465,22 +526,9 @@ private fun KatalogArtikel(
     val zweitesZiel = seite.zweitesZiel
     val zweiterAbschnitt = zweitesZiel?.let { katalogBloecke(it, oeffnen) }
     val start = if (ziel == zweitesZiel) grund.size + 1 else 0
-    val liste = rememberLazyListState(start)
-    if (zweitesZiel != null) {
-        val trenner = grund.size
-        if (springen) {
-            LaunchedEffect(start) {
-                liste.scrollToItem(start)
-                sprungErledigt()
-            }
-        } else {
-            LaunchedEffect(liste, trenner, markieren) {
-                snapshotFlow { liste.layoutInfo.zweiterAbschnittUeberwiegt(trenner) }.collect { sichtbar ->
-                    if (sichtbar != null) markieren(if (sichtbar) zweitesZiel else seite.grund)
-                }
-            }
-        }
-    }
+    val mitGeschaeftsbank = seite.ziele.any { it.istGeschaeftsbank }
+    val liste = if (mitGeschaeftsbank) rememberBankListe(start) else rememberLazyListState(start)
+    KatalogAbschnitte(liste,seite,grund.size,start,springen,sprungErledigt,markieren)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val breit = maxWidth >= 600.dp * LocalDensity.current.fontScale
         val hoehe = (maxHeight * .42f).coerceIn(156.dp, 280.dp)
@@ -504,6 +552,66 @@ private fun KatalogArtikel(
                 }
                 items(zweiterAbschnitt, key = { "aufwertung-${it.id}" }) { block(it, "aufwertung-${it.id}") }
             }
+            if (mitGeschaeftsbank) anleiheszeneImRegelbuch(bankSzenenHoehe(rand))
+        }
+    }
+}
+
+@Composable
+internal fun KatalogAbschnitte(
+    liste: LazyListState, seite: KatalogSeite, trenner: Int, start: Int,
+    springen: Boolean, sprungErledigt: () -> Unit, markieren: (KatalogZiel) -> Unit,
+) {
+    val zweitesZiel = seite.zweitesZiel ?: return
+    if (springen) {
+        LaunchedEffect(start) {
+            liste.scrollToItem(start)
+            sprungErledigt()
+        }
+    } else {
+        LaunchedEffect(liste, trenner, markieren) {
+            snapshotFlow {
+                // Ein kurzer erster Abschnitt bleibt am Seitenanfang ausgewählt.
+                if (!liste.canScrollBackward && liste.canScrollForward) false
+                else liste.layoutInfo.zweiterAbschnittUeberwiegt(trenner)
+            }.collect { sichtbar ->
+                if (sichtbar != null) markieren(if (sichtbar) zweitesZiel else seite.grund)
+            }
+        }
+    }
+}
+
+// Nach einer Drehung passen unterschiedlich viele Textblöcke über die Szene.
+// Am Artikelende deshalb die Szene selbst als Scrollposition wiederherstellen.
+private val bankListeSaver = listSaver<LazyListState, Int>(
+    save = {
+        val layout = it.layoutInfo
+        val letzte = layout.visibleItemsInfo.lastOrNull()
+        // Beim Wechsel in den Vollbildmodus kann der untere Rand noch leicht verdeckt sein.
+        if (letzte?.key == "anleiheszene" && letzte.offset + letzte.size / 2 <= layout.viewportEndOffset) listOf(letzte.index, 0)
+        else listOf(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset)
+    },
+    restore = { LazyListState(it[0], it[1]) },
+)
+
+@Composable
+internal fun rememberBankListe(start: Int = 0) = rememberSaveable(saver = bankListeSaver) { LazyListState(start) }
+
+internal fun BoxWithConstraintsScope.bankSzenenHoehe(rand: Dp): Dp {
+    // Im Hochformat begrenzt das Modell samt Tasten und Erklärung die Höhe.
+    // Im Querformat bleibt oberhalb der Szene Platz zum Scrollen.
+    val modell = (maxWidth - rand * 2) * .72f
+    return minOf(modell + 190.dp, (maxHeight - rand * 2) * .82f).coerceAtLeast(300.dp)
+}
+
+/** In beiden Bankartikeln erst beim Scrollen bis zur Szene den 3D-Renderer laden. */
+internal fun LazyListScope.anleiheszeneImRegelbuch(hoehe: Dp) {
+    item("anleiheszene") {
+        if (LocalInspectionMode.current) {
+            Text("Geld gegen Anleihe", style = MaterialTheme.typography.titleLarge)
+        } else {
+            Anleiheszene(Modifier.fillMaxWidth().height(hoehe)
+                .clip(MaterialTheme.shapes.large).testTag("katalog-anleiheszene"))
         }
     }
 }
@@ -530,7 +638,7 @@ private fun katalogBloecke(
     val eintrag = ziel.eintrag
     val standort = ziel.standort
     val graphen = remember(ziel) { if (eintrag.modell == null) emptyList() else ziel.graphAbschnitte() }
-    val kosten = eintrag.rohstoffe.firstOrNull { it.art == KatalogRohstoffArt.BAU }
+    val kosten = eintrag.rohstoffe.firstOrNull { it.art == KatalogRohstoffArt.BAU && eintrag.id != "RITTER" }
     val bank = ziel.istGeschaeftsbank
     val verbindung = eintrag.id == BauteilTyp.EISENBAHNLINIE.name || eintrag.id == BauteilTyp.FRACHTSCHIFF.name
     var alleHinweise by rememberSaveable { mutableStateOf(false) }
@@ -553,7 +661,7 @@ private fun katalogBloecke(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(eintrag.titel, Modifier.testTag("katalog-titel-${eintrag.id}").semantics { heading() },
                         style = if (breit) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall)
-                    Text(eintrag.beschreibung)
+                    Spieltext(eintrag.beschreibung)
                     if (standort != null) Text("Maximal ${standort.maximaleSchienenrichtungen} Schienenanschlüsse",
                         style = MaterialTheme.typography.titleSmall)
                 }
@@ -562,17 +670,11 @@ private fun katalogBloecke(
         }
         if (kosten != null) item("BAUKOSTEN") {
             HorizontalDivider()
-            FlowRow(Modifier.fillMaxWidth().testTag("katalog-graph-BAUKOSTEN"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(kosten.titel, style = MaterialTheme.typography.titleMedium)
-                kosten.mengen.forEach { (art, menge) ->
-                    TextButton(onClick = { oeffnen(rohstoffZiele.getValue(art)) },
-                        modifier = Modifier.testTag("graph-verbrauch-${art.name}").heightIn(min = 52.dp)) {
-                        Image(rememberSpielIcon(art.rohstoffIconPfad(), 34.dp), null, Modifier.size(34.dp))
-                        Text("$menge ${art.zuRohstoffe().str.replaceFirstChar(Char::uppercase)}", Modifier.padding(start = 8.dp),
-                            style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+            val holzbau = eintrag.baukostenRohstoffstandard
+            if (holzbau == null) {
+                BaukostenZeile(kosten, oeffnen)
+            } else {
+                KapitelBaukosten(kosten, holzbau, oeffnen)
             }
             HorizontalDivider()
         }
@@ -593,7 +695,7 @@ private fun katalogBloecke(
                             KatalogSymbol(graph.ertrag.first().eintrag, 34.dp)
                             Text(phase.titel, style = MaterialTheme.typography.titleMedium)
                         }
-                        Text(phase.hinweis)
+                        Spieltext(phase.hinweis)
                     }
                 }
             }
@@ -619,7 +721,7 @@ private fun katalogBloecke(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 eintrag.angaben.forEach { angabe ->
                     Text(angabe.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    Text(angabe.text)
+                    Spieltext(angabe.text)
                 }
             }
         }
@@ -636,6 +738,55 @@ private fun katalogBloecke(
         }
     }
     return bloecke
+}
+
+@Composable
+private fun KapitelBaukosten(
+    kosten: KatalogRohstoffe,
+    holzbau: Map<Rohstoff, Int>,
+    oeffnen: (KatalogZiel) -> Unit,
+) {
+    val stil = MaterialTheme.typography.titleMedium
+    val messer = rememberTextMeasurer()
+    val namensbreite = with(LocalDensity.current) {
+        messer.measure(Standard.ROHSTOFF.titel, style = stil).size.width.toDp()
+    }
+    @Composable
+    fun Kapitel(vararg standards: Standard) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) { heading() },
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Kapitel", style = stil)
+            Column(Modifier.width(namensbreite), horizontalAlignment = Alignment.End) {
+                standards.forEach { Text(it.titel, style = stil) }
+            }
+        }
+    }
+    val eingerueckt = Modifier.padding(start = 16.dp)
+    Kapitel(Standard.ROHSTOFF)
+    BaukostenZeile(kosten.copy(mengen = holzbau), oeffnen, eingerueckt, "BAUKOSTEN-ROHSTOFF")
+    Kapitel(Standard.GOLDSTANDARD, Standard.FIAT)
+    BaukostenZeile(kosten, oeffnen, eingerueckt)
+}
+
+@Composable
+private fun BaukostenZeile(
+    kosten: KatalogRohstoffe,
+    oeffnen: (KatalogZiel) -> Unit,
+    modifier: Modifier = Modifier,
+    id: String = "BAUKOSTEN",
+) {
+    FlowRow(modifier.fillMaxWidth().testTag("katalog-graph-$id"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(kosten.titel, style = MaterialTheme.typography.titleMedium)
+        kosten.mengen.forEach { (art, menge) ->
+            TextButton(onClick = { oeffnen(rohstoffZiele.getValue(art)) },
+                modifier = Modifier.testTag("graph-verbrauch-${art.name}").heightIn(min = 52.dp)) {
+                Image(rememberSpielIcon(art.rohstoffIconPfad(), 34.dp), null, Modifier.size(34.dp))
+                Text("$menge ${art.zuRohstoffe().str.replaceFirstChar(Char::uppercase)}", Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
 }
 
 @Composable

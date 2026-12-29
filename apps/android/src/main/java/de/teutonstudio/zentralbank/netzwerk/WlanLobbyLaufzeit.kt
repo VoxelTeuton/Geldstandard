@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.netzwerk
 
 import android.content.Context
+import kotlinx.coroutines.flow.update
+import de.teutonstudio.zentralbank.fachlogik.modell.BotProfil
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.daten.RoomSpielPersistenz
 import de.teutonstudio.zentralbank.protokoll.LobbyDto
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 
 data class WlanLobbyHostStatus(
     val lobbyId: String,
@@ -45,6 +48,7 @@ object WlanLobbyLaufzeit {
     private var lobbyDienst: MehrspielerLobbyDienst? = null
     private var spielDienst: SpielNetzwerkDienst? = null
     private var host: WlanSpielHost? = null
+    internal val spielHost get() = host
     private var hostEntdeckung: WlanSpielEntdeckung? = null
     private var suchEntdeckung: WlanSpielEntdeckung? = null
     private var client: WlanLobbyClient? = null
@@ -65,6 +69,7 @@ object WlanLobbyLaufzeit {
         spielerName: String,
         passwort: String,
         farbe: String,
+        wlanFreigabe: Boolean = true,
     ) {
         val app = requireNotNull(appContext) { "WLAN-Lobby wurde nicht initialisiert." }
         val speicher = requireNotNull(ablage)
@@ -72,8 +77,10 @@ object WlanLobbyLaufzeit {
             require(spielerName.isNotBlank()) { "Bitte einen Spielernamen angeben." }
             require(passwort.isNotBlank()) { "Für Wiederverbindungen ist ein Passwort erforderlich." }
             stoppeHost()
+            WlanMehrspielerLaufzeit.stoppeHost()
+            WlanMehrspielerLaufzeit.verbindungVerlassen()
             val neuerLobbyDienst = MehrspielerLobbyDienst(speicher)
-            val neuerSpielDienst = SpielNetzwerkDienst(speicher)
+            val neuerSpielDienst = SpielNetzwerkDienst(speicher, abgleich = PartieAbgleich(app.netzwerkOrdner))
             val erstellt = neuerLobbyDienst.erstellen(LobbyErstellenAnfrageDto(konfiguration = konfiguration))
             val sitzung = neuerLobbyDienst.spielerRegistrieren(
                 erstellt.lobbyId,
@@ -88,13 +95,13 @@ object WlanLobbyLaufzeit {
                 spielDienst = neuerSpielDienst,
                 freigegebeneLobbyId = erstellt.lobbyId,
             )
-            withContext(Dispatchers.IO) { neuerHost.starten() }
+            withContext(Dispatchers.IO) { neuerHost.starten(wlanFreigabe = wlanFreigabe) }
             lobbyDienst = neuerLobbyDienst
             spielDienst = neuerSpielDienst
             host = neuerHost
             eigenerName = spielerName.trim()
             eigenesPasswort = passwort
-            val adresse = WlanSpielHost.lokaleIpv4Adresse() ?: "127.0.0.1"
+            val adresse = if (wlanFreigabe) WlanSpielHost.lokaleIpv4Adresse() ?: "WLAN" else "127.0.0.1"
             val status = WlanLobbyHostStatus(
                 lobbyId = erstellt.lobbyId,
                 adresse = adresse,
@@ -113,9 +120,9 @@ object WlanLobbyLaufzeit {
                 verbundenMit = endpunkt,
                 sitzung = sitzung,
                 lobby = sitzung.lobby,
-                meldung = "Lobby '${konfiguration.name}' ist im WLAN geöffnet.",
+                meldung = if (wlanFreigabe) "Lobby im Netzwerk geöffnet." else "Lokale Netzwerkfreigabe aus.",
             )
-            hostEntdeckung = WlanSpielEntdeckung(app).also { entdeckung ->
+            if (wlanFreigabe) hostEntdeckung = WlanSpielEntdeckung(app).also { entdeckung ->
                 entdeckung.lobbyVeroeffentlichen(
                     lobbyId = erstellt.lobbyId,
                     port = neuerHost.port,
@@ -157,41 +164,64 @@ object WlanLobbyLaufzeit {
         spielerName: String,
         passwort: String,
         farbe: String,
-    ) {
-        runCatching {
+        auswahl: String? = null,
+    ): Boolean {
+        return runCatching {
+            _zustand.update { it.copy(meldung = "Angebot des Gastgebers wird geprüft …", fehler = null) }
             require(host.isNotBlank()) { "Bitte eine Host-IP angeben." }
             require(port in 1..65535) { "Bitte einen gültigen Port angeben." }
             val vorlaeufigerEndpunkt = WlanLobbyEndpunkt(
                 host = host.trim(),
                 port = port,
                 lobbyId = "manuell",
-                name = "Manuell ${host.trim()}:$port",
+                name = "Manuelle Verbindung",
             )
-            val lobby = WlanLobbyClient(vorlaeufigerEndpunkt).lobbyAmHostLesen()
+            val gast = WlanLobbyClient(vorlaeufigerEndpunkt)
+            val spielId = gast.angebot()
+            if (spielId != null) {
+                return laufendemSpielBeitreten(WlanEndpunkt(host.trim(), port, spielId, "Spiel $spielId"), spielerName, passwort, auswahl)
+            }
+            require(auswahl == null) { "Der Gastgeber hat eine neue Lobby statt der gespeicherten Partie geöffnet." }
+            val lobby = gast.lobbyAmHostLesen()
             beitreten(
                 vorlaeufigerEndpunkt.copy(lobbyId = lobby.lobbyId, name = lobby.konfiguration.name),
                 spielerName,
                 passwort,
                 farbe,
             )
-        }.onFailure { meldeFehler(it.message ?: "Manueller Beitritt zur WLAN-Lobby fehlgeschlagen.") }
+            false
+        }.getOrElse { meldeFehler(it.message ?: "Manueller Beitritt fehlgeschlagen."); false }
     }
 
     suspend fun laufendemSpielBeitreten(
         endpunkt: WlanEndpunkt,
         spielerName: String,
         passwort: String,
-    ) {
-        runCatching {
+        auswahl: String? = null,
+    ): Boolean {
+        return runCatching {
+            _zustand.update { it.copy(meldung = "Spiel ${endpunkt.spielId} wird abgeglichen …", fehler = null) }
             require(spielerName.isNotBlank()) { "Bitte einen Spielernamen angeben." }
-            require(passwort.isNotBlank()) { "Bitte das Spielerpasswort angeben." }
-            WlanMehrspielerLaufzeit.beitreten(endpunkt, spielerName.trim(), passwort)
+            check(WlanMehrspielerLaufzeit.beitreten(endpunkt, spielerName.trim(), passwort, auswahl)) {
+                WlanMehrspielerLaufzeit.zustand.value.fehler ?: "Beitritt fehlgeschlagen."
+            }
             _zustand.value = _zustand.value.copy(
                 spielEndpunkt = endpunkt,
-                meldung = "Verbindung zu '${endpunkt.name}' wird als $spielerName hergestellt.",
+                meldung = null,
                 fehler = null,
             )
-        }.onFailure { meldeFehler(it.message ?: "Beitritt zum WLAN-Spiel fehlgeschlagen.") }
+            true
+        }.getOrElse { meldeFehler(it.message ?: "Beitritt zum Spiel fehlgeschlagen."); false }
+    }
+
+    suspend fun botAendern(profil: BotProfil? = null, entfernen: String? = null) {
+        val status = _zustand.value.host ?: return
+        runCatching {
+            val dienst = requireNotNull(lobbyDienst)
+            val lobby = if (entfernen != null) dienst.botEntfernen(status.lobbyId, status.hostToken, entfernen)
+                else dienst.botHinzufuegen(status.lobbyId, status.hostToken, requireNotNull(profil))
+            _zustand.value = _zustand.value.copy(lobby = lobby, fehler = null)
+        }.onFailure { meldeFehler(it.message ?: "Bot konnte nicht geändert werden.") }
     }
 
     suspend fun bereitSetzen(bereit: Boolean) {
@@ -232,10 +262,12 @@ object WlanLobbyLaufzeit {
     suspend fun spielStarten() {
         val hostStatus = _zustand.value.host ?: return
         runCatching {
-            val gestartet = requireNotNull(lobbyDienst).starten(hostStatus.lobbyId, hostStatus.hostToken)
+            val gestartet = withContext(Dispatchers.Default) {
+                requireNotNull(lobbyDienst).starten(hostStatus.lobbyId, hostStatus.hostToken)
+            }
             val spielId = gestartet.spielId.toLong()
             val spielEndpunkt = WlanEndpunkt(
-                host = hostStatus.adresse,
+                host = "127.0.0.1",
                 port = hostStatus.port,
                 spielId = spielId,
                 name = gestartet.lobby.konfiguration.name,
@@ -252,11 +284,23 @@ object WlanLobbyLaufzeit {
                 meldung = "Spiel $spielId wurde erstellt.",
                 fehler = null,
             )
-            WlanMehrspielerLaufzeit.beitreten(spielEndpunkt, eigenerName, eigenesPasswort)
+            zurPartie()
         }.onFailure { meldeFehler(it.message ?: "Spiel konnte nicht gestartet werden.") }
     }
 
+    private val verbindung = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun zurPartie(): Boolean = verbindung.withLock {
+        val ziel = _zustand.value.spielEndpunkt ?: return false
+        val zustand = WlanMehrspielerLaufzeit.zustand.value
+        if (zustand.verbundenMit == ziel && zustand.sitzung != null) return true
+        val erfolg = WlanMehrspielerLaufzeit.beitreten(ziel, eigenerName, eigenesPasswort)
+        if (!erfolg) meldeFehler(WlanMehrspielerLaufzeit.zustand.value.fehler ?: "Beitritt fehlgeschlagen.")
+        erfolg
+    }
+
     suspend fun aktualisieren() {
+        if (_zustand.value.spielEndpunkt != null) return
         val lobbyEndpunkt = _zustand.value.verbundenMit ?: return
         runCatching {
             val lobby = if (_zustand.value.host != null) {
@@ -264,9 +308,10 @@ object WlanLobbyLaufzeit {
             } else {
                 requireNotNull(client).lesen()
             }
-            _zustand.value = _zustand.value.copy(lobby = lobby, fehler = null)
+            if (_zustand.value.verbundenMit != lobbyEndpunkt) return
+            _zustand.value = _zustand.value.copy(lobby = lobby)
             val spielId = lobby.spielId
-            if (spielId != null && _zustand.value.spielEndpunkt == null) {
+            if (spielId != null && _zustand.value.host == null && _zustand.value.spielEndpunkt == null) {
                 val spielEndpunkt = WlanEndpunkt(
                     host = lobbyEndpunkt.host,
                     port = lobbyEndpunkt.port,
@@ -274,7 +319,7 @@ object WlanLobbyLaufzeit {
                     name = lobby.konfiguration.name,
                 )
                 _zustand.value = _zustand.value.copy(spielEndpunkt = spielEndpunkt)
-                WlanMehrspielerLaufzeit.beitreten(spielEndpunkt, eigenerName, eigenesPasswort)
+                zurPartie()
             }
         }.onFailure { meldeFehler(it.message ?: "Lobby konnte nicht aktualisiert werden.") }
     }
@@ -339,6 +384,19 @@ object WlanLobbyLaufzeit {
         if (_zustand.value.host != null) {
             _zustand.value = WlanLobbyZustand(meldung = "WLAN-Lobby beendet.")
         }
+    }
+
+    fun verlassen() {
+        if (_zustand.value.verbundenMit?.host?.startsWith("direkt:") == true && !DirektNetz.zustand.value.gastgeber) {
+            DirektNetz.beenden()
+        }
+        stoppeHost()
+        sucheBeenden()
+        client = null
+        eigenerName = ""
+        eigenesPasswort = ""
+        _zustand.value = WlanLobbyZustand()
+        WlanMehrspielerLaufzeit.verbindungVerlassen()
     }
 
     fun fehlerVerwerfen() {

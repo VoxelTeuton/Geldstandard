@@ -4,6 +4,7 @@ import java.util.ArrayDeque
 
 /** Ganzzahlige Topologie des Dreiecksgitters; unabhängig von der 3D-Darstellung. */
 fun KartenFeld.ecken(): List<KartenEcke> {
+    if (kugel) return Kugelnetz.ecken(this)
     val links = Math.addExact(zeile, Math.multiplyExact(spalte, 2))
     val oben = Math.multiplyExact(zeile, 2)
     val a = KartenEcke(links, oben)
@@ -40,9 +41,16 @@ fun Spielkarte.istTeichfeld(position: KartenFeld): Boolean =
     }
 
 fun KartenHexagon.enthaelt(position: KartenFeld): Boolean =
-    benoetigterRadius(position) <= radius
+    when {
+        kugel -> position.kugel && Kugelnetz.fuer(position) == kugelnetz
+        zentrum.kugel != position.kugel -> false
+        zentrum.kugel && Kugelnetz.fuer(zentrum) != Kugelnetz.fuer(position) -> false
+        else -> benoetigterRadius(position) <= radius
+    }
 
 fun KartenHexagon.benoetigterRadius(position: KartenFeld): Int {
+    if (kugel) return kugelnetz.seite
+    if (zentrum.kugel) return position.ecken().maxOf { Kugelnetz.abstand(zentrum, it) }
     val (x, y) = position.skalierterMittelpunkt()
     val relativX = x - 3L * zentrum.x
     val relativY = y - 3L * zentrum.y
@@ -57,6 +65,8 @@ fun KartenHexagon.benoetigterRadius(position: KartenFeld): Int {
 
 /** Liefert die genau 6 * radius² Dreiecksfelder des Hexagons in stabiler Reihenfolge. */
 fun KartenHexagon.felder(): List<KartenFeld> {
+    if (kugel) return kugelnetz.felder
+    if (zentrum.kugel) return Kugelnetz.umkreis(zentrum, radius)
     val mittelZeile = Math.floorDiv(zentrum.y, 2)
     val ungefaehreMittelSpalte = Math.floorDiv(zentrum.x - mittelZeile, 2)
     val zeilen = (mittelZeile - radius)..(mittelZeile + radius)
@@ -80,6 +90,7 @@ fun KartenHexagon.felder(): List<KartenFeld> {
 
 /** Liefert die geometrisch möglichen Nachbarfelder; Positionen außerhalb sind Wasser. */
 fun angrenzendeFelder(ecke: KartenEcke): List<KartenFeld> {
+    if (ecke.kugel) return Kugelnetz.felderAn(ecke)
     // Für extreme Koordinaten das bisherige geprüfte Überlaufverhalten behalten.
     val sicher = Int.MAX_VALUE / 4
     if (ecke.x !in -sicher..sicher || ecke.y !in -sicher..sicher) return angrenzendeFelderDurchSuche(ecke)
@@ -287,20 +298,27 @@ internal fun Spielkarte.wasserweg(start: KartenEcke, ziel: KartenEcke, historisc
 }
 
 private fun Spielkarte.berechneWasserweg(start: KartenEcke, ziel: KartenEcke, historisch: Boolean): List<KartenKante>? {
-    val kantenNachEcke = wassernetz()
+    val kugel = if (hexagon.kugel) hexagon.kugelnetz else null
+    if (kugel != null && (!start.kugel || !ziel.kugel ||
+            Kugelnetz.fuer(start) != kugel || Kugelnetz.fuer(ziel) != kugel)) return null
+    val kantenNachEcke = if (kugel == null) wassernetz() else emptyMap()
     val besucht = mutableSetOf(start)
     val offen = ArrayDeque<KartenEcke>()
     val vorgaenger = mutableMapOf<KartenEcke, Pair<KartenEcke, KartenKante>>()
     offen.add(start)
     while (offen.isNotEmpty()) {
         val aktuell = offen.removeFirst()
-        val ausgaenge = kantenNachEcke[aktuell].orEmpty()
+        val ausgaenge = kugel?.seekanten(aktuell, landNachPosition.keys)?.sortedWith(kartenKantenVergleich)
+            ?: kantenNachEcke[aktuell].orEmpty()
         // Zwei getrennte Wasserabschnitte mit je zwei Dreiecken an derselben Spitze
         // erzeugen genau zwei gegenüberliegende Seekanten. Dort darf kein Frachter
         // von einem Gewässer in das andere springen.
         if (!historisch && aktuell != start && ausgaenge.size == 2) {
             val (a, b) = ausgaenge
-            if (a.ende == aktuell && b.anfang == aktuell &&
+            if (aktuell.kugel) {
+                // In einem zusammenhängenden Wasserabschnitt teilen beide Kanten ein Feld.
+                if (angrenzendeFelder(a).none { it in angrenzendeFelder(b) }) continue
+            } else if (a.ende == aktuell && b.anfang == aktuell &&
                 aktuell.x - a.anfang.x == b.ende.x - aktuell.x &&
                 aktuell.y - a.anfang.y == b.ende.y - aktuell.y) continue
         }
@@ -357,8 +375,10 @@ fun kantenAbstand(
     ziel: KartenEcke,
     maximal: Int = Int.MAX_VALUE,
 ): Int? {
+    if (start.kugel != ziel.kugel || start.kugel && start.y != ziel.y) return null
     if (start == ziel) return 0
     require(maximal >= 0) { "Der maximale Abstand darf nicht negativ sein." }
+    if (start.kugel) return Kugelnetz.abstand(start,ziel).takeIf { it <= maximal }
     val besucht = mutableSetOf(start)
     val offen = ArrayDeque<Pair<KartenEcke, Int>>()
     offen.add(start to 0)

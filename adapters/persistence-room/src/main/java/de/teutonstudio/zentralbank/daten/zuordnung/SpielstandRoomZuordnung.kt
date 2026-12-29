@@ -17,7 +17,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private const val AKTUELLE_ROOM_FORMAT_VERSION = 6
+private const val AKTUELLE_ROOM_FORMAT_VERSION = 7
 
 private val spielstandJson = Json {
     classDiscriminator = "art"
@@ -40,22 +40,12 @@ fun GespeichertesSpiel.zuEntitaet(): SpielstandEntitaet = SpielstandEntitaet(
 )
 
 fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
-    require(formatVersion in 2..AKTUELLE_ROOM_FORMAT_VERSION) {
-        if (formatVersion == 1) {
-            "Spielstand $spielId verwendet das alte Zugformat 1. " +
-                "Es enthält keine nachweisbaren Prozug-Buchungen und kann deshalb nicht sicher geladen werden."
-        } else {
-            "Spielstand $spielId verwendet die nicht unterstützte Formatversion $formatVersion."
-        }
-    }
+    require(formatVersion >= AKTUELLE_ROOM_FORMAT_VERSION) { "Archiv · Spielstand vor dem Kapitelsystem. Keine Fortsetzung oder Neustart möglich." }
+    require(formatVersion == AKTUELLE_ROOM_FORMAT_VERSION) { "Spielstand $spielId verwendet die nicht unterstützte Formatversion $formatVersion." }
     val planung = spielstandJson.decodeFromString<SpielPlanungsDatensatz>(planungJson)
     return GespeichertesSpiel(
         id = spielId,
-        engineVersion = when (formatVersion) {
-            6 -> requireNotNull(planung.engineVersion) { "Die Regelversion fehlt." }
-            5 -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2
-            else -> "4.1.0-mk2"
-        },
+        engineVersion = requireNotNull(planung.engineVersion) { "Die Regelversion fehlt." },
         seed = planung.seed,
         auftraege = planung.auftraege,
         herkunft = planung.herkunft,
@@ -72,6 +62,7 @@ fun SpielstandEntitaet.zuGespeichertemSpiel(): GespeichertesSpiel {
 
 /** Runde 0 liegt in einer eigenen Spalte. Selbst unlesbare Buchungen oder Pläne sind hier unerheblich. */
 fun SpielstandEntitaet.alsNeustart(): GespeichertesSpiel {
+    require(formatVersion >= AKTUELLE_ROOM_FORMAT_VERSION) { "Archiv · Spielstand vor dem Kapitelsystem. Keine Fortsetzung oder Neustart möglich." }
     val start = SpielstandStart.lesen(spielstandJson, startzustandJson)
     val seed = runCatching {
         spielstandJson.parseToJsonElement(planungJson).jsonObject["seed"]?.jsonPrimitive?.longOrNull

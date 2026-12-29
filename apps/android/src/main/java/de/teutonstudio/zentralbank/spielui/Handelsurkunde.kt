@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Standard
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.ereignis.AussenhandelsArt
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.rememberSpielIcon
@@ -68,8 +69,15 @@ internal fun VertragsBlatt(
     titel: String,
     kontext: String,
     leistungen: List<VertragsLeistung>,
+    standard: Standard? = null,
     freigaben: @Composable ColumnScope.() -> Unit = {},
 ) {
+    fun Geld.preistext() = if (standard == null) zuMarkString() else anzeige(standard)
+    fun VertragsLeistung.inhalt() = when {
+        standard == null -> text
+        waren.isEmpty() -> geld.preistext()
+        else -> waren.mengen()
+    }
     val ware = leistungen.first()
     val zahlung = leistungen.last()
     val kauf = ware.waren.isNotEmpty() && ware.geld.istNull() && zahlung.waren.isEmpty()
@@ -89,7 +97,7 @@ internal fun VertragsBlatt(
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                     HorizontalDivider(Modifier.weight(1f), color = blattFarben.messing)
                 }
-                Text(if (kauf) "${ware.text} für ${ware.an}" else "${ware.von} und ${ware.an}",
+                Text(if (kauf) "${ware.inhalt()} für ${ware.an}" else "${ware.von} und ${ware.an}",
                     Modifier.fillMaxWidth().semantics { heading() }, textAlign = TextAlign.Center,
                     style = if (breit) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall)
                 leistungen.forEachIndexed { index, teil ->
@@ -98,10 +106,10 @@ internal fun VertragsBlatt(
                         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         val groesse = if (breit) 60.dp else 42.dp
                         Image(rememberSpielIcon(teil.symbol, groesse), null, Modifier.size(groesse))
-                        val hinweis = if (index == 0) preis?.let { "${it.zuMarkString()} je Einheit" }
+                        val hinweis = if (index == 0) preis?.let { "${it.preistext()} je Einheit" }
                             else if (kauf) "Gesamtpreis" else null
                         Column(Modifier.weight(1f)) {
-                            Text(teil.text, style = MaterialTheme.typography.titleMedium.copy(
+                            Text(teil.inhalt(), style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = if (breit) 22.sp else 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                             Text("${teil.von} → ${teil.an}")
                             if (!breit && hinweis != null) Text(hinweis, style = MaterialTheme.typography.bodyMedium)
@@ -245,33 +253,22 @@ private fun Aussenhandelsurkunde(beleg: Aussenhandelsbeleg, name: String) {
     }
 }
 
-private data class Eintrag(
+internal class ArchivEintrag(
     val key: String, val runde: Int, val titel: String, val parteien: String,
-    val beleg: Handelsbeleg? = null, val vertrag: AnleiheVertrag? = null, val ausland: Aussenhandelsbeleg? = null,
-    val frieden: Kriegsurkunde? = null,
-) {
-    val waren = when {
-        beleg != null -> beleg.leistung.angeboteneRohstoffe.keys + beleg.leistung.geforderteRohstoffe.keys
-        ausland != null -> setOf(ausland.rohstoff)
-        else -> emptySet()
-    }
-}
+    val art: Urkundenart, val waren: Set<Rohstoff> = emptySet(),
+    val dokument: @Composable () -> Unit,
+)
 
-private enum class Urkundenart(val titel: String) {
-    ALLE("Alle"), WAREN("Rohstoffe"), ANLEIHEN("Anleihen"), IMPORT("Import"), EXPORT("Export"), FRIEDEN("Frieden");
+internal enum class Urkundenart(val titel: String) {
+    ALLE("Alle"), WAREN("Rohstoffe"), ANLEIHEN("Anleihen"), IMPORT("Import"), EXPORT("Export"), FRIEDEN("Frieden"),
+    TAUSCH("Tausch"), KAUF("Kauf"), VERKAUF("Verkauf"), STEG("Stegtausch"),
+    LAUFEND("Laufend"), VERZUG("In Verzug"), GETILGT("Getilgt");
 
-    fun passt(e: Eintrag) = when (this) {
-        ALLE -> true
-        WAREN -> e.vertrag == null && e.frieden == null
-        FRIEDEN -> e.frieden != null
-        ANLEIHEN -> e.vertrag != null
-        IMPORT -> e.ausland?.art == AussenhandelsArt.IMPORT
-        EXPORT -> e.ausland?.art == AussenhandelsArt.EXPORT
-    }
+    fun passt(e: ArchivEintrag) = this == ALLE || this == e.art || this == WAREN && e.waren.isNotEmpty()
 }
 
 @Composable
-private fun <T : Any> ArchivFilter(
+internal fun <T : Any> ArchivFilter(
     titel: String, alle: String, werte: List<T>, wert: T?, text: (T) -> String, waehlen: (T?) -> Unit,
 ) {
     var offen by remember { mutableStateOf(false) }
@@ -298,33 +295,50 @@ internal fun UrkundenArchiv(belege: List<Handelsbeleg>, archiv: AnleihenArchiv =
 
 @Composable
 internal fun UrkundenInhalt(belege: List<Handelsbeleg>, archiv: AnleihenArchiv = AnleihenArchiv()) {
+    val alle = remember(belege, archiv) {
+        buildList {
+            (belege + archiv.fremde.handel).forEach { b ->
+                add(ArchivEintrag("ware:${b.nummer}", b.runde, b.nummer,
+                    "${archiv.name(b.leistung.anbieter)} · ${archiv.name(b.kaeuferOderPartner)}", Urkundenart.WAREN,
+                    b.leistung.angeboteneRohstoffe.keys + b.leistung.geforderteRohstoffe.keys) { Urkunde(b) })
+            }
+            archiv.aussenhandel.forEachIndexed { index, a ->
+                val art = if (a.art == AussenhandelsArt.IMPORT) Urkundenart.IMPORT else Urkundenart.EXPORT
+                add(ArchivEintrag("ausland:$index:${a.zug}", a.runde, a.titel(),
+                    "${archiv.name(a.spieler)} · ${a.preis.zuMarkString()}" +
+                        (if (a.geplant) " · Im Zugplan" else ""), art, setOf(a.rohstoff)) {
+                    Aussenhandelsurkunde(a, archiv.name(a.spieler))
+                })
+            }
+            (archiv.frieden + archiv.fremde.frieden).forEach { u ->
+                add(ArchivEintrag("frieden:" + u.vertrag.id.wert, u.runde, u.titel(),
+                    u.vertrag.beteiligteSpieler.joinToString(" · ", transform = archiv::name), Urkundenart.FRIEDEN) {
+                    LocalFriedensurkunde.current?.takeIf { u in archiv.frieden }?.let { oeffnen ->
+                        Button(onClick = { oeffnen(u.vertrag.id.wert) }) { Text("Urkunde öffnen") }
+                    }
+                    Friedenspapier(u, archiv)
+                })
+            }
+            (archiv.vertraege + archiv.fremde.anleihen).forEachIndexed { index, v ->
+                add(ArchivEintrag("anleihe:$index:${v.anleihe.id.wert}", v.runde, "${v.titel()} · ${v.anleihe.id.wert}",
+                    "${archiv.konto(v.verkaeufer)} → ${archiv.konto(v.kaeufer)} · ${v.preis.zuMarkString()}",
+                    Urkundenart.ANLEIHEN) { archiv.Dokument(v) })
+            }
+        }.asReversed().sortedByDescending { it.runde }
+    }
+    ArchivListe(alle, listOf(Urkundenart.ALLE, Urkundenart.WAREN, Urkundenart.ANLEIHEN,
+        Urkundenart.IMPORT, Urkundenart.EXPORT, Urkundenart.FRIEDEN))
+}
+
+@Composable
+internal fun ArchivListe(alle: List<ArchivEintrag>, arten: List<Urkundenart>,
+                         leer: String = "Für dich liegen noch keine Urkunden vor.") {
     var nummer by rememberSaveable { mutableStateOf<String?>(null) }
     var offen by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(Urkundenart.ALLE) }
     var rohstoff by rememberSaveable { mutableStateOf<Rohstoff?>(null) }
     var runde by rememberSaveable { mutableStateOf<Int?>(null) }
     val liste = rememberLazyListState()
-    val alle = remember(belege, archiv) {
-        buildList {
-            (belege + archiv.fremde.handel).forEach {
-                add(Eintrag("ware:${it.nummer}", it.runde, it.nummer,
-                    "${archiv.name(it.leistung.anbieter)} · ${archiv.name(it.kaeuferOderPartner)}", beleg = it))
-            }
-            archiv.aussenhandel.forEachIndexed { index, a ->
-                add(Eintrag("ausland:$index:${a.zug}", a.runde, a.titel(),
-                    "${archiv.name(a.spieler)} · ${a.preis.zuMarkString()}" +
-                        (if (a.geplant) " · Im Zugplan" else ""), ausland = a))
-            }
-            (archiv.frieden + archiv.fremde.frieden).forEach { u ->
-                add(Eintrag("frieden:" + u.vertrag.id.wert, u.runde, u.titel(),
-                    u.vertrag.beteiligteSpieler.joinToString(" · ", transform = archiv::name), frieden = u))
-            }
-            (archiv.vertraege + archiv.fremde.anleihen).forEachIndexed { index, v ->
-                add(Eintrag("anleihe:$index:${v.anleihe.id.wert}", v.runde, "${v.titel()} · ${v.anleihe.id.wert}",
-                    "${archiv.konto(v.verkaeufer)} → ${archiv.konto(v.kaeufer)} · ${v.preis.zuMarkString()}", vertrag = v))
-            }
-        }.asReversed().sortedByDescending { it.runde }
-    }
     val waren = remember(alle) { alle.flatMap { it.waren }.distinct().sortedBy { it.titel() } }
     val runden = remember(alle) { alle.map { it.runde }.distinct() }
     val eintraege = remember(alle, filter, rohstoff, runde) {
@@ -342,14 +356,14 @@ internal fun UrkundenInhalt(belege: List<Handelsbeleg>, archiv: AnleihenArchiv =
             if (mass.spalten || !offen || beleg == null) Column(if (mass.spalten) Modifier.width(mass.seite) else Modifier.fillMaxWidth()) {
                 Leseblatt(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     FlowRow(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Urkundenart.entries.forEach { art ->
+                        arten.forEach { art ->
                             FilterChip(filter == art, {
                                 filter = art
                                 if (art == Urkundenart.ANLEIHEN || art == Urkundenart.FRIEDEN) rohstoff = null
                                 zurListe()
                             }, label = { Text(art.titel) })
                         }
-                        ArchivFilter("Rohstoff", "Alle Rohstoffe", waren, rohstoff, { it.titel() }) {
+                        if (waren.isNotEmpty()) ArchivFilter("Rohstoff", "Alle Rohstoffe", waren, rohstoff, { it.titel() }) {
                             rohstoff = it
                             if (it != null && filter in listOf(Urkundenart.ANLEIHEN, Urkundenart.FRIEDEN)) filter = Urkundenart.WAREN
                             zurListe()
@@ -361,7 +375,7 @@ internal fun UrkundenInhalt(belege: List<Handelsbeleg>, archiv: AnleihenArchiv =
                     }
                 }
                 LaunchedEffect(filter, rohstoff, runde) { if (nummer == null) liste.scrollToItem(0) }
-                if (beleg == null) Text(if (alle.isEmpty()) "Für dich liegen noch keine Urkunden vor."
+                if (beleg == null) Text(if (alle.isEmpty()) leer
                     else "Keine Verträge in dieser Auswahl.", Modifier.padding(16.dp))
                 LazyColumn(state = liste, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(eintraege, key = { it.key }) { eintrag ->
@@ -383,17 +397,7 @@ internal fun UrkundenInhalt(belege: List<Handelsbeleg>, archiv: AnleihenArchiv =
             if (beleg != null && (mass.spalten || offen)) key(beleg.key) {
                 Column(Modifier.weight(1f)) {
                     if (!mass.spalten) SpielTaste("Zum Archiv", Zeichen.Zurueck) { offen = false }
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        beleg.beleg?.let { Urkunde(it) }
-                        beleg.frieden?.let { u ->
-                            LocalFriedensurkunde.current?.takeIf { u in archiv.frieden }?.let { oeffnen ->
-                                Button(onClick = { oeffnen(u.vertrag.id.wert) }) { Text("Urkunde öffnen") }
-                            }
-                            Friedenspapier(u, archiv)
-                        }
-                        beleg.vertrag?.let { archiv.Dokument(it) }
-                        beleg.ausland?.let { Aussenhandelsurkunde(it, archiv.name(it.spieler)) }
-                    }
+                    Column(Modifier.verticalScroll(rememberScrollState())) { beleg.dokument() }
                 }
             }
         }

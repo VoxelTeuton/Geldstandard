@@ -28,8 +28,13 @@ class SchnellstartTest {
             for (p in s.spieler) {
                 assertEquals(s.spieler.first().rohstoffe, p.rohstoffe)
                 assertEquals(s.spieler.first().geldkonto, p.geldkonto)
-                assertEquals(p.bauteile, s.rundeNullRestbestand?.get(p.id))
-                assertEquals(5, s.rundeNullFreieWirtschaftseinheiten[p.id])
+                val k = requireNotNull(s.kapitel)
+                assertTrue(k.von(p.id).isEmpty())
+                assertEquals(7, s.rundeNullRestbestand!!.getValue(p.id).size)
+                assertTrue(k.reiche.getValue(p.id).frei.isEmpty())
+                assertEquals(Geld.NULL, p.geldkonto)
+                assertEquals(mapOf(Rohstoff.NAHRUNG to 6), p.rohstoffe)
+                assertTrue(s.rundeNullFreieWirtschaftseinheiten.isEmpty())
             }
             assertTrue(s.warenkorb.values.all { it > 0 })
             assertTrue(s.marktpreise.isEmpty())
@@ -42,6 +47,6 @@ class SchnellstartTest {
         }
         assertEquals((3..7).toSet(), anzahl)
         assertEquals(KartenKatalog.familien.map { it.titel }.toSet() + "Generierte Welt", karten)
-        assertTrue(vorrat.size > 1)
+        assertEquals(setOf(6), vorrat)
     }
 }

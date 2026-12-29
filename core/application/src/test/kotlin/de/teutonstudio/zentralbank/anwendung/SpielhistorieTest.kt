@@ -3,21 +3,68 @@ package de.teutonstudio.zentralbank.anwendung
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.start.erstelleSchnellspiel
+import de.teutonstudio.zentralbank.fachlogik.kapitel.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.testdaten.Kuestenprobe
 import org.junit.Assert.*
 import org.junit.Test
 
 class SpielhistorieTest {
+    @Test fun startaufstellungUndErsteWirtschaftsrundeSindGetrennteLadepunkte() {
+        val basis = erstelleSchnellspiel(42)
+        val start = basis.copy(spieler = basis.spieler.map { it.copy(steuerung = SpielerSteuerung.BOT) })
+        val sitzung = SpielSitzung(start)
+        val bots = BotKoordinator(sitzung)
+        repeat(start.spieler.size) { assertTrue(bots.schritt()) }
+        val erste = sitzung.zustand
+        assertEquals(Spielabschnitt.REGULAER, erste.spielabschnitt)
+        assertFalse(erste.istNeustartbasis)
+        repeat(start.spieler.size) { assertTrue(bots.schritt()) }
+        val original = sitzung.alsGespeichertesSpiel(19)
+        val verlauf = Rundenverlauf(original)
+        assertEquals(listOf(2, 1, 0), verlauf.runden)
+        assertEquals(2, original.zuUebersicht().runde)
+        assertEquals(start, verlauf.abRunde(0).aktuellerZustand())
+        val neu = verlauf.abRunde(1).sitzung()
+        assertEquals(erste, neu.zustand)
+        assertTrue(BotKoordinator(neu).schritt())
+        assertEquals(2, original.aktuellerZustand().angezeigteRunde)
+    }
+
+    @Test fun zurueckspulenErhaeltFruehereRundenUndEntferntSpaetereEntwuerfe() {
+        val sitzung = SpielSitzung(KapitelLernpartie.start())
+        for (auftrag in KapitelLernpartie.schritte.flatten()) {
+            sitzung.aktionAnwenden(sitzung.zustand.auftrag(auftrag)).getOrThrow()
+        }
+        val original = sitzung.alsGespeichertesSpiel(7, 42,
+            mapOf("Anna" to SpielerArbeitsbereichDatensatz(3))).copy(planungsRevision = 8)
+        val verlauf = Rundenverlauf(original)
+        assertEquals(106, original.zuUebersicht().runde)
+        assertEquals(listOf(106, 105, 104), verlauf.runden)
+        assertThrows(IllegalArgumentException::class.java) { verlauf.abRunde(103) }
+        assertThrows(IllegalArgumentException::class.java) { verlauf.abRunde(107) }
+        val neu = verlauf.abRunde(105)
+        assertEquals(KapitelLernpartie.stand(2), neu.sitzung().zustand)
+        assertEquals(Herkunft(7, 105, 4), neu.herkunft)
+        assertEquals(42L, neu.seed)
+        assertEquals(4L, neu.revision)
+        assertTrue(neu.arbeitsbereiche.isEmpty())
+        assertEquals(original.startzustand, Rundenverlauf(neu).abRunde(104).aktuellerZustand())
+        assertEquals(KapitelLernpartie.stand(6), verlauf.abRunde(106).aktuellerZustand())
+        assertEquals(sitzung.zustand, original.aktuellerZustand())
+    }
+
     @Test fun neustartKopiertDieOriginalkarteMitBesetzungVorDemErstenZug() {
         val basis = erstelleSchnellspiel(2L)
         val start = basis.copy(spieler = basis.spieler.mapIndexed { i, p ->
             if (i == 0) p.copy(name = "Eigener Name", passwortHash = hasheSpielerPasswort("Zugang1")) else p
         })
         val original = GespeichertesSpiel(17, start, seed = 2L,
-            ereignisse = listOf(SpielEreignis.WarenkorbGeaendert(mapOf(Rohstoff.BRETTER to 2))),
+            ereignisse = listOf(SpielEreignis.KapitelGebucht(start.spieler.first().id, 1,
+                Auftrag(Vorgang.BAU,bau=BauteilTyp.BAHNHOF,ecke=start.startvorschlag()!!.ecke))),
             arbeitsbereiche = mapOf("Spieler 1" to SpielerArbeitsbereichDatensatz(3)), planungsRevision = 4)
         val neu = original.neustart()
+        assertEquals(neu, Rundenverlauf(original).abRunde(0))
         assertTrue(original.zuUebersicht().hatRundeNull)
         assertEquals(start, neu.sitzung().zustand)
         assertEquals(Spielabschnitt.RUNDE_NULL, neu.aktuellerZustand().spielabschnitt)
@@ -25,7 +72,7 @@ class SpielhistorieTest {
         assertEquals(Herkunft(17, 0, 0), neu.herkunft)
         assertEquals(0L, neu.revision)
         assertTrue(neu.arbeitsbereiche.isEmpty() && neu.planungen.isEmpty() && neu.einigungen.isEmpty())
-        assertEquals(mapOf(Rohstoff.BRETTER to 2), original.aktuellerZustand().warenkorb)
+        assertEquals(1, original.aktuellerZustand().kapitel!!.bauten.size)
     }
 
     @Test fun fehlendeRundeNullWirdNichtDurchEineSpaetereMomentaufnahmeErsetzt() {

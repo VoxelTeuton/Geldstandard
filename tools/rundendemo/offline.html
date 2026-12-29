@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geldstandard · Rundenrückblick</title>
+<style>
+html{color-scheme:light dark;background:#123d34}
+body{margin:0;font:15px/1.35 system-ui,sans-serif;color:#fff9e9;min-height:100svh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;background:linear-gradient(125deg,#174a3e,#0d2923)}
+main{width:min(920px,97%);min-width:0;padding-block:14px}
+button,select{cursor:pointer}
+button:disabled,select:disabled{cursor:default}
+.beispiel{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px}
+.beispiel select{font:inherit;color:inherit;background:#173f36;border:1px solid #ffffff47;padding:8px 14px;min-height:44px;border-radius:20px}
+.beispiel{gap:12px;font-size:14px}
+.beispiel label{display:flex;align-items:center;gap:5px}
+.beispiel select{border-radius:8px;padding:4px 8px}
+.beispiel>span{color:#ffda8b}
+.beispiel select:disabled{opacity:.68}
+@media(max-height:630px){
+  main{padding-block:3px}
+  #gs-rundenvergleich .rb{padding:3px 0}
+  #gs-rundenvergleich .rb .einzeln{height:clamp(145px,calc(100svh - 377px),332px)}
+  #gs-rundenvergleich .rb header{padding-block:10px}
+  #gs-rundenvergleich .rb .reihe{min-height:58px}
+  #gs-rundenvergleich .rb footer{padding-block:6px}
+}
+@media(max-width:500px){
+.beispiel{font-size:12px;gap:6px}
+.beispiel>span{width:100%;text-align:center}
+}
+</style>
+</head>
+<body>
+<main>
+<!-- DIALOG -->
+<div class="beispiel">
+<span>Beispielpartie</span>
+<label>Spielart <select id="art"><option>Netzwerk</option><option>Ein Gerät</option><option>Solo</option></select></label>
+<label>Ansicht <select id="sicht"><option>Carlos</option><option>Alexander</option></select></label>
+<label>Runde <select id="umfang"><option>Viel los</option><option>Ruhig</option></select></label>
+</div>
+</main>
+<script>
+const art=document.getElementById("art"),sicht=document.getElementById("sicht");
+function aktualisieren(){
+  sicht.disabled=art.value==="Solo";
+  if(sicht.disabled)sicht.value="Carlos";
+  document.querySelector(".rb").dispatchEvent(new CustomEvent("demo",{detail:{sicht:sicht.value,art:art.value,umfang:umfang.value}}));
+}
+const umfang=document.getElementById("umfang");
+art.onchange=sicht.onchange=umfang.onchange=aktualisieren;
+aktualisieren();
+</script>
+</body>
+</html>

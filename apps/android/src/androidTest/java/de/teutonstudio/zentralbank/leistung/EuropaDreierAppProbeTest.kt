@@ -139,10 +139,10 @@ class EuropaDreierAppProbeTest {
                         assertEquals(ende.ergebnis, zustand().ergebnis)
                         assertEquals(ende.karte, zustand().karte)
                         assertEquals(ende.spieler, zustand().spieler)
-                        warte { sichtbar("Mehr") && de.teutonstudio.zentralbank.spielbrett
+                        warte { (sichtbar("Mehr") || sichtbar("Partie")) && de.teutonstudio.zentralbank.spielbrett
                             .Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > 0 }
                         tippe("Zum Brett")
-                        tippe("Mehr")
+                        tippe(if (sichtbar("Mehr")) "Mehr" else "Partie")
                         tippe("Spielstand beenden")
                         laden(id)
                         warte { sichtbar("Brett") && zustand().ergebnis == ende.ergebnis }
@@ -182,7 +182,7 @@ class EuropaDreierAppProbeTest {
                             log("Native Aktionslaufzeit ms: Anzahl=" + sort.size + " p95=" + sort[((sort.size - 1) * .95).toInt()] + " max=" + sort.last())
                             log("Zugabschlüsse über die Oberfläche=" + beruehrungen + " automatische Prozugstarts=" + automatisch)
                             tippe("Zum Brett")
-                            tippe("Mehr")
+                            tippe(if (sichtbar("Mehr")) "Mehr" else "Partie")
                             tippe("Spielstand beenden")
                             laden(id)
                             warte { sichtbar("Brett") && zustand().ergebnis == ende.ergebnis }

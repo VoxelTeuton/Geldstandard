@@ -87,6 +87,8 @@ object MarktAuswertung {
                 EckGebaeudeTyp.GROSSHAFEN -> BauteilTyp.GROSSHAFEN
             })
         }
+        if (karte.belegung.ecken.any { it.besitzer == spieler && it.fuhrpark.lastkraftwagen > 0 })
+            benoetigt += Rohstoff.STAHL
         if (spieler in karte.belegung.intakteSchienenJeErbauer) kosten(BauteilTyp.EISENBAHNLINIE)
         if (zustand.flotte.any { it.besitzer == spieler } || karte.belegung.seewege.any { it.besitzer == spieler }) kosten(BauteilTyp.FRACHTSCHIFF)
         karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }.forEach {
@@ -123,6 +125,8 @@ object MarktAuswertung {
                     }
                     summe + bauteilMarktwert(zustand, typ)
                 }
+            val lkw = karte.belegung.ecken.filter { it.besitzer == spieler && it.zustand == BauwerkZustand.INTAKT }
+                .sumOf { it.fuhrpark.lastkraftwagen }
             val schienen = karte.belegung.intakteSchienenJeErbauer.getOrDefault(spieler, 0)
             val fracht = if (zustand.mk3) zustand.flotte.count { it.besitzer == spieler } else karte.belegung.seewege.count { it.besitzer == spieler }
             val einheiten = karte.belegung.kriegseinheiten.filter { it.besitzer == spieler }
@@ -152,7 +156,7 @@ object MarktAuswertung {
                     }
                     summe + bauteilMarktwert(zustand, typ).geteiltDurch(nutzer.size)
                 }
-            verwaltung +
+            verwaltung + (aktuellerPreis(zustand, Rohstoff.STAHL) ?: Geld.NULL) * (lkw * Fuhrpark.STAHL_PRO_LKW) +
                 bauteilMarktwert(zustand, BauteilTyp.EISENBAHNLINIE) * schienen +
                 bauteilMarktwert(zustand, BauteilTyp.FRACHTSCHIFF) * fracht +
                 einheiten + wirtschaft

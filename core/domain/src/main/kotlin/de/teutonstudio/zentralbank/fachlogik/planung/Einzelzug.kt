@@ -26,6 +26,8 @@ object Einzelzug {
     ): SpielZustand {
         val zug = requireNotNull(stand.zugStatus)
         require(zug.phase == ZugPhase.Zug && zug.prozug.begonnen && !zug.prozug.erfolgreichAbgeschlossen) { "Kein offener Zug." }
+        val marktwert = zug.marktwertZuZugbeginn ?: if (buchung == null || buchung.bankgrenzeNachholen)
+            MarktAuswertung.spielerMarktwert(stand, zug.spieler) else null
         val snapshot = zug.prozug
         // Die Originalwerte bleiben für die Standortzeilen und das Wiedereinschalten erhalten.
         val p = if (unversorgt.isEmpty()) snapshot else {
@@ -50,7 +52,7 @@ object Einzelzug {
         val aufgehoben = rueckabwicklungen.filter { it.fertig }.mapNotNull { it.teilbeleg }
         return rechnung.spiegel(stand.copy(entwurf = rechnung,
             aufgehobeneTeilverkaeufe = stand.aufgehobeneTeilverkaeufe + aufgehoben,
-            zugStatus = zug.copy(prozug = p.copy(
+            zugStatus = zug.copy(marktwertZuZugbeginn = marktwert, prozug = p.copy(
             versorgteStandorte = p.versorgteStandorte + offen.map { it.id },
             abbauErtraege = offen.fold(p.abbauErtraege) { summe, v -> summe.plusMengen(v.auszahlbarerErtrag) },
         ))))
@@ -83,7 +85,8 @@ object Einzelzug {
 
     internal fun buchen(basis: SpielZustand, buchung: SpielEreignis.ZugplanGebucht): SpielZustand {
         require(basis.einzelzug && basis.entwurf == null && basis.zugStatus?.zugId == buchung.zugId)
-        var s = vorbereiten(basis, buchung.unversorgt, buchung.rueckabwicklungen, buchung)
+        val start = basis.mitFuhrpark(buchung.standortplaene, buchung.unversorgt)
+        var s = vorbereiten(start, buchung.unversorgt, buchung.rueckabwicklungen, buchung)
         for ((ort, ereignis) in buchung.posten) {
             require(ereignis !is SpielEreignis.ZugplanGebucht && ereignis != SpielEreignis.ZugBeendet &&
                 ereignis != SpielEreignis.EinzelzugAktiviert && ereignis != SpielEreignis.SeewegeAktualisiert)
@@ -91,7 +94,7 @@ object Einzelzug {
         }
         if (s.zugStatus?.zugId != buchung.zugId) return s.copy(entwurf = null)
         val spieler = requireNotNull(s.aktiverSpieler)
-        return abschliessen(s).mitAutomatik(spieler, buchung.automatik)
+        return abschliessen(s).mitAutomatik(spieler, buchung.automatik).mitFolgeantrieb(spieler, buchung.standortplaene)
     }
 
     private fun SpielZustand.mitAutomatik(id: SpielerId, betriebe: Set<AutomatikBetrieb>): SpielZustand {
@@ -170,11 +173,12 @@ object Einzelzug {
         require(basis.einzelzug && vorher.phase == ZugPhase.Zug && vorher.zugId == plan.zugId &&
             vorher.spieler == plan.spieler && basis.entwurf == null) { "Der Zugplan ist veraltet." }
         val ereignisse = mutableListOf<SpielEreignis>()
-        val start = if (vorher.prozug.begonnen) basis else {
+        val basisMitPflichten = if (vorher.prozug.begonnen) basis else {
             val beginn = SpielEreignis.ProzugBegonnen(plan.zugId)
             ereignisse += beginn
             SpielRegelwerk.wendeAn(basis, beginn).getOrThrow()
         }
+        val start = basisMitPflichten.mitFuhrpark(plan.standortplaene, plan.unversorgt)
         val snapshot = requireNotNull(start.zugStatus).prozug
         val pflichten = snapshot.verwaltungsVerpflichtungen.filter { it.id !in snapshot.versorgteStandorte }
         var s = vorbereiten(start, plan.unversorgt, plan.rueckabwicklungen)
@@ -246,9 +250,12 @@ object Einzelzug {
         }
         ereignisse += SpielEreignis.ZugplanGebucht(plan.zugId, pos, zinsentfall, plan.automatik,
             standortpruefung = basis.karte?.gitterringe == true, unversorgt = plan.unversorgt,
-            rueckabwicklungen = plan.rueckabwicklungen.filter { it.fertig }, hafenversorgung = true)
+            rueckabwicklungen = plan.rueckabwicklungen.filter { it.fertig }, hafenversorgung = true,
+            bankgrenzeNachholen = start.zugStatus.marktwertZuZugbeginn == null, standortplaene = plan.standortplaene)
         if (s.zugStatus?.zugId != plan.zugId) return@auswertung PlanAuswertung(s.copy(entwurf = null), konflikte, ereignisse)
         s = s.mitAutomatik(plan.spieler, plan.automatik)
+        val folge = plan.standortplaene.filter { it.abFolgezug }.associate { it.ort to it.antrieb }
+        if (folge.isNotEmpty()) s = s.copy(entwurf = requireNotNull(s.entwurf).copy(folgeantriebe = folge))
         val zahlungen = offeneZahlungen(s)
         val netz = Verkehrsnetz(s, plan.spieler)
         val auswahl = netz.ort(plan.auswahl)
@@ -283,6 +290,6 @@ object Einzelzug {
         }
         val schutz = netz.geschuetzt(plan, Verkehrsnetz(start, plan.spieler))
         PlanAuswertung(s, konflikte, ereignisse, anfang.rohstoffe, PlanVerlauf(anfang, nachSchritt, bewegungen,
-            bereiche, sperren(s), schutz, vertraege))
+            bereiche, sperren(s), schutz, vertraege, start.lkwZiele()))
     }.getOrElse { PlanAuswertung(basis, listOf(PlanKonflikt("", it.message ?: "Zugplan kann nicht berechnet werden."))) }
 }

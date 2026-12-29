@@ -38,6 +38,9 @@ import kotlinx.serialization.SerialName
  */
 @Serializable
 sealed interface SpielAktion {
+    @Serializable
+    data class Kapitel(val spieler: SpielerId, val zug: Long, val auftrag: de.teutonstudio.zentralbank.fachlogik.kapitel.Auftrag) : SpielAktion
+
     /** Persistente Spielerkonfiguration; kein lokaler UI-Schalter. */
     @Serializable
     sealed interface LagerAktion : SpielAktion {

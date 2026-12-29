@@ -61,6 +61,25 @@ class NahrungsketteTest {
     private val brotkette = mapOf(feld to BauteilTyp.ACKERBAU, muehle to BauteilTyp.WINDMUEHLE,
         baecker to BauteilTyp.BAECKER, kohle to BauteilTyp.KOHLEMINE)
 
+    @Test fun brauereiNutztZweiGetreideUndKohlewerkVerkohltEinenStamm() {
+        val basis = start(anlagen = mapOf(feld to BauteilTyp.ACKERBAU, muehle to BauteilTyp.BRAUEREI,
+            metzger to BauteilTyp.SYNTHETIK_KOHLEWERK))
+        val karte = basis.karte!!
+        val mitWald = basis.copy(karte = karte.copy(
+            gelaendefelder = karte.gelaendefelder.map { if (it.position == baecker) it.copy(gelaende = GelaendeTyp.WALD) else it },
+            belegung = karte.belegung.copy(felder = karte.belegung.felder +
+                FeldBelegung(baecker, FeldAnlage.Wirtschaftsregion(BauteilTyp.FOERSTER)))))
+        val s = Einzelzug.aktivieren(mitWald)
+        val plan = PhasenPlan(anna, 1, ZugPhase.Zug, 0)
+        val b = Einzelzug.auswerten(s, plan, engine).verlauf!!.bereiche.single()
+        assertEquals(rohstoffe(Rohstoff.NAHRUNG to 1, Rohstoff.KOHLE to 3), b.pflichten.single().eigenversorgung)
+        assertEquals(rohstoffe(Rohstoff.GETREIDE to 1), b.ertraege)
+        val diesel = plan.copy(standortplaene = listOf(Standortplan(hbf, Lokantrieb.DIESEL)))
+        val neu = Einzelzug.auswerten(s, diesel, engine).verlauf!!.bereiche.single()
+        assertEquals(3, neu.ertraege[Rohstoff.STAMM])
+        assertEquals(0, neu.laufgrenzen.single { it.feld == metzger }.benutzt)
+    }
+
     @Test fun brotVersorgtDenHauptbahnhofUndBelegtBeideLaufkontingente() {
         val s = start(anlagen = brotkette)
         assertEquals(rohstoffe(Rohstoff.GETREIDE to 3, Rohstoff.KOHLE to 3), KartenAuswertung.abbauErtrag(s.karte!!, anna))
@@ -70,14 +89,14 @@ class NahrungsketteTest {
         val prozug = ergebnis.zustand.zugStatus!!.prozug
         assertEquals(rohstoffe(Rohstoff.NAHRUNG to 3, Rohstoff.KOHLE to 3),
             prozug.verwaltungsVerpflichtungen.single().eigenversorgung)
-        assertEquals(listOf(muehle to 3, baecker to 3), prozug.produktionsBuchungen.map { it.standort.feld to it.laeufe })
-        assertTrue(ergebnis.zustand.spieler.first().rohstoffe.isEmpty())
+        assertEquals(listOf(muehle to 1, baecker to 1), prozug.produktionsBuchungen.map { it.standort.feld to it.laeufe })
+        assertEquals(rohstoffe(Rohstoff.GETREIDE to 2), ergebnis.zustand.spieler.first().rohstoffe)
 
         val plan = Einzelzug.auswerten(Einzelzug.aktivieren(s), PhasenPlan(anna, 1, ZugPhase.Zug, 0), engine)
         val bereich = plan.verlauf!!.bereiche.single()
         assertTrue(bereich.pflichten.single().bedarf.isEmpty())
         assertEquals(setOf(muehle, baecker), bereich.laufgrenzen.map { it.feld }.toSet())
-        assertTrue(bereich.laufgrenzen.all { it.benutzt == 3 && it.maximum == 3 })
+        assertTrue(bereich.laufgrenzen.all { it.benutzt == 1 && it.maximum == 3 })
     }
 
     @Test fun ausgesetzteInstandhaltungStopptAbbauEigenversorgungUndFreieLaeufe() {
@@ -115,7 +134,7 @@ class NahrungsketteTest {
         val s = schritt(start(anlagen = anlagen), SpielAktion.ProzugBeginnen(1))
         val prozug = s.zugStatus!!.prozug
         val pflicht = prozug.verwaltungsVerpflichtungen.single()
-        assertEquals(rohstoffe(Rohstoff.NAHRUNG to 2), pflicht.bedarf)
+        assertTrue(pflicht.bedarf.isEmpty())
         assertEquals(rohstoffe(Rohstoff.GETREIDE to 2), pflicht.auszahlbarerErtrag)
         assertEquals(mapOf(muehle to 1, aussen to 1), prozug.produktionsBuchungen.associate { it.standort.feld to it.laeufe })
     }
@@ -141,10 +160,10 @@ class NahrungsketteTest {
         val backen = SpielAktion.VerarbeitungAusfuehren(1, baecker)
         assertTrue(engine.anwenden(versorgt, backen).isFailure)
         val gemahlen = schritt(versorgt, mahlen.copy(laeufe = 3))
-        assertEquals(rohstoffe(Rohstoff.GETREIDE to 1, Rohstoff.MEHL to 3), gemahlen.spieler.first().rohstoffe)
+        assertEquals(rohstoffe(Rohstoff.GETREIDE to 1, Rohstoff.MEHL to 6), gemahlen.spieler.first().rohstoffe)
         assertTrue(engine.anwenden(gemahlen, mahlen).isFailure)
         val gebacken = schritt(gemahlen, backen.copy(laeufe = 2))
-        assertEquals(rohstoffe(Rohstoff.GETREIDE to 1, Rohstoff.MEHL to 1, Rohstoff.NAHRUNG to 2),
+        assertEquals(rohstoffe(Rohstoff.GETREIDE to 1, Rohstoff.MEHL to 2, Rohstoff.NAHRUNG to 6),
             gebacken.spieler.first().rohstoffe)
     }
 

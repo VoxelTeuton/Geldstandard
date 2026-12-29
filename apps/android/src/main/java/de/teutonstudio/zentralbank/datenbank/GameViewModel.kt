@@ -3,6 +3,9 @@ package de.teutonstudio.zentralbank.datenbank
 import de.teutonstudio.zentralbank.anwendung.BotHandelsergebnis
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotId
 import android.app.Application
+import de.teutonstudio.zentralbank.anwendung.Rundenverlauf
+import java.io.InputStream
+import java.io.OutputStream
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -66,7 +69,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val botStatus = koordinator.botStatus
     val spielstartLaeuft = koordinator.spielstartLaeuft
     fun alleinWeiterspielen() = koordinator.alleinWeiterspielen()
+    suspend fun spielExportieren(id: Long, ziel: OutputStream) = koordinator.spielExportieren(id, ziel)
+    suspend fun spielImportieren(quelle: InputStream) = koordinator.spielImportieren(quelle)
+    suspend fun rundenverlauf(id: Long) = koordinator.rundenverlauf(id)
+    fun rundeLaden(verlauf: Rundenverlauf, runde: Int, nachErstellen: () -> Unit) =
+        koordinator.rundeLaden(verlauf, runde, nachErstellen)
     fun spielNeuStarten(id: Long, nachErstellen: () -> Unit) = koordinator.spielNeuStarten(id, nachErstellen)
+    fun lernspielFortsetzen(stand: SpielZustand, fertig: () -> Unit) =
+        koordinator.erstelleSchnellspiel(fertig, stand)
     fun erstelleSchnellspiel(nachErstellen: () -> Unit) = koordinator.erstelleSchnellspiel(nachErstellen)
     fun botVertragOeffnen(id: HandelsAngebotId) = koordinator.botVertragOeffnen(id)
     fun botSpaeter(id: HandelsAngebotId, verfallen: Boolean) = koordinator.botSpaeter(id, verfallen)
@@ -98,6 +108,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun spielUiSitzung(uiScope: CoroutineScope): SpielUiSitzung = koordinator.spielUiSitzung(uiScope)
 
+    fun rueckblick() = koordinator.rueckblick()
     fun bankzinsen() = koordinator.bankzinsen()
     fun bestaetigterProzug() = koordinator.bestaetigterProzug()
 

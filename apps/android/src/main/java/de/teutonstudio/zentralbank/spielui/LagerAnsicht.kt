@@ -134,9 +134,10 @@ internal fun LagerAnsicht(
 }
 
 @Composable
-private fun LagerSzene(depot: LagerOrtBestand, modifier: Modifier) {
+internal fun LagerSzene(depot: LagerOrtBestand, modifier: Modifier, gebaeude: SpielbrettModellAsset? = null,
+                        farbe: Color = Color(0xFF34655C)) {
     val haupt = depot.ort is KartenOrt.Ecke
-    val haus = if (haupt) SpielbrettModellAsset.HAUPTBAHNHOF else SpielbrettModellAsset.LAGER
+    val haus = gebaeude ?: if (haupt) SpielbrettModellAsset.HAUPTBAHNHOF else SpielbrettModellAsset.LAGER
     val waren = remember(depot) { depot.stellplaetze().map { SpielbrettModellAsset.fuerRohstoff(it) } }
     val assets = remember(haus, waren) { waren.toSet() + haus }
     var winkel by rememberSaveable { mutableFloatStateOf(-18f) }
@@ -150,7 +151,7 @@ private fun LagerSzene(depot: LagerOrtBestand, modifier: Modifier) {
         }
     }) {
         if (maxWidth <= 0.dp || maxHeight <= 0.dp || LocalInspectionMode.current) return@BoxWithConstraints
-        val spalten = if (haupt) 10 else 8
+        val spalten = if (depot.kapazitaet<=20) 5 else if (haupt) 10 else 8
         val zeilen = (depot.kapazitaet + spalten - 1) / spalten
         val breite = spalten + .5f
         val tiefe = zeilen + 3f
@@ -164,7 +165,7 @@ private fun LagerSzene(depot: LagerOrtBestand, modifier: Modifier) {
                     CubeNode(size = Size(breite, .26f, tiefe), position = Position(y = -.18f), materialInstance = boden)
                     key(haus) {
                         SpielbrettModellNode(modelle, haus, Position(0f, -.05f, 1.25f - tiefe / 2),
-                            scale = Scale(1.8f), farbe = Color(0xFF34655C))
+                            scale = Scale(1.8f), farbe = farbe)
                     }
                     repeat(depot.kapazitaet) { i ->
                         val x = i % spalten - (spalten - 1) / 2f

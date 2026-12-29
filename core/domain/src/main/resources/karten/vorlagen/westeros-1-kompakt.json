@@ -16,7 +16,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -24,7 +24,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -32,7 +32,23 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 3,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 3,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -40,7 +56,15 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 4,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -48,7 +72,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -56,7 +80,7 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -64,7 +88,7 @@
         "spalte": 6,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -72,7 +96,47 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 8,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -12,
+        "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -80,7 +144,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -88,7 +152,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -96,7 +160,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -104,7 +168,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -112,7 +176,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -120,7 +184,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -128,7 +192,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -136,7 +200,7 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -144,7 +208,7 @@
         "spalte": 5,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -152,7 +216,15 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 6,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -160,7 +232,47 @@
         "spalte": 6,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 7,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 7,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -11,
+        "spalte": 8,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -168,7 +280,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -176,7 +288,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -184,7 +296,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -192,7 +304,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -200,7 +312,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -208,7 +320,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -216,7 +328,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -224,7 +336,15 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 5,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -232,7 +352,31 @@
         "spalte": 5,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -10,
+        "spalte": 6,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 0,
+        "haelfte": "OBEN"
+      },
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 0,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -240,7 +384,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -248,7 +392,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -256,7 +400,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -264,7 +408,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -272,7 +416,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -280,7 +424,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -288,7 +432,7 @@
         "spalte": 4,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -296,7 +440,15 @@
         "spalte": 4,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
+    },
+    {
+      "position": {
+        "zeile": -9,
+        "spalte": 5,
+        "haelfte": "UNTEN"
+      },
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -304,7 +456,7 @@
         "spalte": 1,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -312,7 +464,7 @@
         "spalte": 1,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -320,7 +472,7 @@
         "spalte": 2,
         "haelfte": "OBEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -328,7 +480,7 @@
         "spalte": 2,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -336,7 +488,7 @@
         "spalte": 3,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -344,7 +496,7 @@
         "spalte": 3,
         "haelfte": "UNTEN"
       },
-      "gelaende": "GEBIRGE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -368,7 +520,7 @@
         "spalte": 7,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -376,7 +528,7 @@
         "spalte": 8,
         "haelfte": "OBEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -384,7 +536,7 @@
         "spalte": 8,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -432,7 +584,7 @@
         "spalte": 7,
         "haelfte": "UNTEN"
       },
-      "gelaende": "EBENE"
+      "gelaende": "EIS"
     },
     {
       "position": {
@@ -2340,6 +2492,7 @@
         "haelfte": "OBEN"
       },
       "art": "WASSEROEL"
-    }
+    },
+    {"position": {"zeile": 3, "spalte": -5, "haelfte": "UNTEN"}, "art": "GOLD"}
   ]
 }

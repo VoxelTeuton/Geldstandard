@@ -1,0 +1,396 @@
+#gs-handel {
+  --papier:light-dark(#f8f6ee,#202d2a);
+  --feld:light-dark(#fffef9,#2b3c37);
+  --text:light-dark(#18362e,#fbf8e9);
+  --zweite:light-dark(#526760,#becbc3);
+  --linie:light-dark(#dcdcd1,#465954);
+  --rand:light-dark(#c6cdc4,#697b75);
+  --tanne:light-dark(#103a32,#0c302a);
+  --aktiv:light-dark(#195347,#397863);
+  --gruen:light-dark(#205f4c,#a1e2c6);
+  --hell:light-dark(#e6efe6,#294940);
+  --lehm:light-dark(#95502d,#f9bd8f);
+  --warnung:light-dark(#a43521,#ffbea6);
+  --gold:#ffdb8f;
+  --elfenbein:#fffbec;
+  --serif:Georgia,"Noto Serif",serif;
+  --luft:clamp(16px,2.6cqw,32px);
+  --abstand:clamp(12px,1.8cqw,22px);
+  --bild:clamp(100px,12.6cqw,148px);
+  --schrift:clamp(14px,1.6cqw,17px);
+  container:handel / inline-size;
+  isolation:isolate;
+  position:relative;
+  color-scheme:light dark;
+  color:var(--text);
+  font:400 16px/1.35 "Roboto","Segoe UI",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+  text-align:left;
+  -webkit-tap-highlight-color:transparent;
+}
+#gs-handel * { box-sizing:border-box }
+#gs-handel [hidden] { display:none!important }
+#gs-handel :is(h1,h2,h3,p) { margin:0; color:inherit; line-height:1.2 }
+#gs-handel :is(h1,h2,h3) { font-family:var(--serif);font-weight:700;letter-spacing:-.02em }
+#gs-handel h1 { font-size:clamp(23px,3cqw,32px) }
+#gs-handel h2 { font-size:clamp(19px,2.2cqw,25px) }
+#gs-handel h3 { font-size:18px }
+#gs-handel .spiel { background:var(--papier);font-size:var(--schrift);border-radius:16px;overflow:hidden;border:1px solid var(--linie) }
+#gs-handel :is(button,input,select) { font:inherit; margin:0; color:inherit; min-width:0; letter-spacing:normal; touch-action:manipulation }
+#gs-handel button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;background:transparent;border:none;border-radius:10px;
+  font-weight:600;line-height:1.25;padding:8px 12px;
+  transition:background-color .13s,box-shadow .13s,transform .13s;
+}
+#gs-handel button:disabled { opacity:.45;cursor:not-allowed }
+#gs-handel button:active:enabled { transform:scale(.977) }
+#gs-handel :is(button,select,input):focus-visible { outline:3px solid #bc8121;outline-offset:-3px }
+#gs-handel :is(input,select) { background:var(--feld);border:1px solid var(--rand);border-radius:8px;min-height:44px;padding:8px }
+#gs-handel .zeichen { flex:none;width:1.28em;height:1.28em;display:inline-block;vertical-align:middle }
+#gs-handel img { display:block;object-fit:contain;max-width:100%;user-select:none;pointer-events:none }
+#gs-handel .zeile { display:flex;align-items:center;gap:10px }
+#gs-handel .raum { justify-content:space-between }
+#gs-handel .klein { color:var(--zweite);font-size:.875em;font-weight:400;line-height:1.4 }
+#gs-handel .sub { display:block;margin-top:3px }
+#gs-handel .kopf {
+  background:var(--tanne);color:var(--elfenbein);padding:0 var(--luft);display:flex;
+  align-items:center;justify-content:space-between;gap:10px;box-shadow:inset 0 -2px #c09952;
+}
+#gs-handel .marke { gap:12px;flex-shrink:0;padding:14px 0 }
+#gs-handel .siegel { width:46px;color:var(--gold);height:46px;flex:none }
+#gs-handel .runde { color:var(--gold);font-size:12px;margin-top:1px;font-weight:500;letter-spacing:.025em }
+#gs-handel .kopf nav { display:flex;align-self:stretch;gap:clamp(5px,1.1cqw,16px) }
+#gs-handel .kopf nav button {
+  color:#e4ede3;position:relative;font-size:.96em;gap:7px;
+  font-weight:500;border-radius:0;padding:4px clamp(6px,1.2cqw,18px);
+}
+#gs-handel .kopf nav button[aria-pressed=true] {
+  color:var(--gold);font-weight:700;background:linear-gradient(transparent,#f4c97112);
+  box-shadow:inset 0 -4px var(--gold);
+}
+#gs-handel .zahl { background:var(--gold);color:#103a32;min-width:21px;padding:2px 5px;font-weight:700;font-size:13px;border-radius:50px }
+#gs-handel .kapitelwahl { display:flex;align-items:center;gap:6px;flex-shrink:0 }
+#gs-handel .kapitel {
+  position:relative;display:flex;align-items:center;gap:12px;min-height:44px;
+  padding:6px 11px;font-size:14px;font-weight:600;line-height:1.26;
+  border:1px solid #ffdb8f60;border-radius:10px;background:#ffffff09;
+}
+#gs-handel .kapitel svg { color:var(--gold) }
+#gs-handel .kapitel select { position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0 }
+#gs-handel .kapitel:focus-within { outline:2px solid var(--gold);outline-offset:2px }
+#gs-handel .kapitel:hover { background:#ffffff16 }
+#gs-handel .neu { color:#e7eddf;width:44px;padding:4px;font-size:.9em }
+#gs-handel .tauschkopf { min-height:50px;display:flex;align-items:center }
+#gs-handel .arbeit {
+  display:grid;grid-template-columns:minmax(0,1.95fr) minmax(244px,1fr);
+  padding:var(--luft);gap:var(--luft);
+}
+#gs-handel .wahl { display:flex;flex-direction:column;gap:var(--abstand);min-width:0 }
+#gs-handel .reiter { display:flex;gap:3px;border-radius:12px;padding:4px;background:light-dark(#eae9df,#192622) }
+#gs-handel .reiter button { flex:1 1 0;padding:6px;min-height:42px;font-size:.95em;color:var(--zweite);gap:7px }
+#gs-handel .reiter [aria-pressed=true] { background:var(--tanne);color:var(--elfenbein);box-shadow:0 2px 4px #112c2426 }
+#gs-handel .reiter [aria-pressed=true] .zeichen { color:var(--gold) }
+#gs-handel .paar { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--abstand);position:relative;flex:1 }
+#gs-handel .seite {
+  --ton:var(--lehm);--seite:light-dark(#f9ecdc,#42372c);
+  background:linear-gradient(180deg,var(--seite),color-mix(in srgb,var(--seite) 42%,var(--feld)));
+  color:var(--text);border:1px solid color-mix(in srgb,var(--ton) 23%,var(--papier));
+  padding:clamp(12px,1.65cqw,22px) 8px;
+  border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;text-align:center;min-width:0;
+}
+#gs-handel .erhalt { --ton:var(--gruen);--seite:light-dark(#e2eee4,#244036) }
+#gs-handel .richtung { color:var(--ton);font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px }
+#gs-handel .richtung svg { width:1.18em;height:1.18em;stroke-width:2.3 }
+#gs-handel .ware {
+  display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;
+  padding:0;align-self:stretch;justify-content:center;
+}
+#gs-handel .ware img {
+  width:var(--bild);height:var(--bild);filter:drop-shadow(0 6px 5px #472e121c);
+  transition:transform .17s ease-out;
+}
+#gs-handel .warentitel {
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  font:700 clamp(19px,2.35cqw,27px)/1.2 var(--serif);letter-spacing:-.025em;
+}
+#gs-handel .warentitel svg { width:.85em;height:.85em;stroke-width:2.35 }
+#gs-handel .wechsel {
+  position:absolute;top:44%;left:50%;translate:-50% -50%;width:48px;height:48px;padding:0;
+  background:var(--feld);color:var(--tanne);border-radius:50%;border:1px solid var(--rand);
+  box-shadow:0 3px 8px #1f3a2920,0 0 0 4px var(--papier);
+}
+#gs-handel .wechsel svg { width:24px;height:24px;color:var(--text);stroke-width:2 }
+#gs-handel .schritt,#gs-handel .geldfeld {
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--feld);border:1px solid var(--rand);border-radius:11px;
+  width:84%;max-width:218px;min-height:48px;box-shadow:0 2px 2px #172f2a08;
+}
+#gs-handel .schritt button { padding:0;width:46px;min-width:42px;min-height:44px;color:var(--gruen) }
+#gs-handel .schritt svg { stroke-width:2.5;width:20px;height:20px }
+#gs-handel .schritt input,#gs-handel .geldfeld input {
+  text-align:center;min-width:0;width:100%;padding:0;background:transparent;border:none;
+  font-size:clamp(20px,2.6cqw,28px);font-weight:700;
+}
+#gs-handel .fest { justify-content:center;font-size:1.4em;font-weight:bold }
+#gs-handel .bestand { display:flex;justify-content:center;gap:6px;align-items:center;font-size:.9em;color:var(--zweite);flex-wrap:wrap }
+#gs-handel .bestand strong { color:var(--ton) }
+#gs-handel .bestand svg { width:1.2em;height:1.2em }
+#gs-handel .vergleich {
+  display:flex;align-items:center;justify-content:space-around;gap:10px;
+  min-height:68px;padding:10px 12px;font-size:.94em;border-radius:12px;
+  border:1px solid var(--linie);background:var(--feld);
+}
+#gs-handel .vergleich .wert { display:flex;align-items:center;justify-content:center;gap:12px }
+#gs-handel .daten { display:flex;flex-direction:column;gap:2px }
+#gs-handel .daten b { line-height:1.2;font-size:1.24em;letter-spacing:.01em }
+#gs-handel .kurs b { font-size:1.45em }
+#gs-handel .trennung { background:var(--linie);width:1px;height:40px }
+#gs-handel .umrandet { border:1px solid var(--rand);color:var(--gruen);background:var(--feld);font-size:.94em }
+#gs-handel .verknuepfen { padding:0;width:44px;color:var(--zweite) }
+#gs-handel .verknuepfen[aria-pressed=true] { color:var(--gruen);background:var(--hell) }
+#gs-handel .pakete .schritt { width:38%;max-width:170px }
+#gs-handel .pakete .schritt input { font-size:20px }
+#gs-handel .partner { display:flex;flex-direction:column;gap:var(--abstand);border-left:1px solid var(--linie);padding-left:var(--luft);min-width:0 }
+#gs-handel .partner h2 { min-height:50px;display:flex;align-items:center }
+#gs-handel .partnerliste { display:flex;flex-direction:column;justify-content:space-between;gap:9px;flex:1 }
+#gs-handel .option {
+  display:flex;text-align:left;justify-content:flex-start;gap:12px;padding:10px 14px;width:100%;
+  border:1px solid var(--linie);background:var(--feld);border-radius:12px;min-height:68px;flex:1;
+}
+#gs-handel .option[aria-pressed=true],#gs-handel .gut[aria-pressed=true] {
+  border-color:var(--gruen);box-shadow:inset 0 0 0 1px var(--gruen);background:var(--hell);
+}
+#gs-handel .option .auswahl { display:grid;place-items:center;flex:none;border:1.5px solid var(--rand);border-radius:100%;width:20px;height:20px;margin-left:auto }
+#gs-handel .option[aria-pressed=true] .auswahl { background:var(--aktiv);border-color:var(--aktiv);color:#fff }
+#gs-handel .auswahl svg { width:14px;height:14px;stroke-width:3 }
+#gs-handel .wappen { flex:none;width:42px;height:46px;filter:drop-shadow(0 2px 1px #14211412) }
+#gs-handel .option .klein { font-size:.84em }
+#gs-handel .bilanz { min-height:68px;justify-content:flex-start;gap:12px;padding:8px 14px }
+#gs-handel .bilanz svg:last-child,#gs-handel .mobil svg:last-child { margin-left:auto }
+#gs-handel .mobil { display:none }
+#gs-handel .fuss {
+  position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--tanne);color:var(--elfenbein);border-top:2px solid #c09952;
+  padding:20px var(--luft);min-height:98px;
+}
+#gs-handel .fuss:before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,var(--tanne) 31.5%,transparent 51%,transparent 63%,var(--tanne) 83%),
+    var(--kueste) 65% 69% / 52% auto no-repeat;opacity:.8;
+}
+#gs-handel .fuss .ziel { color:var(--gold);font-size:.88em;margin:0 0 4px;font-weight:500 }
+#gs-handel .leistung { gap:12px;display:flex;align-items:center;flex-wrap:wrap;font-weight:650 }
+#gs-handel .leistung>span { display:inline-flex;align-items:center;gap:6px }
+#gs-handel .leistung img { width:30px;height:30px }
+#gs-handel .leistung svg { color:var(--zweite);width:1.12em }
+#gs-handel .fuss .leistung { font:700 clamp(18px,2.2cqw,25px)/1.2 var(--serif);letter-spacing:-.015em }
+#gs-handel .fuss .leistung svg { color:var(--gold) }
+#gs-handel .haupt { background:var(--tanne);color:var(--elfenbein);padding:13px 20px;min-height:50px;font-weight:700;gap:14px }
+#gs-handel .fuss .haupt { color:#16352b;background:var(--gold);min-height:54px;padding-inline:24px;box-shadow:0 3px 6px #001c1836;flex-shrink:0 }
+#gs-handel .fuss .haupt:disabled { opacity:1;color:#ddddcf;background:#4d685e }
+#gs-handel .fehler { color:var(--warnung);font-size:.92em;font-weight:600 }
+#gs-handel .spiel>.eingabefehler { padding:0 var(--luft) var(--abstand) }
+#gs-handel input[aria-invalid=true] { box-shadow:inset 0 0 0 2px var(--warnung) }
+#gs-handel .geldfeld input { font-size:clamp(16px,2.1cqw,24px) }
+#gs-handel .negativ strong { color:var(--warnung) }
+#gs-handel .vergleich .gleich { color:var(--gruen);font-weight:600;display:flex;align-items:center;gap:4px;font-size:.92em }
+#gs-handel .fuss .fehler { color:#ffdfb4;max-width:360px;line-height:1.4 }
+#gs-handel .meer { justify-content:flex-start }
+#gs-handel .meer .partnerliste { flex:none }
+#gs-handel .info { padding:14px;background:var(--hell);border-radius:10px;font-size:.94em;line-height:1.45 }
+#gs-handel .meer .bilanz { margin-top:auto }
+#gs-handel .meldung {
+  position:absolute;bottom:15px;left:50%;translate:-50% 0;background:var(--tanne);color:var(--elfenbein);
+  box-shadow:0 4px 20px #0002;border:1px solid var(--gold);padding:12px 20px;border-radius:10px;
+  z-index:3;max-width:95%;width:max-content;pointer-events:none;
+}
+#gs-handel dialog {
+  background:var(--papier);color:var(--text);border:1px solid var(--linie);border-radius:16px;
+  margin:auto;padding:0;width:min(510px,96cqw);max-height:94%;max-width:96%;overscroll-behavior:contain;
+  box-shadow:0 12px 60px #0828203b;font-size:var(--schrift);
+}
+#gs-handel dialog.breit { width:min(780px,96cqw) }
+#gs-handel dialog::backdrop { background:#041f1cc2 }
+#gs-handel .dialogkopf { padding:9px 14px 9px 20px;background:var(--tanne);color:var(--elfenbein);position:sticky;top:0;z-index:2 }
+#gs-handel .dialogkopf h2 { font-size:1.28em }
+#gs-handel .schliessen { padding:8px;min-width:44px }
+#gs-handel .inhalt { display:grid;gap:16px;padding:20px;grid-template-columns:100% }
+#gs-handel .inhalt .option { flex:none }
+#gs-handel .gitter { display:grid;grid-template-columns:repeat(6,1fr);gap:8px }
+#gs-handel .gut {
+  background:var(--feld);border:1px solid var(--linie);padding:9px 3px;flex-direction:column;gap:3px;
+  font-size:clamp(12px,1.65cqw,14px);word-break:normal;overflow-wrap:anywhere;position:relative;
+}
+#gs-handel .gut img { width:52px;height:52px }
+#gs-handel .gut .gewaehlt { position:absolute;right:5px;top:4px;color:var(--gruen) }
+#gs-handel .aktionen { display:flex;flex-wrap:wrap;gap:9px;justify-content:flex-end;align-items:center }
+#gs-handel .aktionen .haupt { flex:auto }
+#gs-handel .beleg {
+  display:grid;gap:14px;padding:16px;border:1px solid var(--linie);background:var(--feld);border-radius:12px;
+}
+#gs-handel .beleg .leistung { font-size:1.08em }
+#gs-handel .beleg .zeile { flex-wrap:wrap }
+#gs-handel .zeilen { display:grid;gap:2px }
+#gs-handel .posten { display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--linie) }
+#gs-handel .posten>img { width:35px;height:35px }
+#gs-handel .posten b { margin-left:auto }
+#gs-handel .posten .schritt,#gs-handel .posten .geldfeld { width:145px;margin-left:auto;max-width:54% }
+#gs-handel .posten input { font-size:19px }
+#gs-handel .liste { padding:var(--luft);display:grid;gap:16px;min-height:440px;align-content:start }
+#gs-handel .liste .zeile { flex-wrap:wrap }
+#gs-handel .buchungen { border-radius:12px;overflow:hidden;border:1px solid var(--linie);background:var(--feld) }
+#gs-handel .eintrag {
+  display:grid;width:100%;grid-template-columns:minmax(160px,1fr) minmax(0,1.6fr) 22px;gap:14px;
+  text-align:left;padding:14px 16px;border-radius:0;align-items:center;
+}
+#gs-handel .eintrag+.eintrag { border-top:1px solid var(--linie) }
+#gs-handel .filter { display:flex;gap:8px;flex-wrap:wrap }
+#gs-handel .filter select { font-size:.92em;max-width:100% }
+#gs-handel .leer { text-align:center;padding:56px 10px;color:var(--zweite) }
+#gs-handel .weg { color:var(--warnung) }
+#gs-handel .verkehr { display:grid;grid-template-columns:1fr auto auto;gap:8px 18px;align-items:center }
+#gs-handel .verkehr>span:not(.zeile) { text-align:right }
+#gs-handel .verkehr img { width:32px;height:32px }
+#gs-handel .kurse .eintrag { grid-template-columns:1fr 22px;padding:9px 14px }
+#gs-handel .kurse .leistung { gap:8px }
+#gs-handel .kurse .leistung span { flex:1 }
+#gs-handel .kurse .leistung span:first-child { justify-content:flex-end }
+@media(hover:hover) {
+  #gs-handel button:enabled:hover { box-shadow:inset 0 0 0 2px var(--rand) }
+  #gs-handel :is(.haupt,.option,.gut):enabled:hover { box-shadow:inset 0 0 0 2px #c09952 }
+  #gs-handel .ware:enabled:hover { box-shadow:none }
+  #gs-handel .ware:enabled:hover img { transform:translateY(-3px) scale(1.04) }
+  #gs-handel .ware:enabled:hover span { color:var(--gruen) }
+  #gs-handel .kopf button:enabled:hover { background-color:#ffffff12;box-shadow:none }
+}
+@container handel (max-width:945px) {
+  #gs-handel .spiel { --luft:17px;--abstand:14px }
+  #gs-handel .option { padding:9px;gap:8px;min-height:62px }
+  #gs-handel .wappen { width:35px;height:40px }
+  #gs-handel .vergleich { padding:10px 6px;gap:5px }
+  #gs-handel .vergleich .wert { gap:4px }
+  #gs-handel .marke { gap:8px }
+  #gs-handel .siegel { width:38px;height:38px }
+  #gs-handel .kopf nav { gap:1px }
+  #gs-handel .kopf nav button { padding:5px 8px;gap:4px }
+  #gs-handel .kapitelwahl { gap:2px }
+  #gs-handel .kapitel { font-size:13px;gap:7px;padding:5px 8px }
+  #gs-handel .eintrag .leistung { gap:6px }
+}
+@container handel (min-width:761px) and (max-width:835px) {
+  #gs-handel .kopf nav button { padding-inline:6px }
+  #gs-handel .kopf nav svg { display:none }
+}
+@container handel (max-width:760px) {
+  #gs-handel .spiel { --luft:16px;--abstand:13px;--bild:clamp(80px,20cqw,112px);--schrift:15px }
+  #gs-handel .arbeit { grid-template-columns:100%;gap:var(--abstand) }
+  #gs-handel .partner { display:none }
+  #gs-handel .mobil { display:flex;gap:10px;align-items:stretch }
+  #gs-handel .mobil .option { flex:1 }
+  #gs-handel .mobil .bilanz { min-height:46px }
+  #gs-handel .fuss { min-height:82px;padding:14px var(--luft) }
+  #gs-handel .fuss:before { background:linear-gradient(90deg,var(--tanne) 17%,transparent 66%,var(--tanne)),var(--kueste) center 65%/cover;opacity:.38 }
+  #gs-handel .fuss .haupt { padding:12px }
+  #gs-handel .gitter { grid-template-columns:repeat(4,1fr) }
+  #gs-handel .eintrag { grid-template-columns:1fr 22px;gap:8px }
+  #gs-handel .eintrag>.zeichen { grid-column:2;grid-row:1/3 }
+  #gs-handel .eintrag .leistung { grid-column:1 }
+  #gs-handel .eintrag .wappen { display:none }
+  #gs-handel .kurse .eintrag>.zeichen { grid-row:1 }
+  #gs-handel .kopf { flex-wrap:wrap;gap:0 }
+  #gs-handel .marke { padding:10px 0 }
+  #gs-handel .kopf nav { order:3;width:100%;justify-content:space-between }
+  #gs-handel .kopf nav button { flex:auto;padding:10px 4px;min-height:46px;gap:7px }
+  #gs-handel .kurse .leistung span { flex:initial }
+  #gs-handel .kurse .leistung span:first-child { justify-content:flex-start }
+}
+@container handel (max-width:520px) {
+  #gs-handel .spiel { --luft:12px;--abstand:11px;--schrift:14px }
+  #gs-handel .marke>div { display:block }
+  #gs-handel .tauschkopf { min-height:32px }
+  #gs-handel .siegel { width:30px;height:30px }
+  #gs-handel .runde { font-size:11px;letter-spacing:0 }
+  #gs-handel .kopf nav button { padding:6px 2px;gap:4px;font-size:13px }
+  #gs-handel .kopf nav svg { display:none }
+  #gs-handel .zahl { font-size:12px;min-width:18px }
+  #gs-handel .reiter button { gap:5px;min-height:42px;font-size:13px;padding:5px 2px }
+  #gs-handel .seite { gap:7px;padding:12px 5px }
+  #gs-handel .ware { gap:5px }
+  #gs-handel .warentitel { gap:3px;font-size:clamp(15px,4.5cqw,21px) }
+  #gs-handel .schritt,#gs-handel .geldfeld { width:95% }
+  #gs-handel .schritt button { min-width:40px;width:42px }
+  #gs-handel .wechsel { width:42px;min-height:42px;height:42px;top:35% }
+  #gs-handel .wechsel svg { width:21px;height:21px }
+  #gs-handel .bestand { gap:4px;font-size:12px }
+  #gs-handel .vergleich { min-height:61px;padding:8px 6px }
+  #gs-handel .vergleich .umrandet { padding:6px 8px;font-size:12px }
+  #gs-handel .vergleich .klein { font-size:12px }
+  #gs-handel .verknuepfen { width:37px }
+  #gs-handel .pakete .schritt { width:46% }
+  #gs-handel .mobil { gap:8px }
+  #gs-handel .mobil .bilanz { padding:6px 9px;gap:3px;flex-direction:column;font-size:12px }
+  #gs-handel .mobil .bilanz svg:last-child { display:none }
+  #gs-handel .fuss { flex-direction:column;align-items:stretch;gap:11px }
+  #gs-handel .fuss:before { background:linear-gradient(90deg,var(--tanne) 12%,transparent),var(--kueste) 50% 62%/cover;opacity:.42 }
+  #gs-handel .fuss .haupt { min-height:48px }
+  #gs-handel .fuss .leistung { font-size:17px;gap:7px }
+  #gs-handel .inhalt { padding:12px;gap:12px }
+  #gs-handel .dialogkopf { padding:6px 8px 6px 14px }
+  #gs-handel .gitter { grid-template-columns:repeat(3,1fr);gap:6px }
+  #gs-handel .gut img { width:43px;height:43px }
+  #gs-handel .gut { padding:5px 2px }
+  #gs-handel .option { min-height:58px }
+  #gs-handel .eintrag { padding:12px;gap:7px }
+  #gs-handel .leistung { font-size:13px;gap:5px }
+  #gs-handel .leistung img { width:24px;height:24px }
+  #gs-handel .leistung span { gap:3px }
+  #gs-handel .kurse .eintrag { padding:9px;gap:0 }
+  #gs-handel .beleg { padding:12px }
+  #gs-handel .beleg .leistung { font-size:14px }
+  #gs-handel .verkehr { gap:7px 8px;font-size:13px }
+  #gs-handel .verkehr .zeile { gap:4px }
+}
+@container handel (max-width:445px) {
+  #gs-handel .geldhandel .bestand { row-gap:1px }
+  #gs-handel .geldhandel .bestand>span { flex-basis:100% }
+}
+@container handel (max-width:379px) {
+  #gs-handel .reiter svg,#gs-handel .siegel { display:none }
+  #gs-handel .kapitel { font-size:12px;padding:5px 7px;gap:6px }
+  #gs-handel .bestand { font-size:11px }
+  #gs-handel .vergleich .umrandet { padding:5px }
+  #gs-handel .marke>div { gap:7px }
+  #gs-handel .verknuepfen { width:32px }
+  #gs-handel .vergleich .klein { font-size:11px }
+  #gs-handel .schritt button { min-width:36px;width:36px }
+  #gs-handel .kurse .eintrag .leistung img { display:none }
+}
+@media (max-height:740px) {
+  @container handel (min-width:761px) {
+    #gs-handel .spiel { --luft:18px;--abstand:14px;--bild:clamp(90px,11cqw,118px) }
+    #gs-handel .marke { padding:9px 0 }
+    #gs-handel .seite { padding-block:12px;gap:7px }
+    #gs-handel .partnerliste { gap:8px }
+    #gs-handel .option { min-height:60px;padding-block:7px }
+    #gs-handel .fuss { min-height:80px;padding-block:12px }
+    #gs-handel .vergleich,#gs-handel .bilanz { min-height:62px;padding-block:7px }
+  }
+}
+@media (max-height:640px) {
+  @container handel (min-width:761px) {
+    #gs-handel .spiel { --luft:14px;--abstand:10px;--bild:90px;--schrift:15px }
+    #gs-handel .marke { padding:6px 0 }
+    #gs-handel .marke h1 { font-size:24px }
+    #gs-handel .partnerliste { gap:6px }
+    #gs-handel .option { min-height:55px;padding-block:5px }
+    #gs-handel .wappen { width:36px;height:40px }
+    #gs-handel .seite { gap:6px;padding-block:8px }
+    #gs-handel .info { padding:10px }
+    #gs-handel .fuss { min-height:70px;padding-block:8px }
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #gs-handel * { transition:none!important }
+}

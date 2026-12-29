@@ -2,6 +2,9 @@ package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.remember
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebaeudeKatalogziel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,6 +22,39 @@ import org.junit.Test
 
 class VerarbeitungUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun gebaeudeLegendeZeigtSymboleUndSchaltetAlleStandorteEinesTyps() {
+        val (bank, links, rechts) = (0..2).map { KartenOrt.Feld(KartenFeld(it, 0, DreieckHaelfte.OBEN)) }
+        val karten = listOf<KartenOrt>(bank, links, rechts).associateWith { ort ->
+            val titel = if (ort == bank) "Geschäftsbank" else "Stahlwerk"
+            WeltkartenInhalt(WirtschaftsSchwebekarte(ort, titel, emptyMap(), emptyMap()),
+                bank = GeschaeftsbankBestand.LEER.takeIf { ort == bank }, katalog = gebaeudeKatalogziel(null, titel))
+        }
+        compose.setContent {
+            val filter = remember { GebaeudeFilter() }
+            CZBTheme {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val punkte = karten.keys.mapIndexed { i, ort ->
+                        ort to GebaeudeAnker(Offset(constraints.maxWidth * (i + 1) / 4f, constraints.maxHeight * .5f), 12f)
+                    }.toMap()
+                    GebaeudeAnzeigen(mutableStateOf(punkte), PaddingValues(), emptyMap(),
+                        karten.filter { (ort, karte) -> filter.zeigt(ort, karte.katalog?.eintrag?.id) },
+                        emptyMap(), emptyList(), {}, { false }, {}, Modifier.fillMaxSize(), filter, karten)
+                }
+            }
+        }
+        compose.onNodeWithTag("bank-anleihen").assertDoesNotExist()
+        compose.onAllNodesWithTag("weltkarte").assertCountEquals(2)
+        compose.onNodeWithText("Anzeigen · 1/2").performClick()
+        compose.onNodeWithTag("anzeigen-symbol:STAHLFABRIK", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("anzeigen-symbol:GESCHAEFTSBANK", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasText("Stahlwerk") and hasAnyAncestor(isPopup())).performClick()
+        compose.onAllNodesWithTag("weltkarte").assertCountEquals(0)
+        compose.onNodeWithText("Anzeigen · 0/2").assertExists()
+        compose.onNodeWithText("Geschäftsbank").performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithTag("bank-anleihen").assertIsDisplayed()
+    }
 
     @Test fun metzgerPlantProTippGenauEinenLaufUndDeaktiviertBeideRezepte() {
         val stand = Kuestenprobe.start()
@@ -51,6 +87,13 @@ class VerarbeitungUiTest {
         }
         compose.onNodeWithTag("spiel-bereich:AKTIONEN").performClick()
         compose.onNodeWithTag("verarbeitung").performClick()
+        compose.onNodeWithText("2×").assertIsDisplayed()
+        compose.onNodeWithTag("anzeigen-filter").performClick()
+        compose.onNodeWithTag("anzeigen-symbol:METZGER", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Metzgerei").performClick()
+        compose.onNodeWithText("2×").assertDoesNotExist()
+        compose.onNodeWithText("Metzgerei").performClick()
+        androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("2×").assertIsDisplayed()
         val fisch = compose.onNodeWithTag("rezept:$feld:FISCH")
         val fleisch = compose.onNodeWithTag("rezept:$feld:FLEISCH")

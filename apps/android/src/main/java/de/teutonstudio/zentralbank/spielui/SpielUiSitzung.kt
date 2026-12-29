@@ -32,6 +32,7 @@ data class SpielUiZustand(
     val meldung: String? = null,
     val bewegungsStapel: List<TruppenStapelAuswahl>? = null,
     val geplanteBewegungen: List<GeplanteBewegung> = emptyList(),
+    val zugVeraltet: Boolean = false,
 )
 
 interface SpielUiSitzung {
@@ -55,7 +56,8 @@ class LokaleSpielUiSitzung(
             val quellen = SpielUiQuellen()
             sitzung.zustandsFluss.collectLatest { domain ->
                 val betrachtenderSpieler = domain.aktiverSpieler ?: spieler
-                val beobachtung = quellen.beobachtung(BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler, mitMilitaer = true))
+                val beobachtung = quellen.beobachtung(BeobachtungsAuswertung.fuerSpieler(domain, betrachtenderSpieler, mitMilitaer = true).copy(
+                    rueckblick = sitzung.rueckblickFuer(betrachtenderSpieler)))
                 val aktionen = quellen.aktionen(sitzung.erlaubteAktionen(domain, betrachtenderSpieler))
                 _zustand.update { vorher -> vorher.copy(
                     beobachtung = beobachtung,

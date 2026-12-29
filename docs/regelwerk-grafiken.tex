@@ -153,7 +153,7 @@
 \newcommand{\grafikWirtschaft}{
 \begin{regelgrafik}{Verarbeitungsrezepte: Zahlen an den Stoffströmen gelten je vollständigem Lauf.}{abb:wirtschaft}
 \begin{tikzpicture}[y=.77cm]
- \foreach \y/\eingang/\anlage/\ausgang in {9/{1 Stamm}/Schreiner/{2 Bretter},7.2/{1 Getreide}/Windmühle/{1 Mehl},5.4/{1 Mehl}/Bäcker/{1 Nahrung (Brot)},3.6/{1 Wolle}/Fischer/{1 Fisch},1.8/{1 Fleisch\\oder 1 Fisch}/Metzger/{1 Nahrung},0/{1 Lehm}/Ziegelbrennerei/{1 Ziegel},-1.8/{1 Eisen\\1 Kohle}/Stahlwerk/{2 Stahl},-3.6/{2 Rohöl}/Raffinerie/{2 Diesel\\1 Schweröl},-5.4/{3 Kohle}/Syntheseraffinerie/{2 Diesel\\1 Schweröl}}{
+ \foreach \y/\eingang/\anlage/\ausgang in {12.6/{1 Stamm}/Synthetik-Kohlewerk/{1 Kohle},10.8/{2 Getreide}/Brauerei/{1 Nahrung},9/{1 Stamm}/Schreiner/{2 Bretter},7.2/{1 Getreide}/Windmühle/{1 Mehl},5.4/{1 Mehl}/Bäckerei/{1 Nahrung (Brot)},3.6/{1 Wolle}/Fischer/{1 Fisch},1.8/{1 Fleisch\\oder 1 Fisch}/Metzgerei/{1 Nahrung},0/{1 Lehm}/Ziegelwerk/{1 Ziegel},-1.8/{1 Eisen\\1 Kohle}/Stahlwerk/{2 Stahl},-3.6/{2 Rohöl}/Raffinerie/{2 Diesel\\1 Schweröl},-5.4/{3 Kohle}/Syntheseraffinerie/{2 Diesel\\1 Schweröl}}{
   \node[raumhinweis] (e) at (0,\y) {\eingang};
   \node[raumkarte] (a) at (4.6,\y) {\anlage};
   \node[raumhinweis] (r) at (9.2,\y) {\ausgang};

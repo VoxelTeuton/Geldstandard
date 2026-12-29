@@ -6,7 +6,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheUnterschriften
 import de.teutonstudio.zentralbank.fachlogik.modell.Unterschrift
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
 import de.teutonstudio.zentralbank.fachlogik.auswertung.AnleihenAuswertung
-import de.teutonstudio.zentralbank.fachlogik.auswertung.MarktAuswertung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.HandelsAngebotStatus
@@ -242,7 +241,7 @@ internal object AnleihenRegelwerk {
         if (zustand.mk3 && ereignis.kaeufer == KontoId.Bank) {
             val papier = zustand.anleihen.getValue(ereignis.anleihe)
             require(AnleihenAuswertung.bankAnkaufZulaessig(papier, zustand.leitzins.wert,
-                MarktAuswertung.spielerMarktwert(zustand, papier.emittent))) {
+                AnleihenAuswertung.bankMarktwert(zustand, papier.emittent))) {
                 "Bankankauf erfordert einen Zins über dem Leitzins und einen Nennwert unter 10 % des Marktwerts."
             }
         }
@@ -388,7 +387,7 @@ internal object AnleihenRegelwerk {
                     "Für eine weitere Bankanleihe ist kein Geschäftsbankplatz frei."
                 }
             }
-            AnleihenAuswertung.pruefeBankgrenzen(MarktAuswertung.spielerMarktwert(zustand, anleihe.emittent),
+            AnleihenAuswertung.pruefeBankgrenzen(AnleihenAuswertung.bankMarktwert(zustand, anleihe.emittent),
                 zustand.leitzins.wert, anleihe.nennwert, anleihe.zinsBasispunkte)
         }
     }

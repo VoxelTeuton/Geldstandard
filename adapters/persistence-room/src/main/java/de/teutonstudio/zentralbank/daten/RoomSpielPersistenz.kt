@@ -11,7 +11,14 @@ class RoomSpielPersistenz private constructor(
     val legacyTabellenSpeicher: ZentralbankSpeicher,
 ) {
     companion object {
-        fun oeffnen(context: Context): RoomSpielPersistenz {
+        // Menü und Netzwerk müssen dieselben Room-Änderungsmeldungen erhalten.
+        @Volatile private var instanz: RoomSpielPersistenz? = null
+
+        fun oeffnen(context: Context): RoomSpielPersistenz = instanz ?: synchronized(this) {
+            instanz ?: erstellen(context).also { instanz = it }
+        }
+
+        private fun erstellen(context: Context): RoomSpielPersistenz {
             val datenbank = AppDatabase.oeffnen(context)
             return RoomSpielPersistenz(
                 spielAblage = RaumSpielAblage(datenbank),

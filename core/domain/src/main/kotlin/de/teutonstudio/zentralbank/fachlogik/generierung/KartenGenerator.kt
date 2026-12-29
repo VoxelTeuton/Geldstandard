@@ -17,7 +17,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.kanten
 import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import kotlin.math.roundToInt
 
-const val AKTUELLE_KARTEN_GENERATOR_VERSION = 2
+const val AKTUELLE_KARTEN_GENERATOR_VERSION = 3
 
 enum class KartenGeneratorProfil {
     AUSGEWOGEN,
@@ -233,6 +233,7 @@ class KartenGenerator {
                 }
             }.toSet()
         verteileArt(VorkommensArt.WASSEROEL, kuestenwasser, 2)
+        verteileArt(VorkommensArt.GOLD, gebirge, 4)
 
         return vorlage.copy(
             vorkommen = ergebnis.sortedWith(
@@ -282,7 +283,7 @@ fun stabilerKartenSeed(text: String): Long {
     return hash
 }
 
-private data class ProfilParameter(
+internal data class ProfilParameter(
     val landProzent: Int,
     val landKeime: Int,
     val waldProzent: Int,
@@ -292,7 +293,7 @@ private data class ProfilParameter(
     val rohstoffFaktorProzent: Int,
 )
 
-private fun KartenGeneratorProfil.parameter(): ProfilParameter = when (this) {
+internal fun KartenGeneratorProfil.parameter(): ProfilParameter = when (this) {
     KartenGeneratorProfil.AUSGEWOGEN -> ProfilParameter(76, 3, 25, 22, 12, 10, 100)
     KartenGeneratorProfil.KONTINENT -> ProfilParameter(84, 1, 24, 20, 12, 8, 100)
     KartenGeneratorProfil.INSELREICH -> ProfilParameter(62, 7, 24, 18, 10, 12, 100)
@@ -305,7 +306,7 @@ private fun seedFuerVersuch(seed: Long, versuch: Int): Long =
 
 private fun seedKennung(seed: Long): String = if (seed < 0) "n${seed.toString().removePrefix("-")}" else seed.toString()
 
-private fun <T> List<T>.zufaelligeReihenfolge(zufall: Zufallsquelle): List<T> {
+internal fun <T> List<T>.zufaelligeReihenfolge(zufall: Zufallsquelle): List<T> {
     val werte = toMutableList()
     for (index in werte.lastIndex downTo 1) {
         val tausch = zufall.naechsteGanzzahl(index + 1)

@@ -116,20 +116,21 @@ class LotsenbuchtTest {
         plane(SpielAktion.MitAuslandHandeln(ich, STAHL, 1, preis, art))
     }
 
-    @Test fun baeckerImAussenringVerbrauchtZweiNahrungAusDemLager() {
+    @Test fun baeckerImAussenringDecktDenBedarfMitEinemLauf() {
         val aussen = KartenFeld(0, -9, DreieckHaelfte.UNTEN)
         val spiel = gruendung(baecker = aussen)
         val bereich = spiel.planAuswertung(ich)!!.verlauf!!.bereiche.single()
         assertEquals(1, bereich.laufgrenzen.single { it.feld == aussen }.maximum)
-        assertEquals(2, bereich.pflichten.single().bedarf[NAHRUNG])
-        assertEquals(4, bereich.ende.rohstoffe[NAHRUNG])
+        assertTrue(bereich.pflichten.single().bedarf.isEmpty())
+        assertEquals(6, bereich.ende.rohstoffe[NAHRUNG])
         assertEquals(2, bereich.ende.rohstoffe[GETREIDE])
     }
 
     private fun ersteMinen() = gruendung().apply {
         val bereich = planAuswertung(ich)!!.verlauf!!.bereiche.single()
         assertTrue(bereich.pflichten.single().bedarf.isEmpty())
-        assertEquals(3, bereich.laufgrenzen.count { it.benutzt == 3 && it.maximum == 3 })
+        assertEquals(2, bereich.laufgrenzen.count { it.typ in setOf(WINDMUEHLE, BAECKER) && it.benutzt == 1 && it.maximum == 3 })
+        assertEquals(1, bereich.laufgrenzen.count { it.benutzt == 3 && it.maximum == 3 })
         assertEquals(6, bestand(NAHRUNG))
         assertEquals(6, bestand(KOHLE))
         assertEquals(9, bestand(BRETTER))
@@ -254,6 +255,7 @@ class LotsenbuchtTest {
         for (runde in 4..kaiRunde + 4) {
             assertEquals(runde, zustand.rundenzähler)
             verarbeite(brenner, 2)
+            if (runde <= 8) verarbeite(stahlwerk, if (runde == 8 && !mitHandel) 1 else 2)
             if (mitHandel) finanzierung(runde)
             if (runde == 4) bau(viehhof, VIEHHOF)
             if (runde == metzgerRunde) bau(metzger, METZGER)
@@ -263,7 +265,6 @@ class LotsenbuchtTest {
             if (runde > oelStart) verarbeite(raffinerie, if (runde >= kaiRunde + 3) 2 else 1)
             when (runde - kaiRunde) {
                 0 -> {
-                    verarbeite(stahlwerk, if (mitHandel) 2 else 1)
                     plane(SpielAktion.EckGebaeudeBauen(ich, kai, EckGebaeudeTyp.HAFEN))
                     plane(SpielAktion.FrachtschiffBauen(ich, kai))
                 }
@@ -291,7 +292,6 @@ class LotsenbuchtTest {
                         assertEquals(Geld.cent(850), zustand.marktpreise[STAHL])
                         assertEquals(Basispunkte(15), zustand.rundenwerte.last().preisinflation)
                         assertEquals(Basispunkte.NULL, zustand.leitzins)
-                        verarbeite(stahlwerk, 1)
                         exportiereStahl()
                     }
                 }
@@ -301,9 +301,8 @@ class LotsenbuchtTest {
                 assertEquals(1, vorschauZustand.karte!!.belegung.seewege.size)
                 assertEquals(2, AussenhandelsAuswertung.hafenpunkte(vorschauZustand, ich))
             }
-            for (rest in LagerAuswertung.ueberschuesse(vorschauZustand, ich)) {
-                plane(SpielAktion.LagerAktion.UeberschussBehandeln(ich, rest.standort, emptyMap(), rohstoffe(STAMM to rest.menge)))
-            }
+            platzSchaffen()
+            assertTrue(LagerAuswertung.ueberschuesse(vorschauZustand, ich).isEmpty())
             if (runde == kaiRunde + 4) plane(SpielAktion.ZugBeenden) else rundenwechsel()
         }
         assertNull(zustand.ergebnis)

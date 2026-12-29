@@ -14,7 +14,7 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
     fun hostVeroeffentlichen(
         spielId: Long,
         port: Int,
-        name: String = "Fiatstandard Spiel $spielId",
+        name: String = "Geldstandard Spiel $spielId",
         beiFehler: (String) -> Unit = {},
     ) = veroeffentlichen(
         port = port,
@@ -91,7 +91,7 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
                             name = aufgeloest.attributes["name"]
                                 ?.toString(StandardCharsets.UTF_8)
                                 ?.takeIf(String::isNotBlank)
-                                ?: aufgeloest.serviceName,
+                                ?: anzeigename(aufgeloest.serviceName),
                         ),
                     )
                 }
@@ -164,7 +164,7 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                beiEntfernt(serviceInfo.serviceName)
+                beiEntfernt(anzeigename(serviceInfo.serviceName))
             }
 
             override fun onDiscoveryStopped(serviceType: String) = Unit
@@ -200,8 +200,12 @@ class WlanSpielEntdeckung(context: Context) : AutoCloseable {
     }
 
     companion object {
+        // Ältere Clients erkennen Lobbys ohne TXT-Attribute am bisherigen Dienstnamen.
         const val DIENST_TYP = "_fiatstandard._tcp."
         private const val LOBBY_NAME_PREFIX = "Fiatstandard-Lobby-"
+
+        private fun anzeigename(dienstname: String): String =
+            lobbyIdAusDienstnamen(dienstname)?.let { "Geldstandard-Lobby-$it" } ?: dienstname
 
         private fun lobbyIdAusDienstnamen(name: String): String? =
             name.removePrefix(LOBBY_NAME_PREFIX)

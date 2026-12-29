@@ -153,7 +153,7 @@ object ZahlungsfaehigkeitsAuswertung {
                 }
             }
             // Der größte zulässige Nennwert umfasst auch kleinere Finanzierungen.
-            val grenze = MarktAuswertung.spielerMarktwert(s, id).geteiltDurch(10)
+            val grenze = AnleihenAuswertung.bankMarktwert(s, id).geteiltDurch(10)
             if (grenze > Geld.NULL && AnleihenAuswertung.freieGeschaeftsbankPlaetze(s, id) > 0) {
                 add(de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.AnleiheEmittieren(id, grenze, s.leitzins.wert, 1))
             }

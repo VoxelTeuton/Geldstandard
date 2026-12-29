@@ -1,0 +1,7 @@
+PeerJS 1.5.5
+https://registry.npmjs.org/peerjs/-/peerjs-1.5.5.tgz
+package/dist/peerjs.min.js
+
+Die Bibliothek wird lokal aus dem APK geladen. Die App überschreibt die
+PeerJS-Standardliste der ICE-Server in direkt.js. Lizenzen stehen in
+PeerJS-LICENSE.txt und PeerJS-Notices.txt.

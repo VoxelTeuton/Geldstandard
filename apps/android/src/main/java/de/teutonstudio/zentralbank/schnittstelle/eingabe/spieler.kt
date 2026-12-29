@@ -64,7 +64,11 @@ internal fun SpielerEinrichtung(entwurf: SpielanlageEntwurf) {
                     }, style = MaterialTheme.typography.bodyMedium)
                 } else {
                     GastgeberFeld("Lobbyname", host.lobbyName) { host.lobbyName = it }
-                    Text("Ab drei Spielern könnt ihr starten. Mitspieler wählen beim Beitritt ihren Namen und ihre Farbe.")
+                    Text("Ab drei Spielern könnt ihr starten. In der Lobby kannst du Bots ergänzen und über das Internet einladen.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(host.wlanFreigabe, { host.wlanFreigabe = it })
+                        Text("Im lokalen Netzwerk anbieten")
+                    }
                 }
             }
         }
@@ -184,7 +188,7 @@ private fun SpielerZeile(index: Int, platz: Spielerplatz, fehler: String?) {
     }
 }
 
-private fun BotProfil.bezeichnung() = when (this) {
+internal fun BotProfil.bezeichnung() = when (this) {
     BotProfil.VORSICHTIG -> "Vorsichtig"
     BotProfil.WIRTSCHAFTSORIENTIERT -> "Wirtschaftsorientiert"
     BotProfil.AGGRESSIV -> "Aggressiv"

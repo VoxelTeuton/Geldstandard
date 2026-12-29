@@ -1,7 +1,5 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material3.TextButton
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,24 +48,27 @@ import de.teutonstudio.zentralbank.daten.karten.KartenReferenzMetadaten
 import de.teutonstudio.zentralbank.daten.karten.MAX_REFERENZ_BREITE
 import de.teutonstudio.zentralbank.daten.karten.MIN_REFERENZ_BREITE
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGenerator
+import de.teutonstudio.zentralbank.fachlogik.kapitel.mitStartregionen
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGeneratorKonfiguration
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenGeneratorProfil
 import de.teutonstudio.zentralbank.fachlogik.generierung.VorkommensDichte
-import de.teutonstudio.zentralbank.fachlogik.modell.KARTEN_FORMAT_VERSION_MIT_VORKOMMEN
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.GelaendeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
+import de.teutonstudio.zentralbank.fachlogik.modell.kugelnetz
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenAusrichtung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHimmelsmodus
 import de.teutonstudio.zentralbank.fachlogik.modell.RohstoffVorkommen
-import de.teutonstudio.zentralbank.fachlogik.modell.Spezialfeld
-import de.teutonstudio.zentralbank.fachlogik.modell.SpezialfeldTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
-import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
-import de.teutonstudio.zentralbank.fachlogik.modell.ecken
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import java.util.UUID
+import java.io.File
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -84,10 +85,12 @@ internal enum class KartenWerkzeug(val beschriftung: String) {
     GEBIRGE("Gebirge"),
     WUESTE("Wüste"),
     SUMPF("Sumpf"),
+    EIS("Eis"),
     WASSEROEL("Wasseröl"),
     ROHOEL("Öl"),
     EISENERZ("Eisen"),
     KOHLE("Kohle"),
+    GOLD("Gold"),
     LEHM("Lehm"),
     VORKOMMEN_ENTFERNEN("Vorkommen entfernen"),
     TEICH("Teich"),
@@ -95,7 +98,8 @@ internal enum class KartenWerkzeug(val beschriftung: String) {
 }
 
 @Composable
-fun KartenEditorDialog(
+internal fun EditorSitzung(
+    geladen: EditorEntwurf?,
     ausgangsvorlage: KartenVorlage,
     ablage: KartenAblage,
     beiAbbruch: () -> Unit,
@@ -104,16 +108,30 @@ fun KartenEditorDialog(
     val verlauf = remember(ausgangsvorlage) { mutableStateListOf(ausgangsvorlage) }
     var verlaufIndex by remember(ausgangsvorlage) { mutableIntStateOf(0) }
     val entwurf = verlauf[verlaufIndex]
-    var name by remember(ausgangsvorlage) { mutableStateOf(ausgangsvorlage.name) }
-    var werkzeugeOffen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    var polAuswahl by remember { mutableStateOf(false) }
-    var werkzeug by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(KartenWerkzeug.EBENE) }
+    val start = remember { geladen?.stand ?: EditorStand(ausgangsvorlage.name) }
+    var name by remember { mutableStateOf(start.name) }
+    var werkzeugeOffen by remember { mutableStateOf(start.leiste) }
+    var polAuswahl by remember { mutableStateOf(start.pol) }
+    var werkzeug by remember { mutableStateOf(start.werkzeug) }
+    var modus by remember { mutableStateOf(start.modus) }
+    var rahmen by remember { mutableStateOf(start.rahmen) }
+    var saat by remember { mutableStateOf(start.saat) }
+    var warnung by remember { mutableStateOf(false) }
+    var geaendert by remember { mutableStateOf(geladen != null || ausgangsvorlage.id.startsWith("entwurf-")) }
+    val schreiber = remember {
+        EntwurfsSchreiber(geladen?.datei ?: EntwurfsDatei(File(ablage.editorVerzeichnis, UUID.randomUUID().toString())))
+    }
+    DisposableEffect(schreiber) { onDispose { schreiber.schliessen() } }
+    val vorschau = rahmenVorschau(entwurf, rahmen)
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
     var wirdGespeichert by remember { mutableStateOf(false) }
     var referenzWirdGeladen by remember(ausgangsvorlage) { mutableStateOf(true) }
     var referenzBild by remember(ausgangsvorlage) { mutableStateOf<ImageBitmap?>(null) }
-    var referenzAusrichten by remember(ausgangsvorlage) { mutableStateOf(false) }
-    val draufsichtStatus = rememberKartenDraufsichtStatus()
+    var referenzAusrichten by remember { mutableStateOf(start.ausrichten) }
+    var bildFehlt by remember { mutableStateOf(false) }
+    val kugelkamera = rememberBetrachtungsTransformationsStatus(start.blick)
+    val draufsichtStatus = rememberKartenDraufsichtStatus(start.flach)
+    val blick = editorBlick(draufsichtStatus, kugelkamera)
     val referenzStatus = remember(ausgangsvorlage) { KartenReferenzEditorStatus() }
     val bauHimmel = remember { HimmelsDarstellung.fuerUhrzeit(12f) }
     val scope = rememberCoroutineScope()
@@ -133,9 +151,10 @@ fun KartenEditorDialog(
                     importierteReferenz = referenz
                     referenz to referenz.bildDatei.ladeReferenzImageBitmap()
                 }.onSuccess { (referenz, bild) ->
-                    ablage.referenzEntwurfVerwerfen(referenzStatus.referenz)
+                    bildFehlt = false
                     referenzStatus.setze(referenz)
                     referenzBild = bild
+                    modus = EditorModus.EINZELN
                     referenzAusrichten = true
                     referenzWirdGeladen = false
                 }.onFailure { fehler ->
@@ -153,30 +172,106 @@ fun KartenEditorDialog(
             return@LaunchedEffect
         }
         runCatching {
-            val referenz = ablage.referenzLaden(ausgangsvorlage.id)
+            val referenz = if (geladen == null) ablage.referenzLaden(ausgangsvorlage.id) else geladen.referenz()
             referenz to referenz?.bildDatei?.ladeReferenzImageBitmap()
         }.onSuccess { (referenz, bild) ->
             referenzStatus.initialisiere(referenz)
             referenzBild = bild
             referenzWirdGeladen = false
         }.onFailure { fehler ->
+            bildFehlt = true
             referenzStatus.initialisiere(null)
             referenzWirdGeladen = false
             fehlermeldung = fehler.message ?: "Referenzbild konnte nicht geladen werden."
         }
     }
 
-    fun abbrechen() {
-        ablage.referenzEntwurfVerwerfen(referenzStatus.referenz)
-        beiAbbruch()
+    if (!referenzStatus.initialisiert || wirdGespeichert) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            text = { Text(if (wirdGespeichert) "Speichert …" else "Lädt Karte …") },
+            confirmButton = { CircularProgressIndicator() },
+        )
+        return
     }
 
-    fun uebernehme(neu: KartenVorlage) {
-        if (neu == entwurf) return
+    fun stand() = EditorStand(name, werkzeug, modus, rahmen, saat, draufsichtStatus.transformation,
+        kugelkamera.transformation, referenz = referenzStatus.referenz?.metadaten,
+        ausrichten = referenzAusrichten, pol = polAuswahl, leiste = werkzeugeOffen)
+
+    fun sichern(karte: KartenVorlage, komplett: Boolean) {
+        if (wirdGespeichert) return
+        geaendert = true
+        if (bildFehlt) return
+        schreiber.sichern(karte, stand(), referenzStatus.referenz?.bildDatei, komplett)
+    }
+
+    LaunchedEffect(referenzStatus.initialisiert, bildFehlt) {
+        if (bildFehlt) return@LaunchedEffect
+        var erstes = true
+        snapshotFlow { stand() to referenzStatus.referenz?.bildDatei }.collect {
+            if (!erstes || geaendert && geladen == null) sichern(verlauf[verlaufIndex], erstes)
+            erstes = false
+        }
+    }
+
+    fun abbrechen() {
+        if (wirdGespeichert) return
+        if (geaendert) warnung = true else beiAbbruch()
+    }
+
+    fun uebernehme(neu: KartenVorlage, strich: Boolean = false) {
+        if (neu == verlauf[verlaufIndex] || wirdGespeichert) return
         while (verlauf.lastIndex > verlaufIndex) verlauf.removeAt(verlauf.lastIndex)
         verlauf += neu
         verlaufIndex = verlauf.lastIndex
+        if (strich) schreiber.strichBeendet(neu, stand(), referenzStatus.referenz?.bildDatei)
+        else sichern(neu, true)
     }
+
+    fun schliessen(manuell: Boolean) {
+        if (wirdGespeichert || referenzWirdGeladen || bildFehlt) return
+        warnung = false
+        fehlermeldung = null
+        val aktuell = verlauf[verlaufIndex]
+        val referenz = referenzStatus.referenz
+        sichern(aktuell, true)
+        wirdGespeichert = true
+        scope.launch {
+            try {
+                schreiber.warten()
+                if (manuell) {
+                    val karte = ablage.eigeneKarteSpeichern(aktuell.copy(name = name.trim()), referenz)
+                    withContext(Dispatchers.IO) { schreiber.datei.loeschen() }
+                    beiGespeichert(karte)
+                } else {
+                    ablage.referenzEntwurfVerwerfen(referenz)
+                    beiAbbruch()
+                }
+            } catch (e: Exception) {
+                wirdGespeichert = false
+                fehlermeldung = e.message ?: "Sicherung fehlgeschlagen."
+            }
+        }
+    }
+
+    val darfSpeichern = name.isNotBlank() && !wirdGespeichert && !referenzWirdGeladen &&
+        !bildFehlt && rahmen.umriss == null
+    if (warnung) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { warnung = false },
+        title = { Text("Ungespeicherte Änderungen") },
+        text = {
+            Column {
+                if (rahmen.umriss != null) Text("Die offene Vorschau bleibt im Entwurf. Vor dem manuellen Speichern bitte übernehmen oder schließen.")
+                if (name.isBlank()) Text("Zum manuellen Speichern fehlt der Kartenname.")
+                Button({ schliessen(true) }, Modifier.fillMaxWidth(), enabled = darfSpeichern) { Text("Speichern und schließen") }
+                OutlinedButton({ schliessen(false) }, Modifier.fillMaxWidth(), enabled = !referenzWirdGeladen && !bildFehlt) {
+                    Text("Entwurf behalten und schließen")
+                }
+            }
+        },
+        confirmButton = { TextButton({ warnung = false }) { Text("Weiter bearbeiten") } },
+    )
 
     SpielDialog(
         onDismissRequest = { if (!wirdGespeichert) abbrechen() },
@@ -195,13 +290,17 @@ fun KartenEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RegelwerkDialogTitel("Spielkarte – Draufsicht", RegelwerkAbschnitt.AUFBAU)
+                    Column {
+                        Text(if (entwurf.hexagon.kugel) "Kugelglobus" else "Spielkarte – Draufsicht")
+                        Text(schreiber.status, style = MaterialTheme.typography.labelSmall)
+                    }
                     TextButton(onClick = { werkzeugeOffen = !werkzeugeOffen }) {
                         Text(if (werkzeugeOffen) "Werkzeuge ausblenden" else "Werkzeuge · ${werkzeug.beschriftung}")
                     }
                 }
                 Text(
-                    "Das Dreiecksraster ist unbegrenzt. Nicht belegte Dreiecke stellen Wasser dar.",
+                    if (entwurf.hexagon.kugel) "Radius ${entwurf.hexagon.kugelnetz.radius} · ${entwurf.hexagon.anzahlFelder} Dreiecke"
+                    else "Das Dreiecksraster ist unbegrenzt. Nicht belegte Dreiecke stellen Wasser dar.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
@@ -209,42 +308,60 @@ fun KartenEditorDialog(
                     val werkzeuge: @Composable (Modifier) -> Unit = { modifier ->
                         KartenWerkzeugleiste(
                             modifier = modifier,
+                            modus = modus, beiModus = {
+                                polAuswahl = false
+                                referenzAusrichten = false
+                                modus = it
+                            },
+                            rahmen = rahmen, beiRahmen = { rahmen = it },
+                            vorschau = vorschau,
+                            beiUebernahme = {
+                                rahmen = rahmen.copy(umriss = null, entfernen = emptySet())
+                                uebernehme(it)
+                            },
+                            saat = saat, beiSaat = { saat = it },
                             name = name,
                             beiName = { name = it },
                             karte = entwurf,
                             werkzeug = werkzeug,
                             beiWerkzeug = { werkzeug = it },
-                            beiKarteGeneriert = ::uebernehme,
+                            beiKarteGeneriert = { uebernehme(it) },
                             beiHimmelsmodus = { modus ->
                                 polAuswahl = false
                                 uebernehme(entwurf.copy(ausrichtung = KartenAusrichtung(modus,
                                     entwurf.ausrichtung.polFeld.takeUnless { modus == KartenHimmelsmodus.FEST })))
                             },
-                            beiPolAuswahl = { polAuswahl = true },
-                            beiAnsichtZuruecksetzen = draufsichtStatus::zuruecksetzen,
+                            beiPolAuswahl = { modus = EditorModus.EINZELN; polAuswahl = true; referenzAusrichten = false },
+                            beiAnsichtZuruecksetzen = {
+                                if (entwurf.hexagon.kugel) kugelkamera.setze(BetrachtungsTransformation())
+                                else draufsichtStatus.setze(DraufsichtTransformation())
+                            },
                             referenz = referenzStatus.referenz,
                             referenzWirdGeladen = referenzWirdGeladen,
                             referenzAusrichten = referenzAusrichten,
                             beiReferenzAuswaehlen = { bildAuswahl.launch("image/*") },
-                            beiReferenzAusrichten = { referenzAusrichten = it },
+                            beiReferenzAusrichten = { modus = EditorModus.EINZELN; polAuswahl = false; referenzAusrichten = it },
                             beiReferenzMetadaten = { metadaten ->
                                 referenzStatus.aktualisiereMetadaten { metadaten }
                             },
                             beiReferenzEntfernen = {
-                                ablage.referenzEntwurfVerwerfen(referenzStatus.referenz)
                                 referenzStatus.setze(null)
                                 referenzBild = null
                                 referenzAusrichten = false
                             },
                             kannRueckgaengig = verlaufIndex > 0,
                             kannWiederholen = verlaufIndex < verlauf.lastIndex,
-                            beiRueckgaengig = { if (verlaufIndex > 0) verlaufIndex-- },
-                            beiWiederholen = { if (verlaufIndex < verlauf.lastIndex) verlaufIndex++ },
+                            beiRueckgaengig = { if (verlaufIndex > 0) sichern(verlauf[--verlaufIndex], true) },
+                            beiWiederholen = { if (verlaufIndex < verlauf.lastIndex) sichern(verlauf[++verlaufIndex], true) },
                         )
                     }
-                    val editor: @Composable (Modifier) -> Unit = { modifier ->
+                    val editor = rememberBeweglichesBrett { modifier ->
                         Box(modifier = modifier) {
-                            KartenEditorDraufsicht(
+                            if (entwurf.hexagon.kugel) {
+                                Spielbrett3D(remember(entwurf) { entwurf.zu3DModell() },
+                                    betrachtungsStatus = kugelkamera,
+                                    onDreieckBeruehrt = { uebernehme(entwurf.wendeWerkzeugAn(it, werkzeug)) })
+                            } else KartenEditorDraufsicht(
                                 karte = entwurf,
                                 status = draufsichtStatus,
                                 referenzStatus = referenzStatus,
@@ -262,12 +379,25 @@ fun KartenEditorDialog(
                                     } else uebernehme(entwurf.wendeWerkzeugAn(treffer, werkzeug))
                                 },
                             )
-                            SpielbrettKompass(
+                            if (modus != EditorModus.EINZELN && !polAuswahl && !referenzAusrichten &&
+                                !wirdGespeichert && !referenzWirdGeladen && !bildFehlt) {
+                                ZeichenFlaeche(entwurf.hexagon, blick, modus, werkzeug, rahmen, vorschau.ergebnis,
+                                    beiRahmen = { rahmen = it },
+                                    beiPunkten = { punkte, beginn ->
+                                        if (beginn) sichern(verlauf[verlaufIndex], !geaendert)
+                                        schreiber.malen(punkte, werkzeug, beginn)
+                                    },
+                                    beiStrich = { punkte -> uebernehme(verlauf[verlaufIndex].bemale(punkte, werkzeug), strich = true) },
+                                )
+                            }
+                            if (!entwurf.hexagon.kugel) SpielbrettKompass(
                                 himmel = bauHimmel,
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                             )
                             Text(
-                                text = if (polAuswahl) "Feld für den Pol wählen" else if (referenzAusrichten) {
+                                text = if (modus == EditorModus.MALEN) "Malen · Zwei Finger zum Navigieren"
+                                else if (modus == EditorModus.RAHMEN) "Rahmen · Zwei Finger zum Navigieren"
+                                else if (entwurf.hexagon.kugel) "Tippen zum Bearbeiten · Ziehen zum Drehen" else if (polAuswahl) "Feld für den Pol wählen" else if (referenzAusrichten) {
                                     "Referenz ausrichten · Ziehen: verschieben · Pinch: skalieren"
                                 } else {
                                     "Tippen: Karte bearbeiten · Ziehen: verschieben · Pinch: zoomen"
@@ -296,7 +426,15 @@ fun KartenEditorDialog(
                         }
                     }
                 }
-                fehlermeldung?.let { meldung ->
+                if (bildFehlt) TextButton({
+                    bildFehlt = false
+                    fehlermeldung = null
+                    referenzAusrichten = false
+                    sichern(verlauf[verlaufIndex], true)
+                }) {
+                    Text("Ohne Referenzbild weiterarbeiten")
+                }
+                (fehlermeldung ?: schreiber.fehler)?.let { meldung ->
                     Text(meldung, color = MaterialTheme.colorScheme.error)
                 }
                 Row(
@@ -309,24 +447,10 @@ fun KartenEditorDialog(
                     }
                     Button(
                         modifier = Modifier.padding(start = 8.dp),
-                        enabled = name.isNotBlank() && !wirdGespeichert && !referenzWirdGeladen,
-                        onClick = {
-                            wirdGespeichert = true
-                            fehlermeldung = null
-                            scope.launch {
-                                runCatching {
-                                    ablage.eigeneKarteSpeichern(
-                                        vorlage = entwurf.copy(name = name.trim()),
-                                        referenz = referenzStatus.referenz,
-                                    )
-                                }.onSuccess(beiGespeichert).onFailure { fehler ->
-                                    wirdGespeichert = false
-                                    fehlermeldung = fehler.message ?: "Karte konnte nicht gespeichert werden."
-                                }
-                            }
-                        },
+                        enabled = darfSpeichern,
+                        onClick = { schliessen(true) },
                     ) {
-                        Text(if (wirdGespeichert) "Speichert …" else "Als eigene Karte speichern")
+                        Text("Als eigene Karte speichern")
                     }
                 }
             }
@@ -336,6 +460,14 @@ fun KartenEditorDialog(
 
 @Composable
 private fun KartenWerkzeugleiste(
+    modus: EditorModus,
+    beiModus: (EditorModus) -> Unit,
+    rahmen: Rahmen,
+    beiRahmen: (Rahmen) -> Unit,
+    vorschau: VorschauStatus,
+    beiUebernahme: (KartenVorlage) -> Unit,
+    saat: Saat,
+    beiSaat: (Saat) -> Unit,
     modifier: Modifier,
     name: String,
     beiName: (String) -> Unit,
@@ -358,9 +490,9 @@ private fun KartenWerkzeugleiste(
     beiRueckgaengig: () -> Unit,
     beiWiederholen: () -> Unit,
 ) {
-    var generatorSeed by remember { mutableStateOf("1") }
-    var generatorProfil by remember { mutableStateOf(KartenGeneratorProfil.AUSGEWOGEN) }
-    var generatorDichte by remember { mutableStateOf(VorkommensDichte.NORMAL) }
+    val generatorSeed = saat.seed
+    val generatorProfil = saat.profil
+    val generatorDichte = saat.dichte
     val generator = remember { KartenGenerator() }
 
     Column(
@@ -382,54 +514,68 @@ private fun KartenWerkzeugleiste(
                 Text("Wiederholen")
             }
         }
-        Text(
-            "Gespeichertes Hexagon: Radius ${karte.hexagon.radius} · " +
-                "${karte.hexagon.anzahlFelder} Dreiecke",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text("Himmelsrichtungen", style = MaterialTheme.typography.titleSmall)
-        KartenHimmelsmodus.entries.forEach { modus ->
-            FilterChip(selected = modus == karte.ausrichtung.modus, onClick = { beiHimmelsmodus(modus) },
-                label = { Text(when (modus) {
-                    KartenHimmelsmodus.FEST -> "Norden oben"
-                    KartenHimmelsmodus.NORDPOL -> "Nordpol"
-                    KartenHimmelsmodus.SUEDPOL -> "Südpol"
-                }) })
-        }
-        if (karte.ausrichtung.modus != KartenHimmelsmodus.FEST) {
-            OutlinedButton(onClick = beiPolAuswahl) { Text("Pol auf Karte wählen") }
-        }
-        Text("Ansicht", style = MaterialTheme.typography.titleSmall)
-        OutlinedButton(onClick = beiAnsichtZuruecksetzen) {
-            Text("Zentrieren")
-        }
-        Text("Referenzbild", style = MaterialTheme.typography.titleSmall)
-        when {
-            referenzWirdGeladen -> Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator()
-                Text("Referenzbild wird geladen …")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((m, text) in listOf(EditorModus.EINZELN to "Einzeln", EditorModus.MALEN to "Malen", EditorModus.RAHMEN to "Rahmen")) {
+                FilterChip(modus == m, { beiModus(m) }, { Text(text) }, enabled = rahmen.umriss == null)
             }
-            referenz == null -> {
-                OutlinedButton(onClick = beiReferenzAuswaehlen) {
-                    Text("Referenzbild auswählen")
+        }
+        if (modus == EditorModus.RAHMEN) {
+            RahmenLeiste(rahmen, vorschau, beiRahmen, beiUebernahme)
+            return@Column
+        }
+        if (karte.hexagon.kugel) {
+            Text("Planetenradius ${karte.hexagon.kugelnetz.radius} · ${karte.hexagon.anzahlFelder} Dreiecke")
+            OutlinedButton(onClick = beiAnsichtZuruecksetzen) { Text("Zentrieren") }
+        } else {
+            Text(
+                "Gespeichertes Hexagon: Radius ${karte.hexagon.radius} · " +
+                    "${karte.hexagon.anzahlFelder} Dreiecke",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text("Himmelsrichtungen", style = MaterialTheme.typography.titleSmall)
+            KartenHimmelsmodus.entries.forEach { modus ->
+                FilterChip(selected = modus == karte.ausrichtung.modus, onClick = { beiHimmelsmodus(modus) },
+                    label = { Text(when (modus) {
+                        KartenHimmelsmodus.FEST -> "Norden oben"
+                        KartenHimmelsmodus.NORDPOL -> "Nordpol"
+                        KartenHimmelsmodus.SUEDPOL -> "Südpol"
+                    }) })
+            }
+            if (karte.ausrichtung.modus != KartenHimmelsmodus.FEST) {
+                OutlinedButton(onClick = beiPolAuswahl) { Text("Pol auf Karte wählen") }
+            }
+            Text("Ansicht", style = MaterialTheme.typography.titleSmall)
+            OutlinedButton(onClick = beiAnsichtZuruecksetzen) {
+                Text("Zentrieren")
+            }
+            Text("Referenzbild", style = MaterialTheme.typography.titleSmall)
+            when {
+                referenzWirdGeladen -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator()
+                    Text("Referenzbild wird geladen …")
                 }
-                Text(
-                    "Das Bild wird nur als lokale Hilfe im Baumodus verwendet.",
-                    style = MaterialTheme.typography.bodySmall,
+                referenz == null -> {
+                    OutlinedButton(onClick = beiReferenzAuswaehlen) {
+                        Text("Referenzbild auswählen")
+                    }
+                    Text(
+                        "Das Bild wird nur als lokale Hilfe im Baumodus verwendet.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                else -> ReferenzWerkzeuge(
+                    referenz = referenz,
+                    karte = karte,
+                    ausrichten = referenzAusrichten,
+                    beiAuswaehlen = beiReferenzAuswaehlen,
+                    beiAusrichten = beiReferenzAusrichten,
+                    beiMetadaten = beiReferenzMetadaten,
+                    beiEntfernen = beiReferenzEntfernen,
                 )
             }
-            else -> ReferenzWerkzeuge(
-                referenz = referenz,
-                karte = karte,
-                ausrichten = referenzAusrichten,
-                beiAuswaehlen = beiReferenzAuswaehlen,
-                beiAusrichten = beiReferenzAusrichten,
-                beiMetadaten = beiReferenzMetadaten,
-                beiEntfernen = beiReferenzEntfernen,
-            )
         }
         Text("Gelände", style = MaterialTheme.typography.titleSmall)
         FlowRow(
@@ -475,7 +621,7 @@ private fun KartenWerkzeugleiste(
         Text("Kartengenerator", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = generatorSeed,
-            onValueChange = { generatorSeed = it },
+            onValueChange = { beiSaat(saat.copy(seed = it)) },
             label = { Text("Seed") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -487,7 +633,7 @@ private fun KartenWerkzeugleiste(
             KartenGeneratorProfil.entries.forEach { profil ->
                 FilterChip(
                     selected = generatorProfil == profil,
-                    onClick = { generatorProfil = profil },
+                    onClick = { beiSaat(saat.copy(profil = profil)) },
                     label = { Text(profil.name.lowercase().replaceFirstChar(Char::uppercase)) },
                 )
             }
@@ -500,13 +646,13 @@ private fun KartenWerkzeugleiste(
             VorkommensDichte.entries.forEach { dichte ->
                 FilterChip(
                     selected = generatorDichte == dichte,
-                    onClick = { generatorDichte = dichte },
+                    onClick = { beiSaat(saat.copy(dichte = dichte)) },
                     label = { Text(dichte.name.lowercase().replaceFirstChar(Char::uppercase)) },
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(
+            if (!karte.hexagon.kugel) OutlinedButton(
                 enabled = generatorSeed.toLongOrNull() != null,
                 onClick = {
                     val seed = generatorSeed.toLongOrNull() ?: return@OutlinedButton
@@ -520,7 +666,7 @@ private fun KartenWerkzeugleiste(
                         ),
                     )
                     beiKarteGeneriert(
-                        ergebnis.vorlage.copy(
+                        ergebnis.vorlage.alsSpielkarte().mitStartregionen(7).alsVorlage().copy(
                             id = karte.id,
                             name = karte.name,
                         ),
@@ -566,116 +712,34 @@ internal fun KartenVorlage.wendeWerkzeugAn(
     treffer: DreieckTreffer,
     werkzeug: KartenWerkzeug,
 ): KartenVorlage {
-    val position = treffer.position.zuKartenFeld()
-
-    if (werkzeug == KartenWerkzeug.WASSER) {
-        val land = landNachPosition.toMutableMap().apply { remove(position) }
-        val neueFelder = land.zuSortiertenGelaendefeldern()
-        return copy(
-            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
-                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
-            gelaendefelder = neueFelder,
-            spezialfelder = spezialfelder.filterNot { spezialfeld ->
-                position in spezialfeld.positionen
-            },
-            vorkommen = vorkommen.filterNot { eintrag -> eintrag.position == position },
-        )
-    }
-
-    werkzeug.vorkommenOderNull()?.let { art ->
-        val gelaende = landNachPosition[position]
-        if (art == VorkommensArt.WASSEROEL) {
-            if (gelaende != null || !hexagon.enthaelt(position)) return this
-        } else {
-            if (gelaende == null || !art.erlaubtAuf(gelaende, formatVersion)) return this
-            if (spezialfelder.any { position in it.positionen }) return this
-        }
-        return copy(
-            formatVersion = maxOf(formatVersion, KARTEN_FORMAT_VERSION_MIT_VORKOMMEN),
-            vorkommen = vorkommen
-                .filterNot { eintrag -> eintrag.position == position }
-                .plus(RohstoffVorkommen(position, art))
-                .zuSortiertenVorkommen(),
-        )
-    }
-
-    if (werkzeug == KartenWerkzeug.VORKOMMEN_ENTFERNEN) {
-        return copy(
-            vorkommen = vorkommen.filterNot { eintrag -> eintrag.position == position },
-        )
-    }
-
-    if (werkzeug == KartenWerkzeug.SPEZIAL_ENTFERNEN) {
-        return copy(
-            spezialfelder = spezialfelder.filterNot { spezialfeld ->
-                position in spezialfeld.positionen
-            },
-        )
-    }
-
-    if (werkzeug == KartenWerkzeug.TEICH) {
-        val mittelpunkt = position.ecken().getOrNull(treffer.naechsteEcke) ?: return this
-        val spezialfeld = Spezialfeld(SpezialfeldTyp.TEICH, mittelpunkt)
-        val positionen = angrenzendeFelder(mittelpunkt)
-        if (positionen.size != 6) return this
-
-        val land = landNachPosition.toMutableMap()
-        positionen.forEach { spezialPosition ->
-            land.putIfAbsent(spezialPosition, GelaendeTyp.EBENE)
-        }
-        val neueFelder = land.zuSortiertenGelaendefeldern()
-        val neueSpezialfelder = spezialfelder
-            .filter { vorhanden -> vorhanden.positionen.none(positionen::contains) }
-            .plus(spezialfeld)
-            .sortedWith(
-                compareBy<Spezialfeld> { it.mittelpunkt.y }
-                    .thenBy { it.mittelpunkt.x },
-            )
-        return copy(
-            hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
-                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
-            gelaendefelder = neueFelder,
-            spezialfelder = neueSpezialfelder,
-            vorkommen = vorkommen.filterNot { eintrag -> eintrag.position in positionen },
-        )
-    }
-
-    val gelaende = requireNotNull(werkzeug.gelaendeOderNull())
-    val vorhandenesVorkommen = vorkommenAn(position)
-    if (vorhandenesVorkommen?.erlaubtAuf(gelaende, formatVersion) == false) {
-        return this
-    }
-    val land = landNachPosition.toMutableMap().apply { put(position, gelaende) }
-    val neueFelder = land.zuSortiertenGelaendefeldern()
-    return copy(
-        hexagon = hexagon.mitMindestradiusFuer(neueFelder.map(GelaendeFeld::position) +
-                vorkommen.filter { it.art == VorkommensArt.WASSEROEL }.map(RohstoffVorkommen::position) + listOfNotNull(ausrichtung.polFeld)),
-        gelaendefelder = neueFelder,
-    )
+    return bemale(listOf(Malpunkt(treffer)), werkzeug)
 }
 
-private fun KartenWerkzeug.gelaendeOderNull(): GelaendeTyp? = when (this) {
+internal fun KartenWerkzeug.gelaendeOderNull(): GelaendeTyp? = when (this) {
     KartenWerkzeug.WASSER -> null
     KartenWerkzeug.EBENE -> GelaendeTyp.EBENE
     KartenWerkzeug.WALD -> GelaendeTyp.WALD
     KartenWerkzeug.GEBIRGE -> GelaendeTyp.GEBIRGE
     KartenWerkzeug.WUESTE -> GelaendeTyp.WUESTE
     KartenWerkzeug.SUMPF -> GelaendeTyp.SUMPF
+    KartenWerkzeug.EIS -> GelaendeTyp.EIS
     KartenWerkzeug.ROHOEL,
     KartenWerkzeug.WASSEROEL,
     KartenWerkzeug.EISENERZ,
     KartenWerkzeug.KOHLE,
+    KartenWerkzeug.GOLD,
     KartenWerkzeug.LEHM,
     KartenWerkzeug.VORKOMMEN_ENTFERNEN,
     KartenWerkzeug.TEICH,
     KartenWerkzeug.SPEZIAL_ENTFERNEN -> null
 }
 
-private fun KartenWerkzeug.vorkommenOderNull(): VorkommensArt? = when (this) {
+internal fun KartenWerkzeug.vorkommenOderNull(): VorkommensArt? = when (this) {
     KartenWerkzeug.WASSEROEL -> VorkommensArt.WASSEROEL
     KartenWerkzeug.ROHOEL -> VorkommensArt.ROHOEL
     KartenWerkzeug.EISENERZ -> VorkommensArt.EISENERZ
     KartenWerkzeug.KOHLE -> VorkommensArt.KOHLE
+    KartenWerkzeug.GOLD -> VorkommensArt.GOLD
     KartenWerkzeug.LEHM -> VorkommensArt.LEHM
     else -> null
 }
@@ -686,7 +750,8 @@ private fun KartenWerkzeug.istGelaendeWerkzeug(): Boolean = when (this) {
     KartenWerkzeug.WALD,
     KartenWerkzeug.GEBIRGE,
     KartenWerkzeug.WUESTE,
-    KartenWerkzeug.SUMPF -> true
+    KartenWerkzeug.SUMPF,
+    KartenWerkzeug.EIS -> true
     else -> false
 }
 
@@ -695,6 +760,7 @@ private fun KartenWerkzeug.istVorkommensWerkzeug(): Boolean = when (this) {
     KartenWerkzeug.WASSEROEL,
     KartenWerkzeug.EISENERZ,
     KartenWerkzeug.KOHLE,
+    KartenWerkzeug.GOLD,
     KartenWerkzeug.LEHM,
     KartenWerkzeug.VORKOMMEN_ENTFERNEN -> true
     else -> false
@@ -813,7 +879,7 @@ private fun Float.anzeigeWert(): String = when {
     else -> ((this * 100).roundToInt() / 100f).toString()
 }
 
-private fun Map<KartenFeld, GelaendeTyp>.zuSortiertenGelaendefeldern(): List<GelaendeFeld> =
+internal fun Map<KartenFeld, GelaendeTyp>.zuSortiertenGelaendefeldern(): List<GelaendeFeld> =
     entries
         .sortedWith(
             compareBy<Map.Entry<KartenFeld, GelaendeTyp>> { it.key.zeile }
@@ -822,7 +888,7 @@ private fun Map<KartenFeld, GelaendeTyp>.zuSortiertenGelaendefeldern(): List<Gel
         )
         .map { (position, gelaende) -> GelaendeFeld(position, gelaende) }
 
-private fun List<RohstoffVorkommen>.zuSortiertenVorkommen(): List<RohstoffVorkommen> =
+internal fun List<RohstoffVorkommen>.zuSortiertenVorkommen(): List<RohstoffVorkommen> =
     sortedWith(
         compareBy<RohstoffVorkommen> { it.position.zeile }
             .thenBy { it.position.spalte }

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.fachlogik.auswertung
 
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelsicht
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 
@@ -33,6 +34,10 @@ object BeobachtungsAuswertung {
         mitLagerplan: Boolean = false,
     ): SpielBeobachtung {
         require(zustand.spieler.any { it.id == spieler }) { "Unbekannter Spieler: ${spieler.wert}." }
+        if (zustand.kapitel != null) {
+            val sicht = zustand.kapitelsicht(spieler)
+            return fuerSpieler(sicht.copy(kapitel = null), spieler).copy(kapitelspiel = sicht, regelVersion = zustand.regelVersion)
+        }
         val karte = zustand.karte
         val netzKarte = zustand.karteMitHandelswegen()
         val handelslinien = karte?.belegung?.kanten.orEmpty().sortedWith(compareBy({ it.position.anfang }, { it.position.ende }))
@@ -232,6 +237,7 @@ object BeobachtungsAuswertung {
             ausgeschieden = spieler.id in zustand.ausgeschiedeneSpieler,
             amZug = zustand.aktiverSpieler == spieler.id,
             marktwert = bewertung.bekannterWert,
+            marktwertZuZugbeginn = zustand.zugStatus?.takeIf { it.spieler == spieler.id }?.marktwertZuZugbeginn,
             marktwertFehlendePreise = bewertung.fehlendePreise,
             rohstoffe = Rohstoff.entries.map {
                 RohstoffBestandBeobachtung(it, spieler.rohstoffe.getOrDefault(it, 0))
@@ -379,7 +385,7 @@ object BeobachtungsAuswertung {
                 compareBy({ it.mittelpunkt }, { it.typ.name }),
             ),
             eckBauwerke = karte.belegung.ecken.sortedBy { it.position }.map {
-                EckBauwerkBeobachtung(it.position, it.typ, it.besitzer, it.zustand)
+                EckBauwerkBeobachtung(it.position, it.typ, it.besitzer, it.zustand, it.fuhrpark)
             },
             handelslinien = handelslinien.map { HandelslinieBeobachtung(it.position, it.erbautVon, it.zustand) },
             feldAnlagen = karte.belegung.felder.sortedWith(

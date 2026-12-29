@@ -53,7 +53,7 @@ class BauwerkInfoSammlungLastTest {
             compose.onNodeWithText("19980 von 20000").assertIsDisplayed()
             compose.onNodeWithText("19980 Truppen bewegen").performClick()
             compose.runOnIdle { assertEquals(truppen.take(19980), bewegt); assertEquals(start, gepruefterStart) }
-            val liste = compose.onNodeWithContentDescription("Angeheftete Objektdetails")
+            val liste = compose.onNodeWithContentDescription("Angeheftete Strategiehinweise")
             liste.performScrollToIndex(999)
             compose.onNodeWithText("Objekt 999").assertIsDisplayed()
             liste.performScrollToIndex(0)
@@ -105,10 +105,10 @@ class BauwerkInfoSammlungLastTest {
                     Modifier.fillMaxSize())
             }
         } }
-        compose.onNodeWithText("1000 Objektdetails").assertIsDisplayed()
+        compose.onNodeWithText("1000 Strategiehinweise").assertIsDisplayed()
         compose.onNodeWithText("−").performClick()
         compose.onNodeWithText("9 von 10").assertIsDisplayed()
-        val liste = compose.onNodeWithContentDescription("Angeheftete Objektdetails")
+        val liste = compose.onNodeWithContentDescription("Angeheftete Strategiehinweise")
         liste.performScrollToNode(hasText("Objekt 999"))
         compose.onNodeWithText("Objekt 0").assertDoesNotExist()
         compose.onNodeWithText("Aufwerten").performClick()
@@ -118,7 +118,7 @@ class BauwerkInfoSammlungLastTest {
         compose.onNodeWithText("9 von 10").assertIsDisplayed()
         compose.onNodeWithText("9 Truppen bewegen").performClick()
         compose.runOnIdle { assertEquals(truppen.take(9), bewegt); ziele = listOf(alle.first()) }
-        compose.onNodeWithContentDescription("Angeheftete Objektdetails").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Angeheftete Strategiehinweise").assertDoesNotExist()
         compose.onNodeWithText("9 von 10").assertIsDisplayed()
         compose.runOnIdle { ziele = alle }
         compose.onNodeWithText("9 von 10").assertIsDisplayed()

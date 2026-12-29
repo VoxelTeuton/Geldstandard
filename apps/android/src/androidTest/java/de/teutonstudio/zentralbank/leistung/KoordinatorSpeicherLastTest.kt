@@ -160,7 +160,7 @@ class KoordinatorSpeicherLastTest {
                 assertEquals(ereignisse, gespeichert.ereignisse.take(50000))
                 val vorBeenden = gespeichert.sitzung()
                 tippe("Schließen")
-                tippe("Mehr")
+                tippe(if (sichtbar("Mehr")) "Mehr" else "Partie")
                 tippe("Spielstand beenden")
                 warte { sichtbar("Spielstände") }
                 laden(id)
@@ -170,7 +170,7 @@ class KoordinatorSpeicherLastTest {
                 val nachLaden = runBlocking(Dispatchers.IO) { requireNotNull(ablage.spielLaden(id)) }
                 assertEquals(vorBeenden.fachEreignisse, nachLaden.sitzung().fachEreignisse)
                 tippe("Schließen")
-                tippe("Mehr")
+                tippe(if (sichtbar("Mehr")) "Mehr" else "Partie")
                 tippe("Spielstand beenden")
                 warte { sichtbar("Spielstände") }
             }
@@ -188,7 +188,7 @@ class KoordinatorSpeicherLastTest {
         tippe("Spielstände")
         warte { sichtbar("Spielnummer: $id") }
         tippe("Spielnummer: $id")
-        warte { sichtbar("Im WLAN fortsetzen") }
+        warte { sichtbar("Als Netzwerkpartie fortsetzen") }
         tippe("Weiter")
         tippe("Bots")
     }

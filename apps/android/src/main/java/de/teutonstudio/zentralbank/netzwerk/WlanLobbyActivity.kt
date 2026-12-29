@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.netzwerk
 
 import android.content.Intent
+import de.teutonstudio.zentralbank.schnittstelle.eingabe.bezeichnung
+import de.teutonstudio.zentralbank.fachlogik.modell.BotProfil
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,8 +48,7 @@ import de.teutonstudio.zentralbank.schnittstelle.kategorien.Gastgeber
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.PartieEinrichtung
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageEntwurf
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielanlageSeite
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkRahmen
+import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogRahmen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,7 +61,7 @@ class WlanSpielErstellenActivity : AppCompatActivity() {
         setContent {
             CZBOracleRechnerTheme {
                 val zustand by WlanLobbyLaufzeit.zustand.collectAsState()
-                RegelwerkRahmen(RegelwerkAbschnitt.AUFBAU) {
+                KatalogRahmen {
                     WlanSpielErstellenBildschirm(zustand = zustand, beiZurueck = ::finish)
                 }
             }
@@ -76,7 +77,7 @@ class WlanSpielBeitretenActivity : AppCompatActivity() {
         setContent {
             CZBOracleRechnerTheme {
                 val zustand by WlanLobbyLaufzeit.zustand.collectAsState()
-                RegelwerkRahmen(RegelwerkAbschnitt.GERAETE_UND_FORTSETZUNG) {
+                KatalogRahmen {
                     WlanSpielBeitretenBildschirm(zustand = zustand, beiZurueck = ::finish)
                 }
             }
@@ -110,6 +111,7 @@ internal class WlanGruendungViewModel : ViewModel() {
                     spielerName = host.name.trim(),
                     passwort = host.passwort,
                     farbe = host.farbe.name,
+                    wlanFreigabe = host.wlanFreigabe,
                 )
                 val ergebnis = WlanLobbyLaufzeit.zustand.value
                 fehler = ergebnis.fehler
@@ -146,7 +148,7 @@ private fun WlanSpielErstellenBildschirm(
     val context = LocalContext.current
     val anfrage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), gruendung::berechtigung)
     PartieEinrichtung(gruendung.entwurf, beiZurueck, gruendung.fehler) {
-        if (ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) == PackageManager.PERMISSION_GRANTED) {
+        if (!gruendung.host.wlanFreigabe || ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) == PackageManager.PERMISSION_GRANTED) {
             gruendung.berechtigung(true)
         } else {
             anfrage.launch(WLAN_BERECHTIGUNG)
@@ -165,8 +167,18 @@ private fun WlanSpielBeitretenBildschirm(
     var name by remember { mutableStateOf("") }
     var passwort by remember { mutableStateOf("") }
     var farbe by remember { mutableStateOf(SpielerFarbe.ORANGE) }
+    var auswahl by remember { mutableStateOf<Beitritt?>(null) }
     var manuellerHost by remember { mutableStateOf("") }
     var manuellerPort by remember { mutableStateOf("") }
+    var einladung by remember { mutableStateOf("") }
+
+    fun verbinden(host: String, port: Int) {
+        scope.launch {
+            if (WlanLobbyLaufzeit.manuellBeitreten(host, port, name, passwort, farbe.name, auswahl?.stand?.partie)) {
+                context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
+            }
+        }
+    }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
         if (zustand.sitzung == null) return@LaunchedEffect
@@ -177,7 +189,7 @@ private fun WlanSpielBeitretenBildschirm(
     }
 
     if (zustand.sitzung != null && zustand.lobby != null) {
-        LobbyBildschirm(zustand = zustand, istHost = false, beiZurueck = beiZurueck)
+        LobbyBildschirm(zustand = zustand, istHost = zustand.host != null, beiZurueck = beiZurueck)
         return
     }
 
@@ -188,19 +200,40 @@ private fun WlanSpielBeitretenBildschirm(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Text("Eigenes Spielerprofil", style = MaterialTheme.typography.titleLarge) }
-            item { Eingabe("Spielername", name) { name = it } }
+            item {
+                GespeicherteTeilnahmen(auswahl) { neu ->
+                    auswahl = neu
+                    name = neu?.namen?.firstOrNull().orEmpty()
+                    passwort = ""
+                }
+            }
+            val teilnahme = auswahl
+            if (teilnahme == null) {
+                item { Text("Eigenes Spielerprofil", style = MaterialTheme.typography.titleLarge) }
+                item { Eingabe("Spielername", name) { name = it } }
+            } else item {
+                Text("Spiel ${teilnahme.stand.spielId} · Runde ${teilnahme.stand.runde} · ${teilnahme.stand.partie.take(8)}",
+                    style = MaterialTheme.typography.titleLarge)
+                Text("Gespeicherter Platz · $name")
+            }
             item {
                 OutlinedTextField(
                     value = passwort,
                     onValueChange = { passwort = it },
                     label = { Text("Passwort") },
-                    supportingText = { Text("Identifiziert deinen Spieler bei Wiederverbindung und späterer Fortsetzung.") },
+                    supportingText = { Text("Für eine neue Lobby erforderlich. Bei Spielständen ohne Passwort leer lassen.") },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            item { FarbAuswahl(farbe) { farbe = it } }
+            if (teilnahme == null) item { FarbAuswahl(farbe) { farbe = it } }
+            item { DirektBeitritt(name.isNotBlank()) { verbinden(it, 1) } }
+            item {
+                Eingabe("Optionale Relay-Einladung", einladung) { einladung = it.trim() }
+                Button(onClick = { verbinden(einladung, 443) },
+                    enabled = name.isNotBlank() && einladung.startsWith("https://") && "#partie=" in einladung
+                ) { Text("Per Relay beitreten") }
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -214,7 +247,7 @@ private fun WlanSpielBeitretenBildschirm(
 
             item {
                 BluetoothAuswahl { host ->
-                    scope.launch { WlanLobbyLaufzeit.manuellBeitreten(host, 1, name, passwort, farbe.name) }
+                    verbinden(host, 1)
                 }
             }
             item { Text("Manuell beitreten", style = MaterialTheme.typography.titleMedium) }
@@ -240,19 +273,9 @@ private fun WlanSpielBeitretenBildschirm(
             item {
                 Button(
                     onClick = {
-                        berechtigung {
-                            scope.launch {
-                                WlanLobbyLaufzeit.manuellBeitreten(
-                                    host = manuellerHost,
-                                    port = requireNotNull(manuellerPort.toIntOrNull()),
-                                    spielerName = name,
-                                    passwort = passwort,
-                                    farbe = farbe.name,
-                                )
-                            }
-                        }
+                        berechtigung { verbinden(manuellerHost, manuellerPort.toInt()) }
                     },
-                    enabled = name.isNotBlank() && passwort.isNotBlank() &&
+                    enabled = name.isNotBlank() &&
                         manuellerHost.isNotBlank() && manuellerPortGueltig,
                 ) { Text("Mit IP und Port beitreten") }
             }
@@ -261,10 +284,10 @@ private fun WlanSpielBeitretenBildschirm(
                 item { Text("Keine offene Lobby und kein fortgesetztes WLAN-Spiel gefunden.") }
             }
 
-            if (zustand.gefundeneLobbys.isNotEmpty()) {
+            if (teilnahme == null && zustand.gefundeneLobbys.isNotEmpty()) {
                 item { Text("Neue Spiele", style = MaterialTheme.typography.titleLarge) }
             }
-            items(zustand.gefundeneLobbys) { lobby ->
+            if (teilnahme == null) items(zustand.gefundeneLobbys) { lobby ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -302,8 +325,7 @@ private fun WlanSpielBeitretenBildschirm(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    WlanLobbyLaufzeit.laufendemSpielBeitreten(spiel, name, passwort)
-                                    if (WlanMehrspielerLaufzeit.zustand.value.sitzung != null) {
+                                    if (WlanLobbyLaufzeit.laufendemSpielBeitreten(spiel, name, passwort, teilnahme?.stand?.partie)) {
                                         context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
                                     }
                                 }
@@ -329,32 +351,60 @@ private fun LobbyBildschirm(
     val eigenerSpieler = lobby.spieler.firstOrNull { it.id == zustand.sitzung?.spielerId }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Kopf(lobby.konfiguration.name, beiZurueck)
-        FehlerUndMeldung(zustand)
-        Text(
-            "${lobby.spieler.size}/${lobby.konfiguration.maximaleSpieler} Spieler · ${lobby.konfiguration.karte.name}",
-            style = MaterialTheme.typography.titleMedium,
-        )
         val frei = (lobby.konfiguration.maximaleSpieler - lobby.spieler.size).coerceAtLeast(0)
-        val ausstehend = lobby.spieler.filterNot { it.bereit }
-        Text("$frei frei · ${lobby.spieler.size - ausstehend.size} bereit · Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
-        if (lobby.spielId == null) {
-            val fehlen = MehrspielerLobbyDienst.MINDEST_SPIELER - lobby.spieler.size
-            Text(when {
-                fehlen > 0 -> "Noch benötigte Spieler · $fehlen"
-                ausstehend.isNotEmpty() -> "Wartet auf ${ausstehend.joinToString { it.name }}"
-                istHost -> "Alle sind bereit. Du kannst starten."
-                else -> "Alle sind bereit. Der Host startet die Partie."
-            }, style = MaterialTheme.typography.labelLarge)
+        var botAuswahl by remember { mutableStateOf(false) }
+        if (botAuswahl) {
+            SpielHinweis(
+                onDismissRequest = { botAuswahl = false },
+                title = { Text("Bot hinzufügen") },
+                text = {
+                    Column {
+                        BotProfil.entries.forEach { profil ->
+                            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                botAuswahl = false
+                                scope.launch { WlanLobbyLaufzeit.botAendern(profil) }
+                            }) { Text(profil.bezeichnung()) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { botAuswahl = false }) { Text("Abbrechen") } },
+            )
         }
-        if (zustand.host != null) {
-            BluetoothAuswahl()
-            Text("Host: ${zustand.host.adresse}:${zustand.host.port}", style = MaterialTheme.typography.bodySmall)
-        }
-
         LazyColumn(
-            modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item {
+                FehlerUndMeldung(zustand)
+                Text(
+                    "${lobby.spieler.size}/${lobby.konfiguration.maximaleSpieler} Spieler · ${lobby.konfiguration.karte.name}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (lobby.konfiguration.fairnessModus) Text("Fairness-Modus aktiv · Schnelle Expansion erhöht das Katastrophenrisiko.")
+                val ausstehend = lobby.spieler.filterNot { it.bereit }
+                Text("$frei frei · ${lobby.spieler.size - ausstehend.size} bereit · Leitzins ${basispunkteText(lobby.konfiguration.leitzinsBasispunkte)}")
+                if (lobby.spielId == null) {
+                    val fehlen = MehrspielerLobbyDienst.MINDEST_SPIELER - lobby.spieler.size
+                    Text(when {
+                        fehlen > 0 -> "Noch benötigte Spieler · $fehlen"
+                        ausstehend.isNotEmpty() -> "Wartet auf ${ausstehend.joinToString { it.name }}"
+                        istHost -> "Alle sind bereit. Du kannst starten."
+                        else -> "Alle sind bereit. Der Host startet die Partie."
+                    }, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (istHost && zustand.host != null) {
+                item {
+                    if (zustand.host.adresse != "127.0.0.1") Text("Host: ${zustand.host.adresse}:${zustand.host.port}", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (lobby.spielId == null) {
+                            Button(enabled = frei > 0, onClick = { botAuswahl = true }) { Text("Bot hinzufügen") }
+                        }
+                        WlanLobbyLaufzeit.spielHost?.let { InternetWege(it) }
+                        BluetoothAuswahl()
+                    }
+                }
+            }
             items(lobby.spieler) { spieler ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -363,11 +413,28 @@ private fun LobbyBildschirm(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(spieler.name)
-                            Text(if (spieler.id == eigenerSpieler?.id) "${spieler.farbe} · Dein Platz" else spieler.farbe)
+                            val profil = spieler.botProfil
+                            Text(when {
+                                spieler.id == eigenerSpieler?.id -> "${spieler.farbe} · Dein Platz"
+                                profil != null -> "${spieler.farbe} · ${BotProfil.valueOf(profil).bezeichnung()}"
+                                else -> spieler.farbe
+                            })
                         }
-                        Text(if (spieler.bereit) "Bereit" else "Nicht bereit")
+                        if (spieler.botProfil == null) {
+                            Text(if (spieler.bereit) "Bereit" else "Nicht bereit")
+                        } else if (istHost && lobby.spielId == null) {
+                            TextButton(onClick = { scope.launch {
+                                WlanLobbyLaufzeit.botAendern(entfernen = spieler.id)
+                            } }) { Text("Entfernen") }
+                        }
                     }
                 }
+            }
+            item {
+                TextButton(onClick = {
+                    WlanLobbyLaufzeit.verlassen()
+                    beiZurueck()
+                }) { Text(if (istHost) "Host beenden" else "Lobby verlassen") }
             }
         }
 
@@ -394,11 +461,16 @@ private fun LobbyBildschirm(
         } else {
             Text("Spiel ${lobby.spielId} wurde gestartet.", style = MaterialTheme.typography.titleLarge)
             Button(
+                enabled = zustand.spielEndpunkt != null,
                 onClick = {
-                    context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
+                    scope.launch {
+                        if (WlanLobbyLaufzeit.zurPartie()) {
+                            context.startActivity(Intent(context, WlanMehrspielerActivity::class.java))
+                        }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Zur WLAN-Spielansicht") }
+            ) { Text("Zur Partie") }
         }
     }
 }

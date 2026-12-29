@@ -85,10 +85,10 @@ class SpielbrettMeeresflaecheTest {
                         landFarbkanal > PixelFarbe.blue(landPixel) + 35 &&
                             PixelFarbe.blue(wasserPixel) > PixelFarbe.red(wasserPixel) + 35
                     } == true
-                    if (bankkarteSichtbar && sichtbar) return@forEachIndexed
+                    if (!bankkarteSichtbar && sichtbar) return@forEachIndexed
                     SystemClock.sleep(120)
                 }
-                throw AssertionError("Land, Meer oder Bankkarte im Kamerawinkel $blick verdeckt. " +
+                throw AssertionError("Land oder Meer verdeckt oder Bankkarte ungefragt offen bei $blick. " +
                     "Pixelfarben $farben, Bankkarte sichtbar: $bankkarteSichtbar")
             }
         }

@@ -11,6 +11,8 @@ import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.AktionErgebnisDto
 import de.teutonstudio.zentralbank.protokoll.ErlaubteAktionenDto
 import de.teutonstudio.zentralbank.protokoll.SpielAktionDto
+import de.teutonstudio.zentralbank.protokoll.zuDomain
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Vorgang
 import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielErstellenAnfrageDto
@@ -42,13 +44,21 @@ class SpielServerTest {
             SpielBeitretenAnfrageDto(spielerName = "Anna"),
         )
 
+        var revision = sitzung.revision
+        repeat(7) { i ->
+            val wahl = dienst.erlaubteAktionen(erstellt.spielId.toLong(), sitzung.sessionToken)
+            assertTrue(wahl.aktionen.none { it is SpielAktionDto.ZugBeenden })
+            val bau = wahl.aktionen.first { (it.zuDomain() as? SpielAktion.Kapitel)?.auftrag?.vorgang==Vorgang.BAU }
+            revision = dienst.aktionAusfuehren(erstellt.spielId.toLong(), sitzung.sessionToken,
+                AktionAusfuehrenAnfrageDto(aktion=bau, commandId="aufbau-$i", expectedRevision=revision)).revision
+        }
         val ergebnis = dienst.aktionAusfuehren(
             erstellt.spielId.toLong(),
             sitzung.sessionToken,
             AktionAusfuehrenAnfrageDto(
                 aktion = SpielAktionDto.ZugBeenden,
                 commandId = "test-1",
-                expectedRevision = sitzung.revision,
+                expectedRevision = revision,
             ),
         )
 
@@ -139,10 +149,11 @@ class SpielServerTest {
             )
             assertEquals(200, aktionenAntwort.statusCode())
             val aktionen = json.decodeFromString<ErlaubteAktionenDto>(aktionenAntwort.body())
-            val zugBeenden = aktionen.aktionen.single { it is SpielAktionDto.ZugBeenden }
+            val marktplatz = aktionen.aktionen.single()
+            assertEquals(Vorgang.BAU,(marktplatz.zuDomain() as SpielAktion.Kapitel).auftrag.vorgang)
 
             val kommando = AktionAusfuehrenAnfrageDto(
-                aktion = zugBeenden,
+                aktion = marktplatz,
                 commandId = "wlan-test-kommando",
                 expectedRevision = aktionen.revision,
             )
@@ -156,7 +167,7 @@ class SpielServerTest {
             )
             assertEquals(200, schrittAntwort.statusCode())
             val schritt = json.decodeFromString<AktionErgebnisDto>(schrittAntwort.body())
-            assertEquals(2L, schritt.zustand.zug?.zugId)
+            assertEquals(1L, schritt.zustand.zug?.zugId)
             assertTrue(schritt.ereignisse.isEmpty())
 
             val wiederholung = client.send(
@@ -182,6 +193,7 @@ class SpielServerTest {
             assertEquals(200, beobachtungAntwort.statusCode())
             val beobachtung = json.decodeFromString<SpielBeobachtungAntwortDto>(beobachtungAntwort.body())
             assertEquals("Anna", beobachtung.beobachtung.betrachtenderSpieler.wert)
+            assertEquals(1, beobachtung.beobachtung.kapitelspiel!!.kapitel!!.bauten.size)
         }
     }
 

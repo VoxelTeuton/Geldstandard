@@ -14,9 +14,12 @@ import org.junit.Test
 class SpielstandNeustartTest {
     private val start = erstelleSchnellspiel(2L)
 
-    @Test fun defekterVerlaufOderAltesFormatErlaubtNeuePartieAusDerOriginalkarte() {
+    @Test fun nurBeiDefektemVerlaufImAktuellenFormatIstNeustartMoeglich() {
         val daten = GespeichertesSpiel(7, start, seed = 2L).zuEntitaet()
-        for (defekt in listOf(daten.copy(ereignisseJson = "[defekt"), daten.copy(formatVersion = 1),
+        val archiv = daten.copy(formatVersion = 1)
+        assertFalse(archiv.zuSichereUebersicht().hatRundeNull)
+        assertThrows(IllegalArgumentException::class.java) { archiv.alsNeustart() }
+        for (defekt in listOf(daten.copy(ereignisseJson = "[defekt"),
             daten.copy(planungJson = """{"seed":2,"planungen":false}"""))) {
             val info = defekt.zuSichereUebersicht()
             assertFalse(info.istLadbar)

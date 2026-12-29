@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.anwendung.BotStatus
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.*
+import de.teutonstudio.zentralbank.spielbrett.LocalPartieKamera
+import de.teutonstudio.zentralbank.spielbrett.berechneSpielbrettGeometrie
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -48,8 +50,12 @@ internal fun botHinweis(stand: SpielZustand, status: BotStatus): String? {
 fun BotSpielLeiste(stand: SpielZustand, status: BotStatus, beiPause: (Boolean) -> Unit,
     beiAntwort: (Spieler, SpielAktion) -> Unit, modifier: Modifier = Modifier,
     beiVertrag: ((HandelsAngebotId) -> Unit)? = null,
+    beiStandortGezeigt: (() -> Unit)? = null,
     beiZugplan: (() -> Unit)? = null) {
     if (stand.spieler.none { it.steuerung == SpielerSteuerung.BOT }) return
+    val kamera = LocalPartieKamera.current
+    val kapitel = stand.kapitel
+    val hex = stand.karte?.hexagon
     val ergebnis = antwortenFuer(stand)
     val antworten = ergebnis?.getOrNull().orEmpty()
     val hinweis = when {
@@ -74,11 +80,38 @@ fun BotSpielLeiste(stand: SpielZustand, status: BotStatus, beiPause: (Boolean) -
             }
             if (hinweis != null) {
                 Text(hinweis)
-            } else if (status.meldung.isNotBlank() || antworten.isNotEmpty()) {
+            } else if (kapitel!=null || status.meldung.isNotBlank() || antworten.isNotEmpty()) {
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()
-                    .semantics { contentDescription = "Handelsangebote der Bots" }, state = liste) {
+                    .semantics { contentDescription = if (kapitel!=null) "Bot-Siedlungen" else "Handelsangebote der Bots" }, state = liste) {
                     if (status.meldung.isNotBlank()) {
                         item(key = "bot-status") { Text(status.meldung, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    if (kapitel!=null) items(stand.spieler.filter { it.steuerung==SpielerSteuerung.BOT },
+                        key = { "siedlung-${it.id.wert}" }) { bot ->
+                        val bauten = kapitel.von(bot.id)
+                        val markt = kapitel.hauptstadt(bot.id) ?: bauten.firstOrNull { it.ecke!=null && !it.hafen }
+                        val ort = markt?.ecke
+                        val info = when {
+                            bot.id in stand.ausgeschiedeneSpieler -> "Ausgeschieden"
+                            ort==null -> "Noch nicht gegründet"
+                            else -> "${bauten.size} Gebäude"
+                        }
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(bot.name,style=MaterialTheme.typography.titleSmall)
+                                Text(if (stand.aktiverSpieler==bot.id) "Am Zug · $info" else info,
+                                    style=MaterialTheme.typography.bodySmall)
+                            }
+                            if (ort!=null && kamera!=null && hex!=null) TextButton({
+                                if (hex.kugel) kamera.setze(KartenOrt.Ecke(ort).nahblick(hex,kamera.transformation))
+                                else {
+                                    val punkt = berechneSpielbrettGeometrie(hex).punkt(ort) ?: return@TextButton
+                                    kamera.setze(kamera.transformation.copy(fokusX=punkt.x,fokusZ=punkt.z,
+                                        zoom=maxOf(2f,hex.radius/4f)))
+                                }
+                                beiStandortGezeigt?.invoke()
+                            }) { Text("Anzeigen") }
+                        }
                     }
                     items(antworten, key = { "${it.angebot.id.wert}:${it.mensch.id.wert}" }) { antwort ->
                         BotHandelsAntwortZeile(antwort, beiAntwort, beiVertrag.takeIf { stand.mk3 })

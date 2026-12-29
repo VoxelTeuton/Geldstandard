@@ -125,6 +125,7 @@ object BeobachtungsKodierung {
     }
 
     private fun aktionsTypIndex(aktion: SpielAktion): Int = when (aktion) {
+        is SpielAktion.Kapitel -> 100 + aktion.auftrag.vorgang.ordinal
         is SpielAktion.SpielerStilSetzen -> 45
         is SpielAktion.HauptbahnhofPlatzieren -> 0
         is SpielAktion.EckGebaeudeBauen -> 1

@@ -16,6 +16,16 @@ import org.junit.Test
 
 class ProtokollMapperTest {
     @Test
+    fun kugelkoordinatenBleibenInDerPlanungErhalten() {
+        val aktion: SpielAktion = SpielAktion.ProzugVarianteAnwenden(7L, listOf(
+            SpielAktion.ProzugVariantenSchritt.Versorgen(KartenEcke(432, 0, kugel = true)),
+            SpielAktion.ProzugVariantenSchritt.Verarbeiten(KartenFeld(3, 10, DreieckHaelfte.OBEN, kugel = true), Rohstoff.FISCH),
+        ))
+        val text = Json.encodeToString(aktion.zuDto())
+        assertEquals(aktion, Json.decodeFromString<SpielAktionDto>(text).zuDomain())
+    }
+
+    @Test
     fun metzgerRezeptBleibtInAktionUndVarianteErhalten() {
         val feld = KartenFeld(0, 1, DreieckHaelfte.OBEN)
         val aktion = SpielAktion.VerarbeitungAusfuehren(1, feld, 2, Rohstoff.FISCH)

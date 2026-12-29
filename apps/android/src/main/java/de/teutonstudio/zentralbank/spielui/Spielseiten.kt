@@ -51,6 +51,11 @@ internal val LocalBestandszeile = compositionLocalOf<(@Composable () -> Unit)?> 
 internal val LocalSpielleisten = compositionLocalOf<Spielleisten?> { null }
 internal val LocalVonUnten = compositionLocalOf { false }
 
+/** Nur ein deckender SpielVollbildDialog verdeckt die Ebene. Bei einem
+ * seitlichen Zugplan oder einer kleinen Rückfrage bleibt das Brett sichtbar. */
+@Composable
+internal fun spielebeneSichtbar() = (LocalSpielleisten.current?.ebene?.kinder ?: 0) == 0
+
 @Composable
 internal fun Spielseiten.Zusatzinhalt(
     lager: (@Composable (schliessen: () -> Unit) -> Unit)?,

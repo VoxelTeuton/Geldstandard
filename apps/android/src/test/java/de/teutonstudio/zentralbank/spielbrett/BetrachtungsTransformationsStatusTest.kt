@@ -1,11 +1,31 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BetrachtungsTransformationsStatusTest {
+    @Test
+    fun `Karte und Brett teilen Fokus und Zoom bei eigenen Blickwinkeln`() {
+        val start = BetrachtungsTransformation(zoom = 8f, azimutGrad = 23f, neigungGrad = 54f, fokusX = -2f, fokusZ = 3f)
+        val brett = BetrachtungsTransformationsStatus(start)
+        val karte = BetrachtungsTransformationsStatus(BetrachtungsTransformation(neigungGrad = 90f))
+        val kameras = PartieKameras(brett, karte, mutableStateOf(false))
+
+        kameras.waehle(true)
+        assertEquals(start.copy(azimutGrad = 0f, neigungGrad = 90f), kameras.aktiv.transformation)
+        val oben = BetrachtungsTransformation(zoom = .8f, azimutGrad = 75f, neigungGrad = 90f, fokusX = 5f, fokusZ = -1f)
+        kameras.aktiv.setze(oben)
+        kameras.waehle(false)
+        assertEquals(oben.copy(azimutGrad = 23f, neigungGrad = 54f), kameras.aktiv.transformation)
+        kameras.aktiv.setzeFokus(1f, 4f)
+        kameras.waehle(false)
+        kameras.waehle(true)
+        assertEquals(oben.copy(fokusX = 1f, fokusZ = 4f), kameras.aktiv.transformation)
+    }
+
     @Test
     fun `Draufsicht bleibt senkrecht und Ziehen folgt den gedrehten Bildschirmachsen`() {
         val status = BetrachtungsTransformationsStatus(BetrachtungsTransformation(neigungGrad = 90f))

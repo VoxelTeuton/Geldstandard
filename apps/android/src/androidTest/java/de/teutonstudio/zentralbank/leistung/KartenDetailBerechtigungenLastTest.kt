@@ -49,7 +49,7 @@ class KartenDetailBerechtigungenLastTest {
                     { aufgewertet = it }, { seeweg = it }, { bewegt = it; auswahl = true }, {}, Modifier.fillMaxSize())
             }
         } }
-        val liste = compose.onNodeWithContentDescription("Angeheftete Objektdetails")
+        val liste = compose.onNodeWithContentDescription("Angeheftete Strategiehinweise")
         liste.performScrollToNode(hasText("Objekt 0"))
         compose.onNodeWithText("Aufwerten").performClick()
         liste.performScrollToNode(hasText("Objekt 1"))

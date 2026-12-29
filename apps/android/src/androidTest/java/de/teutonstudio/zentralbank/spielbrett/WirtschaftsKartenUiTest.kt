@@ -71,7 +71,7 @@ class WirtschaftsKartenUiTest {
         }
         compose.onNode(isDialog()).assertIsDisplayed()
         val saldo = compose.onNodeWithText("Zonensaldo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithText("Stahlfabrik").assertIsDisplayed()
+        compose.onNodeWithText("Stahlwerk").assertIsDisplayed()
         val verbrauch = compose.onNodeWithContentDescription("Verbrauch · 1 Kohle").fetchSemanticsNode().boundsInRoot
         val ertrag = compose.onNodeWithContentDescription("Ertrag · 3 Stahl").fetchSemanticsNode().boundsInRoot
         assertTrue(verbrauch.left < ertrag.left)
@@ -118,8 +118,8 @@ class WirtschaftsKartenUiTest {
         val ort = KartenOrt.Feld(KartenFeld(0, 0, DreieckHaelfte.OBEN))
         val alleRohstoffe = Rohstoff.entries.associateWith { 1000 }
         val inhalte = listOf(
-            WeltkartenInhalt(wirtschaft = WirtschaftsSchwebekarte(ort, "Stahlfabrik", emptyMap(), emptyMap())),
-            WeltkartenInhalt(WirtschaftsSchwebekarte(ort, "Stahlfabrik", alleRohstoffe, alleRohstoffe), alleRohstoffe),
+            WeltkartenInhalt(wirtschaft = WirtschaftsSchwebekarte(ort, "Stahlwerk", emptyMap(), emptyMap())),
+            WeltkartenInhalt(WirtschaftsSchwebekarte(ort, "Stahlwerk", alleRohstoffe, alleRohstoffe), alleRohstoffe),
             WeltkartenInhalt(bank = GeschaeftsbankBestand(80, Geld.cent(123_456))),
         )
         val ertrag = inhalte[1].abschnitte.first()

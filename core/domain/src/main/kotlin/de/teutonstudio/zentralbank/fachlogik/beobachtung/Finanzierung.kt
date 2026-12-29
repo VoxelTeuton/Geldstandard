@@ -36,7 +36,7 @@ data class Finanzierung(
 class Bankrahmen(private val sicht: SpielBeobachtung) {
     val spieler = sicht.eigeneWirtschaft
     val angebote = sicht.bankangebote.orEmpty().filter { it.spieler == spieler.id }
-    val grenze = spieler.marktwert.geteiltDurch(10)
+    val grenze = spieler.bankMarktwert.geteiltDurch(10)
     val frei = sicht.freiVerfuegbar?.geld ?: spieler.geld
     val plaetze = sicht.finanzierung?.freieAltplaetze ?: angebote.sumOf { it.frei }
     val leitzins = sicht.markt.leitzinsBasispunkte
@@ -76,7 +76,7 @@ class Bankrahmen(private val sicht: SpielBeobachtung) {
         sperre(alt)?.let { return it }
         return runCatching {
             require(nominal >= minimum(alt)) { "Mindestens ${minimum(alt).zuMarkString()} Nennwert für eine gedeckte Teiltilgung nötig." }
-            AnleihenAuswertung.pruefeBankgrenzen(spieler.marktwert, leitzins, nominal, punkte)
+            AnleihenAuswertung.pruefeBankgrenzen(spieler.bankMarktwert, leitzins, nominal, punkte)
             require(zins >= AnleihenAuswertung.zinsAufCent(nominal, leitzins.coerceAtLeast(0))) {
                 "Der Zinsbetrag liegt unter dem Mindestzins."
             }

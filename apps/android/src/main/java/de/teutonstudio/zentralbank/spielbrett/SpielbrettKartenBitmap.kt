@@ -23,9 +23,6 @@ private const val BANK_HOEHE = 106
 private const val ABSCHNITTSKOPF_HOEHE = 32
 private const val ROHSTOFFZEILEN_HOEHE = 60
 private const val ROHSTOFFE_PRO_ZEILE = 5
-internal val WELTKARTE_TEXTUR_KAPAZITAET = WELTKARTE_TITEL_HOEHE + RAND + STATUS_HOEHE * 2 +
-    3 * (ABSCHNITTSKOPF_HOEHE + ((Rohstoff.entries.size + ROHSTOFFE_PRO_ZEILE - 1) / ROHSTOFFE_PRO_ZEILE) *
-        ROHSTOFFZEILEN_HOEHE + RAND)
 
 internal data class WeltkartenInhalt(
     val wirtschaft: WirtschaftsSchwebekarte? = null,
@@ -59,9 +56,9 @@ internal data class WeltkartenInhalt(
     }
 }
 
-internal fun WeltkartenInhalt.zeichneWeltkarte(context: Context, texturKapazitaet: Int = texturHoehe): Bitmap {
-    val bitmap = Bitmap.createBitmap(WELTKARTE_BITMAP_BREITE, texturKapazitaet, Bitmap.Config.ARGB_8888)
-    val flaeche = Canvas(bitmap).apply { translate(0f, (texturKapazitaet - texturHoehe).toFloat()) }
+internal fun WeltkartenInhalt.zeichneWeltkarte(context: Context): Bitmap {
+    val bitmap = Bitmap.createBitmap(WELTKARTE_BITMAP_BREITE, texturHoehe, Bitmap.Config.ARGB_8888)
+    val flaeche = Canvas(bitmap)
     WeltkartenZeichnung(flaeche, context.resources).zeichne(this)
     return bitmap
 }

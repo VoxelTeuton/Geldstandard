@@ -71,13 +71,13 @@ class KartenBibliothekLastTest {
             val geladen = runBlocking { ablage.alleKartenLaden() }
             Log.i("UI_LASTTEST", "kartenablage_1000_6144_felder_laden_ms=${(SystemClock.elapsedRealtimeNanos() - ladeStart) / 1e6}")
             assertEquals(grosse, geladen.single { it.vorlage.id == grosse.id }.vorlage)
-            val letzterIndex = gruppiereKartenvorlagen(geladen).indexOfFirst { it.eintraege.any { k -> k.vorlage.id == grosse.id } }
+            val zielOrdner = gruppiereKartenvorlagen(geladen).single { it.eintraege.any { k -> k.vorlage.id == grosse.id } }
             val start = SystemClock.elapsedRealtimeNanos()
             compose.setContent { CZBOracleRechnerTheme(darkTheme = false) { if (anzeigen) LebensraeumeVerwalten() } }
             gestartet = true
             compose.waitUntil(30000) { compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
             Log.i("UI_LASTTEST", "kartenverwaltung_1000_oeffnen_ms=${(SystemClock.elapsedRealtimeNanos() - start) / 1e6}")
-            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(letzterIndex)
+            compose.onNode(hasScrollToIndexAction()).performScrollToKey(zielOrdner.schluessel)
             compose.onNodeWithText(grosse.name).performClick()
             // Eine laufend rendernde SceneView hat keinen Animations-Leerlauf.
             // Während dieses Abschnitts wird die Testuhr in echten Bildschritten geführt.

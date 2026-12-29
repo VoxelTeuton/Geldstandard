@@ -29,6 +29,38 @@ class VerarbeitungImZugplanTest {
     private val verlauf = PlanVerlauf(anfang, emptyMap(), bereiche = listOf(bereich))
     private val aenderungen = mutableListOf<Pair<String, SpielAktion?>>()
 
+    @Test fun hafenPlantDiesellokFuerFolgerundeUndLkwUeberBergkante() {
+        val ort = KartenEcke(0, 0)
+        val v = VerwaltungsVerpflichtung(VerwaltungsVerpflichtungId(1, ort),
+            EckGebaeudeTyp.HAFEN, BauteilTyp.HAFEN.verbrauch)
+        val b = bereich.copy(standorte = setOf(ort), pflichten = listOf(v))
+        val weg = (0..4).map { KartenFeld(0, it / 2, if (it % 2 == 0) DreieckHaelfte.UNTEN else DreieckHaelfte.OBEN) }
+        val land = weg.associateWith { if (it == weg[2] || it == weg[3]) GelaendeTyp.GEBIRGE else GelaendeTyp.EBENE }
+        val ziele = listOf(LkwZiel(weg.last(), BauteilTyp.BRAUEREI))
+        var auftrag: Bereichsauftrag? = null
+        compose.setContent {
+            CZBTheme {
+                PhasenPlanUebersicht(plan, emptyList(), { _, _ -> }, {}, {}, { _, antwort -> antwort(emptyList()) },
+                    verlauf = verlauf.copy(bereiche = listOf(b), lkwZiele = ziele), lkwLand = { land },
+                    beiBereichsauftrag = { auftrag = it })
+            }
+        }
+        compose.onNodeWithText("Zugplan (2)", substring = true).performClick()
+        compose.onNodeWithTag("plan_fixkosten").performClick()
+        compose.onNodeWithTag("plan_restbedarf:0:0").performScrollTo().performClick()
+        compose.onNodeWithText("Der Schwerölbedarf des Hafens bleibt gleich.").assertExists()
+        compose.onNodeWithTag("lok_DIESEL").performScrollTo().performClick()
+        compose.onNodeWithTag("lok_folgezug").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("lkw_ziel").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("lkw_ziel").performScrollTo().performClick()
+        compose.onNodeWithText("Brauerei · 0/2 unten · 7 Diesel").performClick()
+        compose.onNodeWithTag("fuhrpark_planen").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(Bereichsauftrag.Art.FUHRPARK, auftrag?.art)
+            assertEquals(Standortplan(ort, Lokantrieb.DIESEL, true, listOf(weg.last())), auftrag?.standortplan)
+        }
+    }
+
     @Test fun standortSchaltetVerarbeitungMitUndBleibtUnterUngeplantErreichbar() {
         val ort = KartenEcke(0, 0)
         val v = VerwaltungsVerpflichtung(VerwaltungsVerpflichtungId(1, ort),
@@ -75,7 +107,7 @@ class VerarbeitungImZugplanTest {
         oeffnen(verlauf)
         compose.onNodeWithText("Wirtschaftlich · 1").performClick()
         compose.onNodeWithTag("plan_schritt:a").assertIsDisplayed()
-            .assert(hasText("1. Metzger · 3 Durchläufe") and hasText("Feld 2/4 oben"))
+            .assert(hasText("1. Metzgerei · 3 Durchläufe") and hasText("Feld 2/4 oben"))
             .assert(hasContentDescription("Nahrung, plus 3") and hasContentDescription("Fisch, minus 2")
                 and hasContentDescription("Fleisch, minus 1")).performClick()
         compose.onNodeWithTag("plan_schritt:b").assertDoesNotExist()

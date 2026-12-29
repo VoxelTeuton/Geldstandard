@@ -107,6 +107,36 @@ class SpielbrettGebirgsMeshTest {
     }
 
     @Test
+    fun `Beide Haenge teilen ein breites erhoehtes Profil an allen drei Kanten`() {
+        val mitte = angrenzendeFelder(KartenEcke(0, 0)).first()
+        val ring = mitte.kanten().flatMap(::angrenzendeFelder).distinct()
+            .map { DreieckAuflage(it.zu3DPosition(), gebirge) }
+        for (kante in mitte.kanten()) {
+            val a = requireNotNull(geometrie.punkt(kante.anfang))
+            val b = requireNotNull(geometrie.punkt(kante.ende))
+            val (links, rechts) = angrenzendeFelder(kante)
+            fun profil(feld: DreieckPosition, liste: List<DreieckAuflage>): Set<GelaendeMeshVektor> {
+                val mesh = requireNotNull(erstelleGebirgsMesh(geometrie, liste) { it == feld })
+                return listOfNotNull(mesh.fels, mesh.schiefer, mesh.schnee).flatMap { it.ecken }
+                    .map { it.position }.filter {
+                        // Unter der Deckhöhe enden die senkrechten Außenwände am Fuß.
+                        it.y > OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE &&
+                            quadratischerAbstandZuStrecke(BrettPunkt(it.x, it.z), a, b) < 1e-8f
+                    }.toSet()
+            }
+            val paar = listOf(links, rechts).map { DreieckAuflage(it.zu3DPosition(), gebirge) }
+            val rand = profil(links.zu3DPosition(), paar)
+            assertEquals(rand, profil(rechts.zu3DPosition(), paar.reversed()))
+            assertEquals(3, rand.size)
+            val quer = rand.map { (it.x - a.x) * (b.x - a.x) + (it.z - a.z) * (b.z - a.z) }
+            assertTrue(quer.max() - quer.min() >= .27f * GRUNDDREIECK_SEITENLAENGE * GRUNDDREIECK_SEITENLAENGE)
+            val massiv = profil(links.zu3DPosition(), ring)
+            assertEquals(massiv, profil(rechts.zu3DPosition(), ring.reversed()))
+            assertEquals(5, massiv.size)
+        }
+    }
+
+    @Test
     fun `gemeinsame Kante zweier Gebirgsfelder wird als Binnenkante erkannt`() {
         val erstes = geometrie.dreiecke.first()
         val zweites = geometrie.dreiecke.first { kandidat ->

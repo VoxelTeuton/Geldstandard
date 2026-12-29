@@ -46,7 +46,6 @@ internal data class WirtschaftsSchwebekarte(
     val status: String? = null,
     val ertragsart: WirtschaftsVorgang? = null,
     val verbrauchsart: WirtschaftsVorgang? = null,
-    val bankBestand: GeschaeftsbankBestand? = null,
     val bezugszeit: String? = null,
 ) {
     val hatErtrag: Boolean get() = plus.values.any { it > 0 }
@@ -166,19 +165,14 @@ internal class WirtschaftsKartenAuswahl {
                 stand.gebaeudekarten(stand.inselFluesse.filter { it.ort in eigeneInseln }).values.toList()
             }
             WirtschaftsModus.ZONEN, WirtschaftsModus.BAHNHOF -> stand.zonen.map(ZonenBeobachtung::alsKarte)
-            WirtschaftsModus.GEBAEUDE -> {
-                val zone = stand.zonen.firstOrNull { zone -> zone.gebaeude.any { it.ort == ort } }
-                val gewaehlt = zone?.gebaeude?.firstOrNull { it.ort == ort }
-                    ?: stand.inselFluesse.firstOrNull { it.ort == ort }
-                val modellkarte = modellkarten[ort]
-                when {
-                    gewaehlt != null -> listOf(gewaehlt.alsKarte(zone))
-                    modellkarte != null -> listOf(modellkarte)
-                    (ort as? KartenOrt.Feld)?.position in offeneBaufelder ->
-                        listOf(WirtschaftsSchwebekarte(requireNotNull(ort), "Bohrinsel-Bauplatz", emptyMap(), emptyMap()))
-                    else -> offeneBaufelder.map { WirtschaftsSchwebekarte(KartenOrt.Feld(it), "Bohrinsel-Bauplatz", emptyMap(), emptyMap()) }
+            WirtschaftsModus.GEBAEUDE -> buildMap {
+                putAll(modellkarten)
+                putAll(stand.gebaeudekarten())
+                for (feld in offeneBaufelder) {
+                    val platz = KartenOrt.Feld(feld)
+                    putIfAbsent(platz, WirtschaftsSchwebekarte(platz, "Bohrinsel-Bauplatz", emptyMap(), emptyMap()))
                 }
-            }
+            }.values.toList()
             else -> emptyList()
         }.sortedByDescending { it.ort == ort }
     }
@@ -245,10 +239,15 @@ private fun String.kartenName(): String = when (this) {
     "GROSSBAHNHOF" -> "Großbahnhof"
     "GROSSHAFEN" -> "Großhafen"
     "GESCHAEFTSBANK" -> "Geschäftsbank"
+    "LEHMINE" -> "Lehmmine"
     "FOERSTER" -> "Förster"
     "ANGLER" -> "Fischer"
     "WINDMUEHLE" -> "Windmühle"
-    "BAECKER" -> "Bäcker"
+    "ZIEGELBRENNER" -> "Ziegelwerk"
+    "STAHLFABRIK" -> "Stahlwerk"
+    "SYNTHETIK_KOHLEWERK" -> "Synthetik-Kohlewerk"
+    "BAECKER" -> "Bäckerei"
+    "METZGER" -> "Metzgerei"
     "SYNTHETIK_RAFFINERIE" -> "Synthetik-Raffinerie"
     else -> if (all { it.isUpperCase() || it == '_' }) lowercase().replaceFirstChar(Char::uppercase) else this
 }
@@ -402,7 +401,7 @@ internal fun WirtschaftsEintraege(
                 auswahl.vorschau = !auswahl.vorschau
             }
         }
-        eintrag("Wirtschaft ausblenden", false) { auswahl.modus = null }
+        eintrag("Wirtschaftsdetails ausblenden", false) { auswahl.modus = null }
     }
 }
 

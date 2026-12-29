@@ -1,4 +1,4 @@
-"""Setzt die Verfassung und erzeugt PDF und Navigation aus demselben Dokument.
+"""Setzt und prüft die eigenständige PDF-Ausgabe der Verfassung.
 
 Aufruf: python3 tools/regelwerk_erzeugen.py
 Benötigt pdflatex und pypdf. --pruefen prüft ausschließlich vorhandene Ergebnisse.
@@ -6,8 +6,6 @@ Benötigt pdflatex und pypdf. --pruefen prüft ausschließlich vorhandene Ergebn
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -20,88 +18,43 @@ from pypdf.generic import ArrayObject, Destination, Fit, TextStringObject
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 BUILD = ROOT / "build/regelwerk"
-RAW = ROOT / "apps/android/src/main/res/raw"
 OUTPUT = ROOT / "output/pdf/fiatstandard-verfassung-des-lebensraums.pdf"
 
 
-def dateipruefsumme(pfad: Path) -> str:
-    return hashlib.sha256(pfad.read_bytes()).hexdigest()
-
-
-def navigation(pdf: Path, aux: Path) -> dict:
+def pruefen(pdf: Path = OUTPUT):
     reader = PdfReader(pdf)
     names = reader.named_destinations
 
-    def ziel(dest):
+    def seite(dest):
         if isinstance(dest, (str, TextStringObject)):
             dest = names[str(dest)]
         elif isinstance(dest, ArrayObject):
             dest = Destination("Verweis", dest[0], Fit(str(dest[1]), tuple(dest[2:])))
         page = reader.get_destination_page_number(dest)
         assert page is not None and 0 <= page < len(reader.pages), dest
-        height = float(reader.pages[page].mediabox.height)
-        top = float(dest.top) if dest.top is not None else height
-        # Die Artikelmarke liegt unmittelbar unter der Überschrift.
-        return {"seite": page, "hoehe": round(max(0, min(1, (height - top - 36) / height)), 6)}
+        return page
 
-    labels = {}
-    for line in aux.read_text().splitlines():
-        m = re.match(r"\\newlabel\{([^}]+)\}\{\{[^}]*\}\{[^}]*\}\{.*\}\{([^}]+)\}\{\}\}", line)
-        if m:
-            labels[m[1]] = m[2]
-    entries = [{"kennung": "inhalt", "titel": "Inhaltsverzeichnis", **ziel(names[labels["inhalt"]])}]
-    entries.append({"kennung": "praeambel", "titel": "Präambel", **ziel(names[labels["praeambel"]])})
-    articles = re.findall(r"\\artikel\{([^}]+)\}\{([^}]+)\}", (DOCS / "verfassung-artikel.tex").read_text())
-    for number, (label, title) in enumerate(articles, 1):
-        assert labels[label] == f"artikel.{number}", (label, labels[label])
-        entries.append({"kennung": label, "titel": f"Artikel {number}: {title}", **ziel(names[labels[label]])})
-    for label, title in [("anhang:bedienung", "Bedienung und Auslegungshilfen"), ("anhang:begriffe", "Begriffsverzeichnis")]:
-        entries.append({"kennung": label, "titel": title, **ziel(names[labels[label]])})
+    quelle = (DOCS / "verfassung-artikel.tex").read_text()
+    artikel = re.findall(r"\\artikel\{([^}]+)\}\{([^}]+)\}", quelle)
+    assert artikel, "Keine Artikel gefunden"
+    for nummer, (kennung, _) in enumerate(artikel, 1):
+        ziel = seite(names[f"artikel.{nummer}"])
+        assert f"Artikel {nummer}" in reader.pages[ziel].extract_text(), kennung
 
-    pages = []
+    verweise = 0
     for page in reader.pages:
-        width, height = float(page.mediabox.width), float(page.mediabox.height)
-        links = []
         for ref in page.get("/Annots", []):
             annotation = ref.get_object()
             if annotation.get("/Subtype") != "/Link":
                 continue
             action = annotation.get("/A", {})
-            dest = annotation.get("/Dest")
-            if action.get("/S") == "/GoTo":
-                dest = action["/D"]
+            dest = action["/D"] if action.get("/S") == "/GoTo" else annotation.get("/Dest")
             if dest is None:
                 raise ValueError("Nicht unterstützter Verweis im Regelwerk")
-            x1, y1, x2, y2 = map(float, annotation["/Rect"])
-            links.append({"links": x1 / width, "oben": (height - y2) / height,
-                          "breite": (x2 - x1) / width, "hoehe": (y2 - y1) / height,
-                          "ziel": ziel(dest)})
-        pages.append({"verhaeltnis": height / width, "verweise": links})
-    return {"pruefsumme": dateipruefsumme(pdf), "abschnitte": entries, "seiten": pages}
-
-
-def pruefen():
-    data = json.loads((RAW / "handbuch_abschnitte.json").read_text())
-    pdf = RAW / "handbuch.pdf"
-    assert data["pruefsumme"] == dateipruefsumme(pdf), "PDF und Navigation gehören nicht zusammen"
-    assert OUTPUT.read_bytes() == pdf.read_bytes(), "Ausgabe und eingebundenes PDF unterscheiden sich"
-    reader = PdfReader(pdf)
-    assert len(data["seiten"]) == len(reader.pages)
-    assert len({e["kennung"] for e in data["abschnitte"]}) == len(data["abschnitte"])
-    for entry in data["abschnitte"]:
-        assert 0 <= entry["seite"] < len(reader.pages)
-        if entry["kennung"].startswith("art:"):
-            heading = entry["titel"].split(":", 1)[0]
-            assert heading in reader.pages[entry["seite"]].extract_text(), entry
-    kotlin = (ROOT / "apps/android/src/main/java/de/teutonstudio/zentralbank/schnittstelle/ausgabe/Handbuch.kt").read_text()
-    keys = set(re.findall(r'^    [A-Z_]+\("([^"]+)"\)', kotlin, re.M))
-    assert keys and keys <= {e["kennung"] for e in data["abschnitte"]}, "Abschnittsziel fehlt"
-    for page in data["seiten"]:
-        for link in page["verweise"]:
-            assert 0 <= link["ziel"]["seite"] < len(reader.pages)
+            seite(dest)
+            verweise += 1
     pruefe_gitter()
-    print(f"Geprüft: {len(reader.pages)} Seiten, {len(data['abschnitte'])} Abschnittsziele, "
-          f"{sum(len(p['verweise']) for p in data['seiten'])} Verweise; PDF-Prüfsumme stimmt.")
+    print(f"Geprüft: {len(reader.pages)} Seiten, {len(artikel)} Artikel, {verweise} Verweise.")
 
 
 def pruefe_gitter():
@@ -140,13 +93,9 @@ def erzeugen():
         if bad in log:
             raise RuntimeError(f"Satzprüfung fehlgeschlagen: {bad}")
     pdf = BUILD / "handbuch.pdf"
-    data = navigation(pdf, BUILD / "handbuch.aux")
-    RAW.mkdir(parents=True, exist_ok=True)
+    pruefen(pdf)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(pdf, RAW / "handbuch.pdf")
     shutil.copyfile(pdf, OUTPUT)
-    (RAW / "handbuch_abschnitte.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-    pruefen()
 
 
 if __name__ == "__main__":

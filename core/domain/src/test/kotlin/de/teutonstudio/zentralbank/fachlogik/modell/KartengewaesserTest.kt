@@ -28,6 +28,21 @@ class KartengewaesserTest {
         seewege = listOf(SeewegBelegung("frachter", west, ost, spieler, FrachtRichtung.BEIDE)),
     ))
 
+    @Test fun kompakteFlutungEntsprichtDerKantensucheAuchBeiVerschobenemZentrum() {
+        val zufall = kotlin.random.Random(42)
+        for (zentrum in listOf(KartenEcke(0,0), KartenEcke(5,-6), KartenEcke(-6,4))) {
+            for (r in 1..8) {
+                val hex = KartenHexagon(zentrum,r)
+                val felder = hex.felder()
+                for (dichte in 0..10) {
+                    val land = felder.filter { zufall.nextInt(10) < dichte }.toSet()
+                    val erwartet = binnenmeerFelder(felder.asSequence().filterNot(land::contains),hex::enthaelt)
+                    assertEquals(erwartet,hex.binnenmeerFelder(land))
+                }
+            }
+        }
+    }
+
     @Test fun binnenhaefenErlaubenFrachtAberKeineEinOderAusfuhr() {
         val karte = haefen(see)
         val stand = SpielZustand(spieler = listOf(Spieler(spieler, spieler.wert)), karte = karte,

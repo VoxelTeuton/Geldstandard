@@ -57,6 +57,39 @@ class Fahrzeug(Modell):
         self.profil(-.23, -.072, [(-.09,.169), (.09,.169), (.09,.18),
                                     (0,.195), (-.09,.18)], "Kessel")
 
+    def diesellok(self):
+        self.quader(0, 0, .057, .44, .17, .03, "Eisen")
+        self.quader(0, 0, .048, .504, .032, .016, "Eisen")
+        self.quader(0, 0, .109, .416, .156, .078, "Rot")
+        self.quader(0, 0, .087, .42, .16, .014, "Gesims")
+        self.quader(-.095, 0, .169, .122, .16, .052, "Glas")
+        self.quader(-.095, 0, .201, .14, .18, .018, "Stahl")
+        self.rohr(.22, 0, .128, .014, .02, "Licht")
+        self.rohr(.059, 0, .16, .026, .019, "Eisen", "z")
+        for s in (-1, 1):
+            for x in (-.166, -.091, .091, .166):
+                self.rohr(x, s*.067, .034, .024, .034, "Eisen", "y", 12)
+                self.rohr(x, s*.08, .034, .006, .018, "Stahl", "y", 8)
+            for x in (-.15, -.095, -.04):
+                self.quader(x, s*.08, .17, .012, .008, .053, "Rot")
+            for x in (.064, .093, .122, .151):
+                self.quader(x, s*.079, .12, .016, .006, .036, "Stahl")
+
+    def lastkraftwagen(self):
+        self.quader(0, 0, .054, .36, .132, .028, "Eisen")
+        self.quader(-.064, 0, .11, .234, .15, .09, "Sandstein")
+        self.quader(.119, 0, .096, .122, .144, .068, "Spielerfarbe")
+        self.quader(.109, 0, .143, .095, .139, .04, "Glas")
+        self.quader(.109, 0, .167, .11, .15, .012, "Spielerfarbe")
+        self.quader(.18, 0, .094, .008, .072, .036, "Stahl")
+        for s in (-1, 1):
+            self.quader(.18, s*.055, .106, .012, .022, .016, "Licht")
+            for x in (-.14, -.068, .123):
+                self.rohr(x, s*.068, .032, .024, .032, "Eisen", "y", 12)
+                self.rohr(x, s*.08, .032, .004, .016, "Stahl", "y", 8)
+            for x in (-.15, -.065, .02):
+                self.quader(x, s*.075, .11, .012, .006, .09, "Rinde")
+
     def kohle(self):
         self.fahrwerk()
         self.quader(0, 0, .101, .31, .155, .072, "Stahl")
@@ -95,8 +128,15 @@ vorbereiten(Eisen=(.022, .027, .036), Kessel=(.033, .072, .077), Rot=(.69, .034,
             Messing=(.99, .53, .082), Licht=(1, .9, .51), Rinde=(.42, .16, .045))
 assets = []
 for name, bauen in [("DAMPFLOK", Fahrzeug.lok), ("KOHLEWAGEN", Fahrzeug.kohle),
-                    ("HOLZWAGEN", Fahrzeug.holz), ("GUETERWAGEN", Fahrzeug.gedeckt)]:
+                    ("HOLZWAGEN", Fahrzeug.holz), ("GUETERWAGEN", Fahrzeug.gedeckt),
+                    ("DIESELLOK", Fahrzeug.diesellok), ("LASTKRAFTWAGEN", Fahrzeug.lastkraftwagen)]:
+    if "--nur-diesel" in sys.argv and name not in ("DIESELLOK", "LASTKRAFTWAGEN"):
+        continue
     wagen = Fahrzeug()
     bauen(wagen)
     assets.append(wagen.export(name))
-(OUT / "dampfzug_manifest.json").write_text(json.dumps({"assets": assets}, indent=2) + "\n")
+manifest = OUT / "dampfzug_manifest.json"
+if "--nur-diesel" in sys.argv:
+    assets = [a for a in json.loads(manifest.read_text())["assets"]
+              if a["id"] not in ("DIESELLOK", "LASTKRAFTWAGEN")] + assets
+manifest.write_text(json.dumps({"assets": assets}, indent=2) + "\n")

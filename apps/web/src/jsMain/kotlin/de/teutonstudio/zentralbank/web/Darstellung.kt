@@ -84,6 +84,7 @@ private fun GelaendeTyp.farbe(): String = when (this) {
     GelaendeTyp.EBENE -> "#9f9a63"
     GelaendeTyp.WALD -> "#426b4a"
     GelaendeTyp.GEBIRGE -> "#777d82"
+    GelaendeTyp.EIS -> "#cef1fa"
     GelaendeTyp.WUESTE -> "#c79c55"
     GelaendeTyp.SUMPF -> "#526d63"
 }

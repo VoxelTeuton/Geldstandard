@@ -446,9 +446,9 @@ private fun waehleStartEcken(kandidaten: List<KartenEcke>, anzahl: Int): List<Ka
                 }
             ) {
                 ausgewaehlt += kandidat
+                if (ausgewaehlt.size == anzahl) return ausgewaehlt
             }
         }
-        if (ausgewaehlt.size >= anzahl) return ausgewaehlt.take(anzahl)
     }
     error("Die Karte bietet nicht genug getrennte Startstandorte.")
 }

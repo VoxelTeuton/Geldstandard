@@ -102,7 +102,7 @@ class GeraeteZuordnungTest {
                     konfiguration = LobbyKonfigurationDto(
                         name = "Zuordnung",
                         maximaleSpieler = 5,
-                        karte = KartenVorlage(id = "test", name = "Test"),
+                        karte = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlage("amerika-4-gross.json"),
                         startBauteile = emptyMap(),
                     ),
                 ),
@@ -206,7 +206,7 @@ class GeraeteZuordnungTest {
             LobbyErstellenAnfrageDto(
                 konfiguration = LobbyKonfigurationDto(
                     maximaleSpieler = 3,
-                    karte = KartenVorlage(id = "test", name = "Test"),
+                    karte = de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen.vorlage("amerika-4-gross.json"),
                     startBauteile = emptyMap(),
                 ),
             ),

@@ -26,7 +26,7 @@ data class Frachtpfad(
 }
 
 internal fun KantenObjektAuflage.frachtpfad(): Frachtpfad? {
-    if (typ.form != SpielObjektForm.FRACHTSCHIFF || bewegungsRoute.isEmpty()) return null
+    if (erinnerung || typ.form != SpielObjektForm.FRACHTSCHIFF || bewegungsRoute.isEmpty()) return null
     val start = routenStart ?: return null
     return Frachtpfad(objektId, start, bewegungsRoute.routenEnde(start), bewegungsRoute, typ.farbe,
         typ.spieler.singleOrNull()?.let(::SpielerId), typ.zustand == ObjektDarstellungsZustand.VERLASSEN,

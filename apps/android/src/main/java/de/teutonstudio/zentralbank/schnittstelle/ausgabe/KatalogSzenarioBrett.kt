@@ -80,9 +80,9 @@ private fun schienenBrett(schritt: KatalogSzenarioSchritt, amBahnhof: Boolean): 
         add(anlage(KartenFeld(0, -2, DreieckHaelfte.UNTEN), "Kohlemine", SpielbrettModellAsset.KOHLEMINE))
         if (!amBahnhof) {
             add(anlage(KartenFeld(0, -3, DreieckHaelfte.OBEN), "Kohlemine", SpielbrettModellAsset.KOHLEMINE))
-            add(anlage(KartenFeld(-1, -2, DreieckHaelfte.UNTEN), "Viehhof", SpielbrettModellAsset.VIEHHOF))
-            add(anlage(KartenFeld(-1, -3, DreieckHaelfte.OBEN), "Fischer", SpielbrettModellAsset.ANGLER))
-            add(anlage(KartenFeld(-1, -2, DreieckHaelfte.OBEN), "Metzger", SpielbrettModellAsset.METZGER))
+            add(anlage(KartenFeld(-1, -2, DreieckHaelfte.UNTEN), "Viehzucht", SpielbrettModellAsset.VIEHHOF))
+            add(anlage(KartenFeld(-1, -3, DreieckHaelfte.OBEN), "Fischzucht", SpielbrettModellAsset.ANGLER))
+            add(anlage(KartenFeld(-1, -2, DreieckHaelfte.OBEN), "Metzgerei", SpielbrettModellAsset.METZGER))
         }
     }
     return Spielbrett3DModell(

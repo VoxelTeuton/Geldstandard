@@ -125,7 +125,11 @@ class AnleihenVerwaltungTest {
     }
 
     @Test fun emissionPrueftGrenzenUndBehaeltEntwurfOhneUnterschrift() {
-        val daten = sicht(2)
+        val daten = sicht(2).let { sicht ->
+            sicht.copy(spieler = sicht.spieler.map {
+                if (it.id == ich) it.copy(marktwertZuZugbeginn = Geld.mark(1100), marktwert = Geld.mark(1600)) else it
+            })
+        }
         val test = StateRestorationTester(compose)
         var aktion: SpielAktion? = null
         test.setContent {
@@ -136,6 +140,9 @@ class AnleihenVerwaltungTest {
                 }) {}
             }
         }
+        compose.onNodeWithText("Marktwert zu Zugbeginn").assertExists()
+        compose.onNodeWithText("Marktwert nach Zugplan").assertExists()
+        compose.onNodeWithText(Geld.mark(1600).zuMarkString()).assertExists()
         taste("Neue Anleihe emittieren")
         val nennwert = compose.onNodeWithTag("nennwert")
         nennwert.performScrollTo().performTextReplacement("110,01")

@@ -5,10 +5,19 @@ plugins {
 }
 
 val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
+val geldstandard = providers.gradleProperty("geldstandard").orNull == "true"
+
+if (geldstandard) layout.buildDirectory.set(layout.projectDirectory.dir("build/geldstandard"))
 
 android {
-    if (providers.gradleProperty("geraetetest").orNull == "true") {
+    if (geldstandard) {
+        sourceSets.getByName("debug").res.srcDir("src/geldstandard/res")
+        sourceSets.getByName("release").res.srcDir("src/geldstandard/res")
+    } else if (providers.gradleProperty("geraetetest").orNull == "true") {
         sourceSets.getByName("debug").res.srcDir("src/geraetetest/res")
+        sourceSets.getByName("debug").kotlin.srcDir("src/geraetetest/kotlin")
+        sourceSets.getByName("debug").manifest.srcFile("src/geraetetest/AndroidManifest.xml")
+        sourceSets.getByName("testDebug").kotlin.srcDir("src/geraetetest/test")
     }
     sourceSets.getByName("test").kotlin.srcDir(rootProject.file("testdaten/kotlin"))
     sourceSets.getByName("androidTest").kotlin.srcDir(rootProject.file("testdaten/kotlin"))
@@ -18,11 +27,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "de.teutonstudio.zentralbank"
+        applicationId = if (geldstandard) "de.teutonstudio.geldstandard" else "de.teutonstudio.zentralbank"
         minSdk = 33
         targetSdk = 33
-        versionCode = 7
-        versionName = "3.2.0-mk3"
+        versionCode = 8
+        versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,9 +39,9 @@ android {
     buildTypes {
         debug {
             // UI-Lasttests dürfen neben einer anders signierten Installation laufen.
-            if (providers.gradleProperty("geraetetest").orNull == "true") {
+            if (!geldstandard && providers.gradleProperty("geraetetest").orNull == "true") {
                 applicationIdSuffix = ".mk3test"
-            } else if (providers.gradleProperty("uiLasttest").orNull == "true") {
+            } else if (!geldstandard && providers.gradleProperty("uiLasttest").orNull == "true") {
                 applicationIdSuffix = ".uitest"
             }
         }
@@ -69,6 +78,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     implementation(project(":adapters:persistence-room"))
+    implementation(project(":adapters:persistence-json"))
     implementation(project(":adapters:protocol-json"))
     implementation(project(":adapters:network-game"))
     implementation(libs.material)
@@ -106,12 +116,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
     if (uiPerformanceTest) add("lasttestImplementation", libs.androidx.compose.ui.test.manifest)
-}
-
-// Die Integritätsprüfungen lesen die ausgelieferten Dateien direkt.
-// Deshalb müssen auch reine Änderungen am Regelwerk die Prüfung erneut auslösen.
-tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    inputs.files("src/main/res/raw/handbuch.pdf", "src/main/res/raw/handbuch_abschnitte.json")
 }
 
 // Nur Laufzeitmodelle ausliefern; Blender, Vorschauen und Rohstoff-Icons bleiben im Quellarchiv.

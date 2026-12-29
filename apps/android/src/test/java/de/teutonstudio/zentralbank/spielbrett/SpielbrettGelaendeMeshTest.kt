@@ -2,6 +2,9 @@ package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
+import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
+import de.teutonstudio.zentralbank.fachlogik.modell.felder
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,6 +13,47 @@ import org.junit.Test
 class SpielbrettGelaendeMeshTest {
     private val geometrie = berechneSpielbrettGeometrie(KartenHexagon(radius = 2))
     private val typ = DreieckTyp("Ebene", Color.Green)
+
+    @Test fun verschobeneZeilenUndTrefferStimmenMitDerKartentopologieUeberein() {
+        for (zentrum in listOf(KartenEcke(0,0), KartenEcke(5,-6), KartenEcke(-6,4))) {
+            for (r in 1..6) {
+                val hex = KartenHexagon(zentrum,r)
+                val g = berechneSpielbrettGeometrie(hex)
+                val positionen = g.zeilenweise().toList()
+                assertEquals(hex.anzahlFelder,positionen.size.toLong())
+                assertEquals(hex.felder().toSet(),positionen.map { it.zuKartenFeld() }.toSet())
+                for (p in positionen) assertEquals(p,g.treffer(g.dreieck(p).mittelpunkt)?.position)
+            }
+        }
+    }
+
+    @Test fun meeresstreifenBedeckenGenauDieFreienFelderAuchAnEinzelnenLandspitzen() {
+        val hex = KartenHexagon(KartenEcke(5,-6),9)
+        val g = berechneSpielbrettGeometrie(hex)
+        val zufall = kotlin.random.Random(38)
+        for (dichte in 0..10) {
+            val land = g.zeilenweise().filter { zufall.nextInt(10) < dichte }.map { DreieckAuflage(it,typ) }.toList()
+            val m = erstelleWasserMeshes(g,land)
+            // Die letzten zwölf Dreiecke schließen erst außerhalb der Karte an.
+            val flaeche = m.meer.indizes.dropLast(36).chunked(3).sumOf { indizes ->
+                val (a,b,c) = indizes.map { m.meer.ecken[it].position }
+                val wert = b.minus(a).kreuz(c.minus(a)).y / 2
+                assertTrue(wert > 0)
+                wert.toDouble()
+            }
+            val aussen = hex.anzahlFelder - land.size - binnenmeerDreiecke(g,land).size
+            assertEquals(aussen * GRUNDDREIECK_SEITENLAENGE.toDouble() * GRUNDDREIECK_HOEHE / 2, flaeche, .001)
+        }
+    }
+
+    @Test fun globusBrauchtNurEinenBruchteilDerWasserdreiecke() {
+        val welt = KartenRessourcen.vorlage("globus-6-kontinental-erweitert.json").alsSpielkarte()
+        val g = berechneSpielbrettGeometrie(welt.hexagon)
+        val m = erstelleWasserMeshes(g,welt.zu3DModell().auflagen)
+        val wasser = welt.hexagon.anzahlFelder - welt.gelaendefelder.size
+        val dreiecke = (m.meer.indizes.size + (m.binnen?.indizes?.size ?: 0)) / 3
+        assertTrue("$dreiecke Dreiecke für $wasser Wasserfelder",dreiecke < wasser / 5)
+    }
 
     @Test
     fun `Landdreieck erhaelt Deckflaeche Seiten und drei Bevel-Flaechen`() {
@@ -152,7 +196,7 @@ class SpielbrettGelaendeMeshTest {
     fun `Aussenmeer und offene Felder sind eine ebene nach oben gerichtete Flaeche`() {
         val mesh = erstelleWasserMeshes(geometrie, emptyList())
         assertEquals(null, mesh.binnen)
-        assertEquals(geometrie.dreiecke.size * 3 + geometrie.aussenKontur().size * 6, mesh.meer.indizes.size)
+        assertEquals(4 * geometrie.hexagon!!.radius * 3 + geometrie.aussenKontur().size * 6, mesh.meer.indizes.size)
         assertTrue(mesh.meer.ecken.all { it.position.y == WASSER_DREIECK_HOEHE && it.normale.y == 1f })
         mesh.meer.indizes.chunked(3).forEach { dreieck ->
             val (a, b, c) = dreieck.map { mesh.meer.ecken[it].position }

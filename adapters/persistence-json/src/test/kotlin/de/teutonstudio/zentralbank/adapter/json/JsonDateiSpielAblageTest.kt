@@ -135,50 +135,26 @@ class JsonDateiSpielAblageTest {
     }
 
     @Test
-    fun schemaDreiWirdMitLeerenArbeitsbereichenAufSchemaVierUebernommen() = runBlocking {
-        val verzeichnis = Files.createTempDirectory("spiel-json-schema-drei")
-        val alt = GespeichertesSpielFormat(
-            schemaVersion = 3,
-            engineVersion = "1.1.0",
-            spielId = "8",
-            startzustand = SpielZustand(spieler = listOf(Spieler(SpielerId("Anna"), "Anna"))),
-            ereignisse = emptyList(),
-        )
-        Files.writeString(verzeichnis.resolve("spiel-8.json"), spielstandJson.encodeToString(alt))
-
-        val geladen = requireNotNull(JsonDateiSpielAblage(verzeichnis).spielLaden(8))
-
-        assertEquals(4, geladen.schemaVersion)
-        assertEquals(emptyMap<String, SpielerArbeitsbereichDatensatz>(), geladen.arbeitsbereiche)
-    }
-
-    @Test
-    fun schemaEinsWirdGelesenUndBeimSpeichernAufSchemaZweiAngehoben() = runBlocking {
-        val verzeichnis = Files.createTempDirectory("spiel-json-migration")
-        val start = SpielZustand(
-            spieler = listOf(Spieler(SpielerId("Anna"), "Anna")),
-        )
-        val alt = GespeichertesSpielFormat(
-            schemaVersion = 1,
-            engineVersion = "1.1.0",
-            spielId = "7",
-            startzustand = start,
-            ereignisse = emptyList(),
-        )
-        Files.writeString(
-            verzeichnis.resolve("spiel-7.json"),
-            spielstandJson.encodeToString(alt),
-        )
-        val ablage = JsonDateiSpielAblage(verzeichnis)
-        val geladen = requireNotNull(ablage.spielLaden(7))
-
-        assertEquals(1, geladen.schemaVersion)
-        assertEquals(start, geladen.startzustand)
-        ablage.spielSpeichern(geladen)
-
-        val neu = spielstandJson.decodeFromString<GespeichertesSpielFormat>(
-            Files.readString(verzeichnis.resolve("spiel-7.json")),
-        )
-        assertEquals(AKTUELLE_JSON_SCHEMA_VERSION, neu.schemaVersion)
+    fun vorDemKapitelsystemBleibtDieOriginaldateiImArchiv() = runBlocking {
+        val verzeichnis = Files.createTempDirectory("spiel-json-archiv")
+        for (version in 1 until AKTUELLE_JSON_SCHEMA_VERSION) {
+            val alt = GespeichertesSpielFormat(
+                schemaVersion = version,
+                engineVersion = "1.1.0",
+                spielId = "8",
+                startzustand = SpielZustand(spieler = listOf(Spieler(SpielerId("Anna"), "Anna"))),
+                ereignisse = emptyList(),
+            )
+            val datei = verzeichnis.resolve("spiel-8.json")
+            val inhalt = spielstandJson.encodeToString(alt)
+            Files.writeString(datei, inhalt)
+            val ablage = JsonDateiSpielAblage(verzeichnis)
+            val eintrag = ablage.spielstaendeBeobachten().first().single()
+            assertTrue(eintrag.ladeFehler.orEmpty().contains("Archiv"))
+            assertTrue(!eintrag.hatRundeNull)
+            assertTrue(runCatching { ablage.spielLaden(8) }.isFailure)
+            assertTrue(runCatching { ablage.neustartLaden(8) }.isFailure)
+            assertEquals(inhalt, Files.readString(datei))
+        }
     }
 }

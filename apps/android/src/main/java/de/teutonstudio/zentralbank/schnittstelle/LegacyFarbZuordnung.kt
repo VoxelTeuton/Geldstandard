@@ -23,6 +23,8 @@ val Bauteil.farbe: Color get() = when (this) {
     Wirtschaftsregionen.METZGER -> Color(0xFFAF5353)
     Wirtschaftsregionen.ACKERBAU -> Color(0xFFA28C37)
     Wirtschaftsregionen.WINDMUEHLE -> Color(0xFF8C694B)
+    Wirtschaftsregionen.BRAUEREI -> Color(0xFFBF872B)
+    Wirtschaftsregionen.SYNTHETIK_KOHLEWERK -> Color(0xFF786F68)
     Wirtschaftsregionen.BAECKER -> Color(0xFFB76D35)
     Wirtschaftsregionen.ZIEGELBRENNER -> Color(0xFF8A604D)
     Wirtschaftsregionen.LEHMINE -> Color(0xFF5F784F)
@@ -37,6 +39,7 @@ val Bauteil.farbe: Color get() = when (this) {
 }
 
 val Rohstoffe.farbe: Color get() = when (this) {
+    Rohstoffe.GOLD -> Color(0xFFAD7B10)
     Rohstoffe.NAHRUNG -> Color(0xFF8A6D8F)
     Rohstoffe.LEHM -> Color(0xFFB58B5A)
     Rohstoffe.ZIEGEL -> Color(0xFFA75D5D)
@@ -57,6 +60,7 @@ val Rohstoffe.farbe: Color get() = when (this) {
 
 /** Dieselbe Farbskala für die beobachtungsbasierte (WLAN-)Oberfläche. */
 val Rohstoff.farbe: Color get() = when (this) {
+    Rohstoff.GOLD -> Color(0xFFAD7B10)
     Rohstoff.NAHRUNG -> Color(0xFF8A6D8F)
     Rohstoff.LEHM -> Color(0xFFB58B5A)
     Rohstoff.ZIEGEL -> Color(0xFFA75D5D)
@@ -76,6 +80,7 @@ val Rohstoff.farbe: Color get() = when (this) {
 }
 
 val BauteilTyp.farbe: Color get() = when (this) {
+    BauteilTyp.GOLDMINE -> Color(0xFFB9881C)
     BauteilTyp.HAUPTBAHNHOF -> Color(0xFF536D55)
     BauteilTyp.BAHNHOF -> Color(0xFF687B55)
     BauteilTyp.GROSSBAHNHOF -> Color(0xFF946570)
@@ -89,6 +94,8 @@ val BauteilTyp.farbe: Color get() = when (this) {
     BauteilTyp.METZGER -> Color(0xFFAF5353)
     BauteilTyp.ACKERBAU -> Color(0xFFA28C37)
     BauteilTyp.WINDMUEHLE -> Color(0xFF8C694B)
+    BauteilTyp.BRAUEREI -> Color(0xFFBF872B)
+    BauteilTyp.SYNTHETIK_KOHLEWERK -> Color(0xFF786F68)
     BauteilTyp.BAECKER -> Color(0xFFB76D35)
     BauteilTyp.ZIEGELBRENNER -> Color(0xFF8A604D)
     BauteilTyp.LEHMINE -> Color(0xFF5F784F)

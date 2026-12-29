@@ -31,7 +31,7 @@ internal fun inflationskoerbe(fest: Map<Rohstoff, Int>): List<Inflationsreihe> =
         add(Inflationsreihe("$id-teil", "$name · Teilwarenkorb",
             fest.filter { (ware, n) -> ware in waren && n > 0 }, teilwerte = true))
     }
-    gruppe("erzeuger", "Erzeugerpreisinflation", unverarbeiteteRohstoffe)
+    gruppe("erzeuger", "Erzeugerpreisinflation", unverarbeiteteRohstoffe - Rohstoff.GOLD)
     gruppe("verbraucher", "Verbraucherpreisinflation", verarbeiteteRohstoffe)
     add(Inflationsreihe("rundenrate", "Warenkorb · Rundenänderung", fest, teilwerte = true))
 }

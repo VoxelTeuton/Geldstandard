@@ -57,7 +57,7 @@ internal fun AnleiheHandel(
             "Dieses Angebot kann nicht mehr angenommen werden."
         bank && (wlan || partner != null) -> "Kein verfügbarer Käufer."
         bank && stand?.mk3 == true && (papier.zinsBasispunkte <= rahmen.leitzins ||
-            papier.nennwert * 10 >= emittent.marktwert) ->
+            papier.nennwert * 10 >= emittent.bankMarktwert) ->
             "Die Bank verlangt einen Zins über dem Leitzins und einen Nennwert unter 10 % des Marktwerts des Emittenten."
         bank && sicht.bankangebote != null && papier.laufzeitRunden > dauer ->
             "Kein freier Bankplatz für ${papier.laufzeitRunden} Runden Laufzeit."
@@ -86,7 +86,7 @@ internal fun AnleiheHandel(
         KaeuferWahl(kandidaten, !wlan, kaeufer?.id) { partner = it?.wert }
         if (bank && !wlan) {
             Kennzahl("Zins über", Basispunkte(rahmen.leitzins).zuProzentString())
-            Kennzahl("Nennwert unter 10 % von", emittent.marktwert.zuMarkString())
+            Kennzahl("Nennwert unter 10 % von", emittent.bankMarktwert.zuMarkString())
             if (sicht.bankangebote != null) Kennzahl("Verfügbare Laufzeit", "$dauer Runden")
         }
     }

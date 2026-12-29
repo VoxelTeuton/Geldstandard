@@ -32,7 +32,8 @@ object KartenQualitaetsPruefung {
         }
 
         var punkte = 0
-        GelaendeTyp.entries.forEach { typ ->
+        // Polareis ist nur in passenden Klimazonen sinnvoll.
+        GelaendeTyp.entries.filterNot { it == GelaendeTyp.EIS }.forEach { typ ->
             if (vorlage.gelaendefelder.any { feld -> feld.gelaende == typ }) {
                 punkte += 4
             } else {

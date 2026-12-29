@@ -6,9 +6,11 @@ import org.junit.Test
 
 class RohstoffKategorienTest {
     @Test
-    fun bestandsleisteZeigtHolzUndOeleAmEndeUndJedeWareEinmal() {
-        val ende = listOf(Rohstoff.STAMM, Rohstoff.BRETTER, Rohstoff.ROHOEL, Rohstoff.SCHWEROEL, Rohstoff.DIESEL)
-        assertEquals(ende, bestandsReihenfolge.takeLast(5))
+    fun bestandsleisteZeigtBaustoffeDirektNachNahrungUndJedeWareEinmal() {
+        assertEquals(listOf(Rohstoff.NAHRUNG, Rohstoff.LEHM, Rohstoff.ZIEGEL, Rohstoff.STAMM, Rohstoff.BRETTER),
+            bestandsReihenfolge.take(5))
+        val ende = listOf(Rohstoff.ROHOEL, Rohstoff.SCHWEROEL, Rohstoff.DIESEL)
+        assertEquals(ende, bestandsReihenfolge.takeLast(3))
         assertEquals(Rohstoff.entries, bestandsReihenfolge.sortedBy { it.ordinal })
     }
 
@@ -33,6 +35,7 @@ class RohstoffKategorienTest {
                 Rohstoff.ROHOEL,
                 Rohstoff.KOHLE,
                 Rohstoff.EISEN,
+                Rohstoff.GOLD,
             ),
             unverarbeiteteRohstoffe,
         )

@@ -50,6 +50,9 @@ data class PhasenPlan(
     val unversorgt: Set<KartenEcke> = emptySet(),
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val standortplaene: List<Standortplan> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val rueckabwicklungen: List<Rueckabwicklungsvertrag> = emptyList(),
 )
 
@@ -100,6 +103,9 @@ data class PlanVerlauf(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vertraege: List<Rueckabwicklungsvertrag> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lkwZiele: List<LkwZiel> = emptyList(),
 )
 
 data class PlanAuswertung(

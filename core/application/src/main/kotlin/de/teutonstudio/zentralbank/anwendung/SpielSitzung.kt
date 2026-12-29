@@ -79,6 +79,7 @@ class SpielSitzung(
 
     @Synchronized
     fun planFuer(spieler: SpielerId): PhasenPlan? {
+        if (zustand.kapitel != null) return null
         val zug = zustand.zugStatus ?: return null
         if (zustand.spielabschnitt != Spielabschnitt.REGULAER || zug.spieler != spieler) return null
         plaene[spieler.wert]?.let { return it }
@@ -149,6 +150,7 @@ class SpielSitzung(
     fun planungsAktionAnwenden(aktion: SpielAktion) = planungsAktionAnwenden(aktion, null)
 
     private fun planungsAktionAnwenden(aktion: SpielAktion, bauplan: BauplanZeile?): Result<SpielSchrittErgebnis> = runCatching {
+        if (zustand.kapitel != null) return@runCatching aktionAnwenden(aktion).getOrThrow()
         aktion.pruefeAnleiheFreigabe(if (aktion is SpielAktion.AnleiheFreiwilligZurueckkaufen ||
             aktion is SpielAktion.AnleiheEmittieren) vorschauZustand else zustand)
         if (zustand.spielabschnitt != Spielabschnitt.REGULAER || zustand.zugStatus == null) {
@@ -499,6 +501,12 @@ class SpielSitzung(
         val neu = when (auftrag.art) {
             Bereichsauftrag.Art.RUECKABWICKLUNG, Bereichsauftrag.Art.GEGENZEICHNEN, Bereichsauftrag.Art.ABBRECHEN ->
                 rueckabwicklung(alt, verlauf, spieler, auftrag)
+            Bereichsauftrag.Art.FUHRPARK -> {
+                val einstellung = requireNotNull(auftrag.standortplan)
+                val neu = alt.copy(standortplaene = alt.standortplaene.filterNot { it.ort == einstellung.ort } + einstellung)
+                pruefeFesteSchritte(zustand, neu)
+                neu
+            }
             Bereichsauftrag.Art.EINPLANEN, Bereichsauftrag.Art.AUSPLANEN -> {
                 val aktiv = auftrag.art == Bereichsauftrag.Art.EINPLANEN
                 val ort = auftrag.ort
@@ -681,6 +689,8 @@ class SpielSitzung(
     /** Letzter autoritativer Stand je Runde; Planungsvorschauen werden nicht übernommen. */
     @Synchronized
     fun bankzinsen() = ablauf.bankzinsen()
+    @Synchronized
+    fun rueckblickFuer(spieler: SpielerId) = ablauf.rueckblickFuer(spieler)
     fun rundenZustaende(): List<SpielZustand> = ablauf.rundenZustaende()
 
     @Synchronized

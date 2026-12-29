@@ -56,20 +56,39 @@ import org.junit.Test
 class KatalogBedienungTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun beideBankenHabenEineEigeneSeiteUndInstandhaltungStehtUnterInfrastruktur() {
+    @Test fun rohstoffstandardStartetPrimitivUndZeigtRitterrechnung() {
+        compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize(),startPrimitiv=true) } }
+        compose.onNodeWithTag("graph-primitiv").assertIsSelected()
+        compose.onNodeWithTag("katalog-gruppe-MILITAER").performScrollTo().performClick()
+        waehlen("RITTER")
+        scrolleZu("truppenvergleich")
+        compose.onNodeWithTag("verlustlos-ab").assertTextContains("6 gegen 3",substring=true)
+        compose.onNodeWithContentDescription("Gruppengröße Verteidiger")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        compose.onNodeWithTag("verlustlos-ab").assertTextContains("3 gegen 1",substring=true)
+        scrolleZu("BAUKOSTEN")
+        detail("Aufstellung je Ritter").assertIsDisplayed()
+        scrolleZu("NUTZUNGSKOSTEN")
+        detail("Marsch je Ritter und Kante").assertIsDisplayed()
+    }
+
+    @Test fun beideBankpaareOeffnenIhreJeweiligenAbschnitte() {
         compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) } }
         val zentral = compose.onNodeWithTag("katalog-eintrag-ZENTRALBANK")
         val geschaeft = compose.onNodeWithTag("katalog-eintrag-GESCHAEFTSBANK")
-        val links = zentral.fetchSemanticsNode().boundsInRoot
-        val rechts = geschaeft.fetchSemanticsNode().boundsInRoot
-        assertTrue(links.top == rechts.top && links.right < rechts.left)
+        waehlen("KIPPER_WIGGER")
+        pruefePaar("KIPPER_WIGGER", "GESCHAEFTSBANK")
+        detail("Kipper & Wigger").assertIsDisplayed()
+        pruefePaar("MUENZPRAEGER", "ZENTRALBANK")
+        compose.onNodeWithTag("katalog-eintrag-MUENZPRAEGER").performClick().assertIsSelected()
+        detail("Münzpräger").assertIsDisplayed()
         zentral.performClick().assertIsSelected()
         detail("Zentralbank").assertIsDisplayed()
         geschaeft.performClick().assertIsSelected()
         zentral.assertIsNotSelected()
         detail("Geschäftsbank").assertIsDisplayed()
         detail("Zentralbank").assertDoesNotExist()
-        compose.onNodeWithTag("katalog-gruppe-WIRTSCHAFT").assertIsNotSelected()
+        compose.onNodeWithTag("katalog-gruppe-WIRTSCHAFT").assertIsSelected()
         compose.onNodeWithText("Infrastruktur").performScrollTo().performClick()
         waehlen("INSTANDHALTUNG")
         detail("Instandhaltung").assertIsDisplayed()
@@ -122,7 +141,7 @@ class KatalogBedienungTest {
         val verschoben = fabrik.fetchSemanticsNode().boundsInRoot
         assertTrue(verschoben.left > gezoomt.left)
         fabrik.performTouchInput { click() }
-        detail("Stahlfabrik").assertIsDisplayed()
+        detail("Stahlwerk").assertIsDisplayed()
         restore.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("graph-zurueck").performClick()
         assertEquals(verschoben, fabrik.fetchSemanticsNode().boundsInRoot)
@@ -134,26 +153,29 @@ class KatalogBedienungTest {
     fun vollbildUndSucheBleibenNachKlickAufEinenRohstoffErhalten() {
         compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) } }
         val suche = compose.onNodeWithText("Im Regelbuch suchen")
-        suche.performTextReplacement("Wirtschaftsübersicht")
+        suche.performTextReplacement("Wirtschaftsgraph")
         compose.onNodeWithText("Vergrößern").performClick()
         compose.onNodeWithTag("wirtschaft-knoten-FISCH").performClick()
         detail("Fisch").assertIsDisplayed()
         compose.onNodeWithTag("graph-zurueck").performClick()
         compose.onNodeWithText("Verkleinern").performClick()
-        suche.assertTextContains("Wirtschaftsübersicht")
+        suche.assertTextContains("Wirtschaftsgraph")
         compose.onNodeWithTag("wirtschaft-graph").assertIsDisplayed()
     }
 
     @Test
-    fun wirtschaftskatalogZeigtDasLagerMitSeinemModell() {
+    fun infrastrukturZeigtLagerhuetteUndLagerhalle() {
         compose.setContent {
             KatalogTestTheme { KatalogSchaltflaeche() }
         }
 
         compose.onNodeWithText("Kataloge").performClick()
-        detail("Wirtschaftsübersicht").assertIsDisplayed()
+        detail("Wirtschaftsgraph").assertIsDisplayed()
+        compose.onNodeWithTag("katalog-gruppe-INFRASTRUKTUR").performScrollTo().performClick()
+        waehlen("LAGERHUETTE")
+        detail("Lagerhütte").assertIsDisplayed()
         waehlen("LAGER")
-        detail("Lager").assertIsDisplayed()
+        detail("Lagerhalle").assertIsDisplayed()
         compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithText("Kataloge").assertIsDisplayed()
     }
@@ -164,13 +186,24 @@ class KatalogBedienungTest {
             KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) }
         }
         val suche = compose.onNodeWithText("Im Regelbuch suchen")
-        suche.performTextReplacement("Stahlfabrik")
-        detail("Stahlfabrik").assertIsDisplayed()
+        suche.performTextReplacement("Stahlwerk")
+        detail("Stahlwerk").assertIsDisplayed()
         suche.performTextReplacement("xyzkeinTreffer")
         compose.onNodeWithText("Keine Treffer im Regelbuch", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("katalog-detail").assertDoesNotExist()
         compose.onNodeWithText("Suche löschen").performClick()
-        detail("Wirtschaftsübersicht").assertIsDisplayed()
+        detail("Wirtschaftsgraph").assertIsDisplayed()
+    }
+
+    @Test
+    fun unentdeckteRohstoffeBleibenImRegelbuchErreichbar() {
+        compose.setContent {
+            KatalogTestTheme {
+                Rohstoffleiste("Bestand", null, kapitel = de.teutonstudio.zentralbank.fachlogik.kapitel.Kapitelstand()) { 0 }
+            }
+        }
+        compose.onNodeWithTag("rohstoff-bestand:EISEN").performScrollTo().performClick()
+        detail("Eisen").assertIsDisplayed()
     }
 
     @Test
@@ -235,7 +268,7 @@ class KatalogBedienungTest {
         detail("Neuverschuldung").performScrollTo().assertIsDisplayed().assertHasNoClickAction()
         compose.onNodeWithText("Teiltilgung", substring = true).performScrollTo().assertIsDisplayed()
         // Die Baukosten können nach dem Scrollen aus der LazyColumn entfernt worden sein.
-        scrolleZu("BAUKOSTEN")
+        scrolleZu("aufwertung-BAUKOSTEN")
         val bretter = detail("3 Bretter").assertIsDisplayed()
         // Die Bildschirmtastatur ändert den Außenrand des Dialogs. Entscheidend ist die Position im Artikel.
         fun positionImArtikel() = bretter.fetchSemanticsNode().boundsInRoot.translate(
@@ -281,7 +314,7 @@ class KatalogBedienungTest {
         val wiederherstellung = StateRestorationTester(compose)
         wiederherstellung.setContent {
             KatalogTestTheme {
-                RegelwerkRahmen(RegelwerkAbschnitt.INHALTSVERZEICHNIS) {
+                KatalogRahmen {
                     var eingabe by rememberSaveable { mutableStateOf("") }
                     OutlinedTextField(eingabe, { eingabe = it }, Modifier.testTag("entwurf"))
                 }
@@ -290,7 +323,7 @@ class KatalogBedienungTest {
 
         compose.onNodeWithTag("entwurf").performTextReplacement("Offener Entwurf")
         compose.onNodeWithText("Kataloge").performClick()
-        detail("Wirtschaftsübersicht").assertIsDisplayed()
+        detail("Wirtschaftsgraph").assertIsDisplayed()
 
         waehlen("RAFFINERIE")
         detail("Raffinerie").assertIsDisplayed()
@@ -320,7 +353,7 @@ class KatalogBedienungTest {
         compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithTag("entwurf").assertTextContains("Offener Entwurf")
         compose.onNodeWithText("Kataloge").performClick()
-        detail("Wirtschaftsübersicht").assertIsDisplayed()
+        detail("Wirtschaftsgraph").assertIsDisplayed()
     }
 
     @Test
@@ -355,13 +388,12 @@ class KatalogBedienungTest {
                 }
             }
         }
-        val grenze = pruefePaar("ZENTRALBANK", "GESCHAEFTSBANK")
-        assertEquals(grenze, pruefePaar("BAHNHOF", "GROSSBAHNHOF"), .5f)
+        val grenze = pruefePaar("GROSSMARKTPLATZ", "GROSSBAHNHOF")
         compose.onNodeWithTag("katalog-eintrag-GROSSBAHNHOF").assertIsSelected()
         compose.onNodeWithTag("katalog-titel-GROSSBAHNHOF").assertIsDisplayed()
         katalogBild("regelbuch-schmale-legende")
         waehlen("HAFEN")
-        assertEquals(grenze, pruefePaar("HAFEN", "GROSSHAFEN"), .5f)
+        assertEquals(grenze, pruefePaar("STEG", "HAFEN"), .5f)
         compose.onNodeWithTag("katalog-gruppe-INFRASTRUKTUR").performClick()
         compose.onNodeWithTag("katalog-gruppe-WIRTSCHAFT").performClick()
         waehlen("RAFFINERIE")
@@ -372,10 +404,23 @@ class KatalogBedienungTest {
     fun wirtschaftsgebaeudeStehenPaarweiseInDerListeUndOeffnenDenRichtigenAbschnitt() {
         compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) } }
         val paare = listOf(
-            "FOERSTER" to "SCHREINER", "LEHMINE" to "ZIEGELBRENNER",
+            "ALT_VIEHHOF" to "VIEHHOF", "ALT_ANGLER" to "ANGLER",
+            "LEHMGRUBE" to "LEHMINE",
+            "GOLDGRUBE" to "GOLDMINE",
             "BOHRTURM" to "BOHRINSEL", "RAFFINERIE" to "SYNTHETIK_RAFFINERIE",
         )
-        val grenze = pruefePaar("ZENTRALBANK", "GESCHAEFTSBANK")
+        waehlen("KIPPER_WIGGER")
+        val grenze = pruefePaar("KIPPER_WIGGER", "GESCHAEFTSBANK")
+        for (id in listOf("SCHREINER","ZIEGELBRENNER","FOERSTER")) {
+            waehlen(id)
+            val feld = compose.onNodeWithTag("katalog-eintrag-$id").fetchSemanticsNode().boundsInRoot
+            assertTrue(feld.left < grenze && feld.right > grenze)
+            compose.onNodeWithTag("katalog-eintrag-ALT_$id").assertDoesNotExist()
+        }
+        for (id in listOf("SYNTHETIK_KOHLEWERK","STAHLFABRIK")) {
+            waehlen(id)
+            assertTrue(compose.onNodeWithTag("katalog-eintrag-$id").fetchSemanticsNode().boundsInRoot.left > grenze)
+        }
         for ((links, rechts) in paare) {
             waehlen(links)
             assertEquals(grenze, pruefePaar(links, rechts), .5f)
@@ -386,23 +431,23 @@ class KatalogBedienungTest {
     }
 
     @Test
-    fun gemeinsameHafenseiteBehaeltScrollpositionUndGetrennteErtragsringe() {
+    fun hafenseitenBehaltenScrollpositionUndGetrennteErtragsringe() {
         val restore = StateRestorationTester(compose)
         val hafen = katalogTreffer("Hafen").first().einstieg
         restore.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize(), startZiel = hafen) } }
         val ring = compose.onNodeWithTag("ertragsring-2")
         val gross = compose.onNodeWithTag("katalog-eintrag-GROSSHAFEN")
-        scrolleZu("ertragsringe")
-        ring.performScrollTo().performClick().assertIsSelected()
-        gross.performClick()
         scrolleZu("aufwertung-ertragsringe")
+        ring.performScrollTo().performClick().assertIsSelected()
+        waehlen("GROSSHAFEN")
+        scrolleZu("ertragsringe")
         ring.assertIsNotSelected()
         val vorher = ring.fetchSemanticsNode().boundsInRoot
         restore.emulateSavedInstanceStateRestore()
         gross.assertIsSelected()
         assertEquals(vorher, ring.fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("katalog-eintrag-HAFEN").performClick()
-        scrolleZu("ertragsringe")
+        waehlen("HAFEN")
+        scrolleZu("aufwertung-ertragsringe")
         ring.assertIsSelected()
     }
 
@@ -416,7 +461,7 @@ class KatalogBedienungTest {
             compose.onNodeWithTag("bilanz-$rolle").assertTextContains("$uebrig übrig").assertTextContains("$verloren verloren")
         }
 
-        scrolleZu("truppenvergleich")
+        scrolleZu("aufwertung-truppenvergleich")
         detail("5 Panzer").assertIsDisplayed()
         pruefe("Angreifer", 3, 2)
         pruefe("Verteidiger", 0, 3)
@@ -450,7 +495,7 @@ class KatalogBedienungTest {
         pruefe("Angreifer", 0, 1)
         pruefe("Verteidiger", 20, 0)
         waehlen("PANZER")
-        scrolleZu("truppenvergleich")
+        scrolleZu("aufwertung-truppenvergleich")
         pruefe("Verteidiger", 6, 0)
     }
 
@@ -472,7 +517,8 @@ class KatalogBedienungTest {
         bahnhof.assertIsDisplayed()
         wirtschaft.performClick()
         viehhof.assertDoesNotExist()
-        compose.onNodeWithTag("katalog-eintrag-GESCHAEFTSBANK").assertIsDisplayed()
+        compose.onNodeWithTag("katalog-eintrag-GESCHAEFTSBANK").assertDoesNotExist()
+        compose.onNodeWithTag("katalog-eintrag-ZENTRALBANK").assertIsDisplayed()
         bahnhof.assertIsDisplayed()
         infrastruktur.performClick()
         bahnhof.assertDoesNotExist()
@@ -488,6 +534,45 @@ class KatalogBedienungTest {
         detail("Bohrinsel").assertIsDisplayed()
     }
 
+    @Test fun graphWechseltZwischenPrimitivUndIndustriellUndMerktDieWahl() {
+        compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize()) } }
+        compose.onNodeWithTag("graph-primitiv").performClick().assertIsSelected()
+        detail("Rohstoffstandard").assertIsDisplayed()
+        compose.onNodeWithTag("wirtschaft-knoten-MARK").assertDoesNotExist()
+        compose.onNodeWithTag("wirtschaft-knoten-GOLDGRUBE").performClick()
+        detail("Goldgrube").assertIsDisplayed()
+        compose.onNodeWithTag("graph-zurueck").performClick()
+        compose.onNodeWithTag("graph-primitiv").assertIsSelected()
+        compose.onNodeWithTag("graph-industriell").performClick().assertIsSelected()
+        detail("Währungsstandard").assertIsDisplayed()
+        compose.onNodeWithTag("wirtschaft-knoten-GOLDMINE").assertIsDisplayed()
+    }
+
+    @Test fun foersterZeigtBeideBaukostensaetzeUnterBuendigenKapiteln() {
+        compose.setContent { KatalogTestTheme { KatalogInhalt(Modifier.fillMaxSize(), startPrimitiv = true) } }
+        compose.onNodeWithTag("wirtschaft-knoten-FOERSTER").performClick()
+        compose.onNodeWithTag("katalog-titel-FOERSTER").assertIsDisplayed()
+        scrolleZu("BAUKOSTEN")
+        fun grenzen(name: String) = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val rohstoff = grenzen("Rohstoffstandard")
+        val gold = grenzen("Goldstandard")
+        val fiat = grenzen("Fiatstandard")
+        assertEquals(rohstoff.right, gold.right, 1f)
+        assertEquals(gold.right, fiat.right, 1f)
+        val kosten = compose.onAllNodesWithText("Baukosten").assertCountEquals(2)
+        val oben = kosten[0].fetchSemanticsNode().boundsInRoot
+        val unten = kosten[1].fetchSemanticsNode().boundsInRoot
+        assertTrue(rohstoff.bottom <= oben.top && oben.bottom <= gold.top && gold.bottom <= fiat.top && fiat.bottom <= unten.top)
+        assertTrue(oben.left > compose.onAllNodesWithText("Kapitel", useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.left)
+        assertEquals(oben.left, unten.left, 1f)
+        graphKnoten("BAUKOSTEN-ROHSTOFF", "graph-verbrauch-BRETTER").assertTextContains("2 Bretter")
+        graphKnoten("BAUKOSTEN-ROHSTOFF", "graph-verbrauch-ZIEGEL").assertTextContains("1 Ziegel")
+        graphKnoten("BAUKOSTEN", "graph-verbrauch-BRETTER").assertTextContains("3 Bretter")
+        graphKnoten("BAUKOSTEN", "graph-verbrauch-ZIEGEL").assertTextContains("2 Ziegel")
+        graphKnoten("BAUKOSTEN-ROHSTOFF", "graph-verbrauch-BRETTER").performClick()
+        compose.onNodeWithTag("katalog-titel-BRETTER").assertIsDisplayed()
+    }
+
     private fun pruefePaar(links: String, rechts: String): Float {
         fun feld(id: String) = compose.onNodeWithTag("katalog-eintrag-$id").assertIsDisplayed()
         val a = feld(links).fetchSemanticsNode().boundsInRoot
@@ -496,7 +581,7 @@ class KatalogBedienungTest {
         for (id in listOf(links, rechts)) {
             val layouts = mutableListOf<TextLayoutResult>()
             feld(id).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            val name = layouts.single()
+            val name = layouts.last()
             assertEquals(id, 1, name.lineCount)
             assertTrue("$id muss vollständig lesbar sein (Felder $a, $b, Text ${name.size}, " +
                 "benötigt ${name.multiParagraph.width} × ${name.multiParagraph.height}, " +

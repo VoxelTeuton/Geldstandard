@@ -304,7 +304,7 @@ def free_positions():
 
 positions = free_positions()
 new_buildings = []
-for kind, label, build in [("METZGER", "Metzger", api["butcher"]), *api["BROT_KETTE"],
+for kind, label, build in [("METZGER", "Metzgerei", api["butcher"]), *api["BROT_KETTE"],
                            ("SCHREINER", "Schreiner", api["carpenter"])]:
     if not any(asset["id"] == kind for asset in existing):
         new_buildings.append(api["add"](kind, label, "BauteilTyp", build, position=next(positions)))

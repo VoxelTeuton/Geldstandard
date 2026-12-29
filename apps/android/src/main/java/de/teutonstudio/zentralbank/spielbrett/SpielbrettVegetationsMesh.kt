@@ -21,36 +21,51 @@ private val teich = Color(0xFF3B8387)
 private val sand = Color(0xFFF2CF89)
 private val schatten = Color(0x420E2D25)
 private const val boden = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE
+internal val Kronenfarbe = Color(0xFF639E46)
+
+/** In der Globusübersicht umfasst ein ganzer Wald nur wenige Pixel pro Feld.
+ * Die gleichen Kronenpositionen genügen mit vier Flächen und einem Material. */
+internal fun List<Landschaftsdetail>.kronendach(): GelaendeMeshDaten? {
+    val mesh = PflanzenMesh()
+    for (baum in this) {
+        if (!baum.fernSichtbar || !baum.istBaum) continue
+        mesh.kegel(baum.ort, boden - baum.absenkung, baum.radius, baum.hoehe, baum.winkel, 4)
+    }
+    return mesh.baueOderNull()
+}
 
 /** Gemeinsame Geometrie je Farbe. Weder Stämme noch einzelne Kronen brauchen SceneView-Knoten. */
 internal fun List<Landschaftsdetail>.vegetationsMeshes(): Map<Color, GelaendeMeshDaten> {
     val meshes = mutableMapOf<Color, PflanzenMesh>()
     fun farbe(farbe: Color) = meshes.getOrPut(farbe) { PflanzenMesh() }
-    for ((_, motiv, p, r, h, winkel, farbton, absenkung) in this) {
+    for ((_, motiv, p, r, h, winkel, farbton, absenkung, fern) in this) {
         val hell = farbton >= 2
         when (motiv) {
             Motiv.TANNE, Motiv.LAUBBAUM -> {
-                val jung = h < .4f
+                // Die vielen mittelhohen Bäume der Fernstufe erhalten nur einen
+                // Kronenring. Größere Bäume und der Nahbewuchs behalten beide.
+                val einfach = h < .4f || fern && h < .7f
                 // Auf der Schräge sitzt der Stamm tiefer. Ein flacher Schatten würde dort schweben.
                 val wurzel = boden - absenkung
                 if (absenkung == 0f) {
-                    farbe(schatten).kegel(p, boden + .003f, r * .84f, .002f, winkel, if (jung) 5 else 7, breite = .82f)
+                    farbe(schatten).kegel(p, boden + .003f, r * .84f, .002f, winkel, if (einfach) 5 else 7, breite = .82f)
                 }
                 farbe(rinde).kegel(p, wurzel, r * .24f, h * .65f, winkel, 4)
                 if (motiv == Motiv.TANNE) {
                     val (unten, oben) = tannenfarben[farbton]
-                    if (jung) {
+                    if (einfach) {
                         farbe(oben).kegel(p, wurzel + h * .16f, r, h * .84f, winkel, 5)
                     } else {
                         farbe(unten).kegel(p, wurzel + h * .16f, r, h * .55f, winkel, 6)
                         farbe(oben).kegel(p, wurzel + h * .42f, r * .78f, h * .58f, winkel + .5f, 6)
                     }
                 } else {
-                    farbe(laubfarben[farbton]).krone(p, wurzel + h * .32f, r, h * .68f, winkel)
+                    farbe(laubfarben[farbton]).krone(p, wurzel + h * .32f, r, h * .68f, winkel, einfach)
                 }
             }
             Motiv.BUSCH -> farbe(if (hell) laub else triebe).krone(p, boden - .02f, r, h + .02f, winkel)
             Motiv.TUEMPEL -> farbe(teich).kegel(p, boden + .005f, r, h, winkel, 9, breite = .74f)
+            Motiv.EISSCHOLLE -> farbe(Color(0xFF89CDE9)).kegel(p, boden, r, h, winkel, 5, breite = .74f, neigung = r * .38f)
             Motiv.DUENE -> farbe(sand).kegel(p, boden, r, h, winkel, 6, breite = .64f, neigung = r * .55f)
             Motiv.GRAS, Motiv.SCHILF, Motiv.TROCKENGRAS -> {
                 val halme = farbe(when (motiv) {
@@ -66,14 +81,14 @@ internal fun List<Landschaftsdetail>.vegetationsMeshes(): Map<Color, GelaendeMes
             }
         }
     }
-    return meshes.mapValues { it.value.baue() }
+    return meshes.mapValues { requireNotNull(it.value.baueOderNull()) }
 }
 
 private class PflanzenMesh {
     private val ecken = mutableListOf<GelaendeMeshEcke>()
     private val indizes = mutableListOf<Int>()
 
-    fun baue() = GelaendeMeshDaten(ecken, indizes)
+    fun baueOderNull() = if (ecken.isEmpty()) null else GelaendeMeshDaten(ecken, indizes)
 
     private fun ecke(p: BrettPunkt, y: Float, nx: Float, ny: Float, nz: Float): Int {
         val laenge = sqrt(nx * nx + ny * ny + nz * nz)
@@ -104,13 +119,21 @@ private class PflanzenMesh {
         }
     }
 
-    fun krone(p: BrettPunkt, y: Float, r: Float, h: Float, winkel: Float) {
+    fun krone(p: BrettPunkt, y: Float, r: Float, h: Float, winkel: Float, einfach: Boolean = false) {
         val unten = ecke(p, y, 0f, -1f, 0f)
         val oben = ecke(p, y + h, 0f, 1f, 0f)
         val start = ecken.size
         repeat(5) { i ->
             val w = winkel + (2 * PI * i / 5).toFloat()
             val richtung = BrettPunkt(cos(w), sin(w))
+            if (einfach) {
+                ecke(p + richtung * r, y + h * .45f, richtung.x, .08f, richtung.z)
+                val a = start + i
+                val b = start + (i + 1) % 5
+                dreieck(a, b, unten)
+                dreieck(a, oben, b)
+                return@repeat
+            }
             ecke(p + richtung * r, y + h * .33f, richtung.x, -.38f, richtung.z)
             ecke(p + richtung * (r * .81f), y + h * .76f, richtung.x, .58f, richtung.z)
             val a = start + i * 2

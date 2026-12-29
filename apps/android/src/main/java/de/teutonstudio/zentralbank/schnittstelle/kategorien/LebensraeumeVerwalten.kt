@@ -1,7 +1,5 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +34,9 @@ import de.teutonstudio.zentralbank.daten.karten.KartenAblage
 import de.teutonstudio.zentralbank.daten.karten.KartenEintrag
 import de.teutonstudio.zentralbank.daten.karten.KartenQuelle
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
+import de.teutonstudio.zentralbank.fachlogik.modell.kugelnetz
 import de.teutonstudio.zentralbank.spielbrett.KartenEditorDialog
+import de.teutonstudio.zentralbank.spielbrett.KartenNeuanlage
 import de.teutonstudio.zentralbank.spielbrett.Spielbrett3D
 import de.teutonstudio.zentralbank.spielbrett.zu3DModell
 import kotlinx.coroutines.launch
@@ -49,6 +49,7 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
     var neuladen by remember { mutableIntStateOf(0) }
     var eintraege by remember { mutableStateOf<List<KartenEintrag>>(emptyList()) }
     var ausgewaehlt by remember { mutableStateOf<KartenEintrag?>(null) }
+    var neuanlage by remember { mutableStateOf(false) }
     var editorEintrag by remember { mutableStateOf<KartenEintrag?>(null) }
     var vorschauEintrag by remember { mutableStateOf<KartenEintrag?>(null) }
     var zuLoeschen by remember { mutableStateOf<KartenEintrag?>(null) }
@@ -93,17 +94,31 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
             ) {
                 Button(
                     onClick = {
-                        editorEintrag = KartenEintrag(
-                            vorlage = KartenVorlage(
-                                id = "neuer-entwurf",
-                                name = "Neuer Lebensraum",
-                            ),
-                            quelle = KartenQuelle.EIGENE_KARTE,
-                        )
+                        neuanlage = true
                     },
                 ) {
                     Text("Neu")
                 }
+                val karte = ausgewaehlt
+                val name = karte?.vorlage?.name.orEmpty().replace(Regex("[^\\p{L}0-9_-]+"), "-").take(60)
+                Dateiaustausch(
+                    typ = "Lebensraum",
+                    exportId = karte?.vorlage?.id,
+                    dateiname = "Lebensraum-$name.json",
+                    aktiv = !wirdGeladen,
+                    exportHinweis = if (karte?.hatReferenzbild == true)
+                        "Die Karte wird ohne das private Referenzbild aus dem Editor gespeichert." else null,
+                    importieren = ablage::importieren,
+                    exportieren = { id, ziel ->
+                        val eintrag = karte?.takeIf { it.vorlage.id == id }
+                            ?: ablage.alleKartenLaden().first { it.vorlage.id == id }
+                        ablage.exportieren(eintrag.vorlage, ziel)
+                    },
+                    nachImport = {
+                        ausgewaehlt = KartenEintrag(it, KartenQuelle.EIGENE_KARTE)
+                        neuladen++
+                    },
+                )
             }
         }
 
@@ -121,11 +136,12 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val breiteAnsicht = maxWidth >= 760.dp
             val liste: @Composable (Modifier) -> Unit = { listenModifier ->
-                LebensraumListe(
+                KartenvorlagenListe(
                     eintraege = eintraege,
-                    ausgewaehlt = ausgewaehlt,
+                    ausgewaehlteId = ausgewaehlt?.vorlage?.id,
                     beiAuswahl = { ausgewaehlt = it },
                     modifier = listenModifier,
+                    mitKategorien = !nurVorlagen,
                 )
             }
             val vorschau: @Composable (Modifier) -> Unit = { vorschauModifier ->
@@ -158,6 +174,10 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
         }
     }
 
+    if (neuanlage) KartenNeuanlage("Neuer Lebensraum", { neuanlage = false }) {
+        neuanlage = false
+        editorEintrag = KartenEintrag(it, KartenQuelle.EIGENE_KARTE)
+    }
     editorEintrag?.let { eintrag ->
         KartenEditorDialog(
             ausgangsvorlage = eintrag.vorlage,
@@ -187,7 +207,7 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
     zuLoeschen?.let { eintrag ->
         SpielHinweis(
             onDismissRequest = { zuLoeschen = null },
-            title = { RegelwerkDialogTitel("Lebensraum löschen?", RegelwerkAbschnitt.AUFBAU) },
+            title = { Text("Lebensraum löschen?") },
             text = {
                 Text(
                     "„${eintrag.vorlage.name}“ und das zugehörige Referenzbild werden " +
@@ -224,21 +244,6 @@ fun LebensraeumeVerwalten(modifier: Modifier = Modifier, nurVorlagen: Boolean = 
 }
 
 @Composable
-private fun LebensraumListe(
-    eintraege: List<KartenEintrag>,
-    ausgewaehlt: KartenEintrag?,
-    beiAuswahl: (KartenEintrag) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    KartenvorlagenListe(
-        eintraege = eintraege,
-        ausgewaehlteId = ausgewaehlt?.vorlage?.id,
-        beiAuswahl = beiAuswahl,
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun LebensraumVorschau(
     eintrag: KartenEintrag?,
     beiBearbeiten: (KartenEintrag) -> Unit,
@@ -262,7 +267,7 @@ private fun LebensraumVorschau(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(eintrag.vorlage.name, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Hexagonradius ${eintrag.vorlage.hexagon.radius} · " +
+                        (if (eintrag.vorlage.hexagon.kugel) "Planetenradius ${eintrag.vorlage.hexagon.kugelnetz.radius} · " else "Hexagonradius ${eintrag.vorlage.hexagon.radius} · ") +
                             "${eintrag.vorlage.hexagon.anzahlFelder} Dreiecke",
                         style = MaterialTheme.typography.bodySmall,
                     )

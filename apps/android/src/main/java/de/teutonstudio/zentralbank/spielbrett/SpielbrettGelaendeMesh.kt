@@ -120,14 +120,68 @@ private fun wasserdreiecke(
     return geometrie.dreiecke.asSequence().filterNot { it.position in landPositionen }
 }
 
-internal fun binnenmeerDreiecke(geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>): Set<DreieckPosition> =
-    binnenmeerFelder(wasserdreiecke(geometrie, auflagen).map { it.position.zuKartenFeld() }) {
-        geometrie.enthaelt(it.zu3DPosition())
-    }.mapTo(hashSetOf()) { it.zu3DPosition() }
+/** Das Gitter in geometrischer Reihenfolge durchlaufen: UNTEN, OBEN, dann
+ * das nächste Paar. Die äußeren Zeilen beginnen bzw. enden mit einem halben Paar. */
+internal fun SpielbrettGeometrie.zeilenweise(): Sequence<DreieckPosition> = sequence {
+    val hex = requireNotNull(hexagon)
+    val mitteZ = hex.zentrum.y / 2
+    val mitteS = (hex.zentrum.x - mitteZ) / 2
+    val r = hex.radius
+    for (z in -r until r) {
+        val links = 2 * maxOf(-r, -r-z) - if (z < 0) 1 else 0
+        val ende = 2 * minOf(r, r-z) - if (z >= 0) 1 else 0
+        for (i in links until ende) {
+            val richtung = if (i % 2 == 0) DreieckAusrichtung.UNTEN else DreieckAusrichtung.OBEN
+            yield(DreieckPosition(mitteZ+z, mitteS+Math.floorDiv(i,2), richtung))
+        }
+    }
+}
+
+private fun List<DreieckAuflage>.landPositionen() = asSequence()
+    .filter { it.ebene == AuflagenEbene.LAND }.map { it.position }.toHashSet()
+
+internal fun binnenmeerDreiecke(geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>) =
+    geometrie.binnenmeer(auflagen.landPositionen())
+
+private fun SpielbrettGeometrie.binnenmeer(land: Set<DreieckPosition>): Set<DreieckPosition> {
+    if (land.isEmpty()) return emptySet()
+    return requireNotNull(hexagon).binnenmeerFelder(land.map { it.zuKartenFeld() })
+        .mapTo(hashSetOf()) { it.zu3DPosition() }
+}
+
+/** Ein gerader Wasserstreifen braucht höchstens zwei Dreiecke, unabhängig von seiner Länge.
+ * Die Küstenkante und die Trennung von Binnen- und Außenmeer bleiben feldgenau. */
+private fun SpielbrettGeometrie.meeresstreifen(
+    land: Set<DreieckPosition>, binnen: Set<DreieckPosition>,
+): Sequence<GrundDreieck> = sequence {
+    var start: DreieckPosition? = null
+    var ende: DreieckPosition? = null
+    suspend fun SequenceScope<GrundDreieck>.abschliessen() {
+        val links = start ?: return
+        val rechts = requireNotNull(ende)
+        val a = grundDreieck(links, ursprung).ecken
+        val b = grundDreieck(rechts, ursprung).ecken
+        val obenRechts = if (rechts.ausrichtung == DreieckAusrichtung.UNTEN) b[1] else b[0]
+        val untenRechts = if (rechts.ausrichtung == DreieckAusrichtung.UNTEN) b[2] else b[1]
+        if (obenRechts != a[0]) yield(GrundDreieck(links, listOf(a[0], obenRechts, a[2])))
+        if (untenRechts != a[2]) yield(GrundDreieck(rechts, listOf(obenRechts, untenRechts, a[2])))
+        start = null
+    }
+    for (p in zeilenweise()) {
+        val wasser = p !in land && p !in binnen
+        if (!wasser || p.zeile != start?.zeile) abschliessen()
+        if (wasser) {
+            if (start == null) start = p
+            ende = p
+        }
+    }
+    abschliessen()
+}
 
 internal fun erstelleWasserMeshes(geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>): WasserMeshes {
-    val binnen = binnenmeerDreiecke(geometrie, auflagen)
-    val meer = wasserdreiecke(geometrie, auflagen).filterNot { it.position in binnen }
+    val land = auflagen.landPositionen()
+    val binnen = geometrie.binnenmeer(land)
+    val meer = geometrie.meeresstreifen(land, binnen)
     return WasserMeshes(
         meer = requireNotNull(erstelleFlachesDreiecksMesh(meer, WASSER_DREIECK_HOEHE,
             geometrie.aussenKontur(), maxOf(64f, 10_000f / geometrie.tiefe))),

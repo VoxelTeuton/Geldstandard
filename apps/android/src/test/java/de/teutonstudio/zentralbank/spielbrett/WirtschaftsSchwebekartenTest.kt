@@ -44,7 +44,7 @@ class WirtschaftsSchwebekartenTest {
         assertTrue(hoehen.zipWithNext().all { (a, b) -> a < b })
         assertTrue(hoehen.last() <= 0.70f)
         assertTrue(ziele.all { it.trefferRadius <= 0.48f })
-        assertEquals(1, ziele.map { requireNotNull(it.kartenUmriss).weltBreite() }.distinct().size)
+        assertEquals(1, ziele.map { requireNotNull(it.kartenUmriss).kartenBreite() }.distinct().size)
     }
 
     @Test

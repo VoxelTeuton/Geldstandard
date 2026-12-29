@@ -23,6 +23,10 @@ data class ZugStatus(
     val spieler: SpielerId,
     val phase: ZugPhase,
     val prozug: ProzugStatus = ProzugStatus(),
+    /** Bemessungsgrundlage der Bank für den aktiven Spieler vor dem ersten Planschritt. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val marktwertZuZugbeginn: Geld? = null,
 )
 
 @Serializable
@@ -59,6 +63,12 @@ data class VerwaltungsVerpflichtung(
     val eigenversorgung: Map<Rohstoff, Int> = emptyMap(),
     /** Nach Eigenversorgung verbleibender Ertrag, der erst bei Versorgung gutgeschrieben wird. */
     val auszahlbarerErtrag: Map<Rohstoff, Int> = emptyMap(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fuhrpark: Fuhrpark = Fuhrpark(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val neueLkw: Int = 0,
 )
 
 @Serializable

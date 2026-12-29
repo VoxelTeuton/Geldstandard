@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
 import androidx.compose.ui.geometry.Offset
+import de.teutonstudio.zentralbank.fachlogik.kapitel.holzbau
 import de.teutonstudio.zentralbank.fachlogik.modell.Bohrinsel
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
@@ -14,6 +15,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KatalogInhalteTest {
+    @Test fun reinIndustrielleEinzelartikelStehenRechts() {
+        val seiten = katalogTreffer("").associateBy { it.seite.id }
+        for (id in listOf("SYNTHETIK_KOHLEWERK", "STAHLFABRIK", "HAUPTBAHNHOF", "GROSSHAFEN", "EISENBAHNLINIE", "KRIEGSSCHIFF")) {
+            assertEquals(id, KatalogZeilenart.RECHTS, seiten.getValue(id).seite.ziele.zeilenart())
+        }
+    }
+
+    @Test fun gebaeudepaareTeilenEineZeile() {
+        fun zeile(id: String) = katalogTreffer("").single { it.seite.ziele.any { z -> z.eintrag.id==id } }.seite.ziele
+        assertEquals(listOf("Viehhof","Viehzucht"),zeile("VIEHHOF").map { it.eintrag.titel })
+        assertEquals(listOf("Fischer","Fischzucht"),zeile("ANGLER").map { it.eintrag.titel })
+        for (id in listOf("VIEHHOF","ANGLER","BOHRTURM","RAFFINERIE")) assertEquals(KatalogZeilenart.PAAR,zeile(id).zeilenart())
+    }
+
+    @Test fun oelanlagenZeigenNurFuenfStahlAlsBaukosten() {
+        val artikel = KatalogBereich.WIRTSCHAFT.artikel().associateBy { it.id }
+        for (id in listOf("BOHRTURM", "BOHRINSEL", "RAFFINERIE", "SYNTHETIK_RAFFINERIE")) {
+            val kosten = artikel.getValue(id).rohstoffe.single { it.art == KatalogRohstoffArt.BAU }
+            assertEquals(id, mapOf(Rohstoff.STAHL to 5), kosten.mengen)
+        }
+    }
+
+    @Test fun gleichnamigeBetriebeHabenEinenArtikelMitBeidenBaukostensaetzen() {
+        val gemeinsam = KatalogBereich.WIRTSCHAFT.artikel().filter { it.baukostenRohstoffstandard != null }
+        assertEquals(setOf("FOERSTER", "SCHREINER", "ZIEGELBRENNER", "ACKERBAU", "BRAUEREI",
+            "WINDMUEHLE", "BAECKER", "METZGER"), gemeinsam.map { it.id }.toSet())
+        for (betrieb in gemeinsam) {
+            val seite = katalogTreffer(betrieb.titel).first().seite
+            assertEquals(KatalogZeilenart.DURCHGEHEND, seite.ziele.zeilenart())
+            val ziel = seite.ziele.single()
+            assertEquals(betrieb, ziel.eintrag)
+            assertEquals(ziel, PrimitiverWirtschaftsgraph.knoten.getValue(betrieb.id).modelle.single().ziel)
+            assertEquals(ziel, WirtschaftsGraph.knoten.getValue(betrieb.id).modelle.single().ziel)
+            assertEquals(holzbau, betrieb.baukostenRohstoffstandard)
+            assertEquals(BauteilTyp.valueOf(betrieb.id).kosten, betrieb.rohstoffe.single { it.art == KatalogRohstoffArt.BAU }.mengen)
+            assertEquals(1, betrieb.angaben.count { it.titel == "Bauplatz" })
+            assertTrue(betrieb.angaben.any { it.titel == "Renovierung" })
+        }
+    }
+
+    @Test fun primitiverGraphVerlinktDieHistorischenBautenMitIhrenRezepten() {
+        val p = PrimitiverWirtschaftsgraph
+        val historisch = KatalogBereich.entries.flatMap { it.artikel() }.filter { it.historisch || it.baukostenRohstoffstandard != null }
+        assertEquals(historisch.map { it.id }.toSet() + de.teutonstudio.zentralbank.fachlogik.kapitel.grundwaren.map { it.name } + setOf("GOLD","MUENZPRAEGER"),
+            p.knoten.keys)
+        assertTrue(p.knoten.values.none { a -> p.knoten.values.any { b -> a!=b && a.rahmen.overlaps(b.rahmen) } })
+        fun bedarf(id: String) = p.versorgung.filter { it.nach.id==id }.associate { it.von.id to it.menge }
+        assertEquals(mapOf("NAHRUNG" to 1,"STAMM" to 1),bedarf("MARKTPLATZ"))
+        assertEquals(mapOf("NAHRUNG" to 2,"STAMM" to 3),bedarf("GROSSMARKTPLATZ"))
+        assertEquals(mapOf("STAMM" to 2),bedarf("STEG"))
+        val marsch=p.pfeile.single { it.nach.id=="PYROMANE" }
+        assertEquals("NAHRUNG",marsch.von.id)
+        assertEquals(1,marsch.menge)
+        assertEquals(muenzpraeger,p.knoten.getValue("MUENZPRAEGER").modelle.single().ziel.eintrag)
+        assertEquals("GOLD",p.pfeile.single { it.nach.id=="MUENZPRAEGER" }.von.id)
+        assertEquals("MUENZPRAEGER",p.pfeile.single { it.nach.id=="KIPPER_WIGGER" }.von.id)
+        assertEquals("GOLDGRUBE",p.pfeile.single { it.nach.id=="GOLD" }.von.id)
+        assertEquals("ZIEGELBRENNER",p.pfeile.single { it.nach.id=="ZIEGEL" }.von.id)
+        assertTrue(p.knoten.keys.none { it in setOf("STAHL","MARK","ANLEIHE","DIESEL") })
+        for (bau in historisch) assertEquals(bau,p.knoten.getValue(bau.id).modelle.single().ziel.eintrag)
+    }
+
     @Test fun bauteileUndEinheitenHabenModellbilderUndInstandhaltungEinEigenesPiktogramm() {
         assertEquals(KatalogPiktogramm.INSTANDHALTUNG, instandhaltung.piktogramm)
         assertNull(instandhaltung.modell)
@@ -24,13 +87,21 @@ class KatalogInhalteTest {
         assertEquals(de.teutonstudio.zentralbank.R.drawable.katalog_kriegsschiff, einheiten.getValue("KRIEGSSCHIFF").symbol)
     }
 
-    @Test fun bankenStehenEinzelnVorDenKapitelnUndInstandhaltungUnterInfrastruktur() {
-        assertEquals(listOf("ZENTRALBANK", "GESCHAEFTSBANK"), banken.map { it.id })
+    @Test fun muenzpraegerUndZentralbankStehenVorDenKapitelnUndInstandhaltungUnterInfrastruktur() {
+        assertEquals(listOf("MUENZPRAEGER","ZENTRALBANK"), banken.map { it.id })
+        val bank = katalogTreffer("Geschäftsbank").first()
+        assertTrue(bank.einstieg.istGeschaeftsbank)
+        assertEquals(KatalogBereich.WIRTSCHAFT, bank.seite.bereich)
+        assertEquals(listOf("KIPPER_WIGGER", "GESCHAEFTSBANK"), bank.seite.ziele.map { it.eintrag.id })
+        assertEquals(bank.seite.grund, katalogTreffer("Kipper & Wigger").first().einstieg)
+        assertEquals(bank.seite.grund, katalogTreffer("Kipper&Wigger").first().einstieg)
+        assertTrue(katalogTreffer("Tresorbank").isEmpty())
+        assertEquals("Goldkilo", rohstoffZiele.getValue(Rohstoff.GOLD).eintrag.titel)
         assertTrue(KatalogBereich.entries.flatMap { it.artikel() }.none { it in banken })
         for (bank in banken) {
             val treffer = katalogTreffer(bank.titel).first()
             assertEquals(bank, treffer.einstieg.eintrag)
-            assertEquals(listOf(bank), treffer.seite.ziele.map { it.eintrag })
+            assertEquals(banken, treffer.seite.ziele.map { it.eintrag })
         }
         assertTrue(zentralbank.passtZu("Zentralbank"))
         assertTrue(zentralbank.passtZu("Preisinflation"))
@@ -42,22 +113,29 @@ class KatalogInhalteTest {
     @Test fun wirtschaftsgebaeudeStehenPaarweiseUndEinzelnVerlinkbarImRegelbuch() {
         val seiten = katalogTreffer("").map { it.seite }.filter { it.bereich == KatalogBereich.WIRTSCHAFT }
         val paare = seiten.filter { it.zweitesZiel != null }
-        assertEquals(listOf(
-            listOf("FOERSTER", "SCHREINER"), listOf("LEHMINE", "ZIEGELBRENNER"),
+        val ids = paare.map { seite -> seite.ziele.map { it.eintrag.id } }
+        for (paar in listOf(
+            listOf("ALT_VIEHHOF", "VIEHHOF"), listOf("ALT_ANGLER", "ANGLER"),
+            listOf("LEHMGRUBE", "LEHMINE"),
+            listOf("GOLDGRUBE", "GOLDMINE"), listOf("EISENGRUBE", "EISENMINE"), listOf("KOHLEGRUBE", "KOHLEMINE"),
             listOf("BOHRTURM", "BOHRINSEL"), listOf("RAFFINERIE", "SYNTHETIK_RAFFINERIE"),
-        ), paare.map { seite -> seite.ziele.map { it.eintrag.id } })
+        )) assertTrue(paar.toString(), paar in ids)
+        assertEquals(seiten.indexOfFirst { it.id == "LEHMGRUBE" } + 1,
+            seiten.indexOfFirst { it.id == "ZIEGELBRENNER" })
         for (seite in paare) for (ziel in seite.ziele) {
             assertEquals(KatalogTreffer(seite, ziel), katalogTreffer(ziel.eintrag.titel).first())
             assertEquals(1, seiten.count { ziel in it.ziele })
         }
     }
 
-    @Test fun infrastrukturHatSechsSeitenMitEinzelnVerlinkbarenAufwertungen() {
+    @Test fun infrastrukturZeigtHistorischeVorlaeuferLinksUndIndustrieRechts() {
         val seiten = katalogTreffer("").map { it.seite }.filter { it.bereich == KatalogBereich.INFRASTRUKTUR }
         assertEquals(listOf(
-            listOf("INSTANDHALTUNG"), listOf("HAUPTBAHNHOF"),
-            listOf("BAHNHOF", "GROSSBAHNHOF"), listOf("HAFEN", "GROSSHAFEN"),
-            listOf("EISENBAHNLINIE"), listOf("FRACHTSCHIFF"),
+            listOf("INSTANDHALTUNG"), listOf("MARKTPLATZ", "BAHNHOF"),
+            listOf("GROSSMARKTPLATZ", "GROSSBAHNHOF"), listOf("HAUPTBAHNHOF"),
+            listOf("STEG", "HAFEN"), listOf("GROSSHAFEN"), listOf("EISENBAHNLINIE"),
+            listOf("SEGELBOOT", "FRACHTSCHIFF"), listOf("LAGERHUETTE", "LAGER"),
+            listOf("WARENKUTSCHE", "LASTKRAFTWAGEN"),
         ), seiten.map { seite -> seite.ziele.map { it.eintrag.id } })
         for (seite in seiten.filter { it.zweitesZiel != null }) {
             for (ziel in seite.ziele) {
@@ -72,13 +150,16 @@ class KatalogInhalteTest {
     @Test
     fun uebersichtVerlinktAlleRohstoffeUndGebaeudeGenauEinmal() {
         assertEquals(wirtschaftsuebersicht, KatalogBereich.WIRTSCHAFT.artikel().first())
+        assertEquals("Wirtschaftsgraph", wirtschaftsuebersicht.titel)
+        assertTrue(wirtschaftsuebersicht.passtZu("Wirtschaftsgraph"))
         assertTrue(wirtschaftsuebersicht.passtZu("Wirtschaftsübersicht"))
+        assertTrue(wirtschaftsuebersicht.passtZu("Währungsstandard"))
         val knoten = WirtschaftsGraph.knoten
         val gebaeude = BauteilTyp.entries.filter { it.art != BauteilArt.HANDELSLINIE }.map { it.name }
-        val erwartet = gebaeude + KriegsEinheitTyp.entries.map { it.name } + "BOHRINSEL" + Rohstoff.entries.map { it.name } + listOf("ANLEIHE", "MARK")
+        val erwartet = gebaeude + KriegsEinheitTyp.entries.map { it.name } + listOf("PYROMANE", "BOHRINSEL", "LASTKRAFTWAGEN") + Rohstoff.entries.map { it.name } + listOf("ANLEIHE", "MARK")
         val modelle = knoten.values.flatMap { it.modelle }
         assertEquals(erwartet.sorted(), modelle.map { it.id }.sorted())
-        assertEquals(43, knoten.size)
+        assertEquals(49, knoten.size)
         val lager = knoten.getValue("LAGER")
         val bank = knoten.getValue("GESCHAEFTSBANK")
         assertEquals(bank.mitte.x, lager.mitte.x)
@@ -102,7 +183,7 @@ class KatalogInhalteTest {
     @Test
     fun zweiWarenkoerbeVersorgenAlleFuenfStandorte() {
         val plan = WirtschaftsGraph
-        assertEquals(45, plan.alleKnoten.size)
+        assertEquals(51, plan.alleKnoten.size)
         assertEquals(2, plan.versorgung.size)
         fun pruefen(waren: List<String>, erwartet: Map<String, Int>) {
             val korb = plan.koerbe.single { it.modelle.map { m -> m.id } == waren }
@@ -133,20 +214,65 @@ class KatalogInhalteTest {
                 add(Triple(typ.bewegungsRohstoff.name, typ.name, typ.grundkostenJeKante()))
             }
             add(Triple("BOHRINSEL", "ROHOEL", Bohrinsel.ROHOEL_JE_PROZUG))
+            add(Triple("DIESEL", "LASTKRAFTWAGEN", 1))
+            add(Triple("NAHRUNG", "PYROMANE", 1))
         }
         val pfeile = WirtschaftsGraph.pfeile.filter { it.menge != null }
         assertEquals(erwartet, pfeile.flatMap { pfeil ->
             pfeil.von.modelle.map { Triple(it.id, pfeil.nach.id, pfeil.menge) }
         }.toSet())
-        assertEquals(44, pfeile.size)
-        assertEquals(19, pfeile.count { it.art == WirtschaftsFluss.ERTRAG })
-        assertEquals(13, pfeile.count { it.art == WirtschaftsFluss.EINSATZ })
+        assertEquals(51, pfeile.size)
+        assertEquals(22, pfeile.count { it.art == WirtschaftsFluss.ERTRAG })
+        assertEquals(17, pfeile.count { it.art == WirtschaftsFluss.EINSATZ })
         assertEquals(12, pfeile.count { it.art == WirtschaftsFluss.VERSORGUNG })
         assertTrue(WirtschaftsGraph.versorgung.values.flatten().all {
             BauteilTyp.valueOf(it.nach.id).art == BauteilArt.VERWALTUNGSSTANDORT
         })
-        assertTrue(WirtschaftsGraph.pfeile.filter { it.art != WirtschaftsFluss.VERSORGUNG }
+        assertTrue(WirtschaftsGraph.pfeile.filter { it.art != WirtschaftsFluss.VERSORGUNG && it != WirtschaftsGraph.holzzufuhr }
             .all { it.von.rahmen.right < it.nach.rahmen.left })
+    }
+
+    @Test
+    fun kohlewerkErhaeltHolzVonAussenUndTeiltDenKohlepfeilMitDerMine() {
+        val plan = WirtschaftsGraph
+        val mine = plan.knoten.getValue("KOHLEMINE")
+        val werk = plan.knoten.getValue("SYNTHETIK_KOHLEWERK")
+        val oel = plan.knoten.getValue("OELFOERDERUNG")
+        val stamm = plan.knoten.getValue("STAMM")
+        assertEquals(mine.mitte.x, werk.mitte.x)
+        assertEquals(oel.mitte.x, werk.mitte.x)
+        assertTrue(mine.rahmen.bottom < werk.rahmen.top && werk.rahmen.bottom < oel.rahmen.top)
+        assertEquals(plan.knoten.getValue("SYNTHETIK_RAFFINERIE").mitte.y, werk.mitte.y)
+        assertEquals(WirtschaftsPfeil(stamm, werk, WirtschaftsFluss.EINSATZ, 1), plan.holzzufuhr)
+        assertTrue(plan.holzzufuhr !in plan.produktion)
+        assertEquals(setOf(mine, werk), plan.kohleEingang.quellen)
+        assertEquals(mapOf(plan.knoten.getValue("KOHLE") to 1), plan.kohleEingang.ziele)
+        assertTrue(plan.kohleEingang.abzweigX > werk.rahmen.right)
+        assertTrue(plan.produktion.none { it.nach.id == "KOHLE" })
+    }
+
+    @Test
+    fun brauereiStehtMittigZwischenBaeckereiUndMetzgerei() {
+        val plan = WirtschaftsGraph
+        val betriebe = listOf("BAECKER", "BRAUEREI", "METZGER").map(plan.knoten::getValue)
+        assertEquals(listOf("Bäckerei", "Brauerei", "Metzgerei"), betriebe.map { it.modelle.single().titel })
+        assertEquals(1, betriebe.map { it.mitte.x }.distinct().size)
+        assertTrue(betriebe.zipWithNext().all { (oben, unten) -> oben.rahmen.bottom < unten.rahmen.top })
+        assertEquals((betriebe.first().mitte.y + betriebe.last().mitte.y) / 2f, betriebe[1].mitte.y)
+        assertEquals(plan.nahrung.mitte.y, betriebe[1].mitte.y)
+        val reihen = listOf(
+            listOf("ACKERBAU", "GETREIDE", "WINDMUEHLE", "MEHL"),
+            listOf("FLEISCH", "NAHRUNG"),
+            listOf("WOLLE", "ANGLER", "FISCH"),
+        )
+        for ((betrieb, reihe) in betriebe.zip(reihen)) {
+            for (id in reihe) assertEquals(id, betrieb.mitte.y, plan.knoten.getValue(id).mitte.y)
+        }
+        val luecken = (betriebe + plan.knoten.getValue("STAHL")).zipWithNext { oben, unten ->
+            unten.rahmen.top - oben.rahmen.bottom
+        }
+        assertEquals(1, luecken.distinct().size)
+        assertEquals(betriebe.toSet(), plan.produktion.filter { it.nach == plan.nahrung }.map { it.von }.toSet())
     }
 
     @Test
@@ -178,7 +304,7 @@ class KatalogInhalteTest {
         assertTrue(plan.produktion.none { it.von in ausgang.quellen })
         assertEquals(mapOf("ROHOEL" to 2, "KOHLE" to 3), plan.produktion
             .filter { it.nach in ausgang.quellen }.associate { it.von.id to it.menge })
-        assertEquals(setOf("SCHWEROEL" to "KRIEGSSCHIFF", "DIESEL" to "PANZER"), plan.produktion
+        assertEquals(setOf("SCHWEROEL" to "KRIEGSSCHIFF", "DIESEL" to "PANZER", "DIESEL" to "LASTKRAFTWAGEN"), plan.produktion
             .filter { it.von in ausgang.ziele }.map { it.von.id to it.nach.id }.toSet())
     }
 
@@ -248,15 +374,15 @@ class KatalogInhalteTest {
     fun katalogeDeckenAlleGebaeudeUndEinheitenAb() {
         val wirtschaft = KatalogBereich.WIRTSCHAFT.eintraege()
         assertEquals(
-            BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION }.map { it.name }.toSet() + "BOHRINSEL",
+            BauteilTyp.entries.filter { it.art == BauteilArt.WIRTSCHAFTSREGION && it != BauteilTyp.LAGER }.map { it.name }.toSet() + "BOHRINSEL",
             wirtschaft.map { it.id }.toSet(),
         )
         assertEquals(
-            BauteilTyp.entries.filter { it.art != BauteilArt.WIRTSCHAFTSREGION }.map { it.name }.toSet(),
+            BauteilTyp.entries.filter { it.art != BauteilArt.WIRTSCHAFTSREGION || it == BauteilTyp.LAGER }.map { it.name }.toSet() + "LASTKRAFTWAGEN",
             KatalogBereich.INFRASTRUKTUR.eintraege().map { it.id }.toSet(),
         )
         assertEquals(
-            KriegsEinheitTyp.entries.map { it.name }.toSet() + setOf("BELAGERUNG", "WIRTSCHAFTSTRENNUNG"),
+            KriegsEinheitTyp.entries.map { it.name }.toSet() + setOf("PYROMANE", "BELAGERUNG", "WIRTSCHAFTSTRENNUNG"),
             KatalogBereich.MILITAER.eintraege().map { it.id }.toSet(),
         )
         assertEquals(de.teutonstudio.zentralbank.R.drawable.wirtschaftseinheit_bohrinsel,
@@ -269,10 +395,25 @@ class KatalogInhalteTest {
     }
 
     @Test
-    fun truppenvergleichIstAufBeidenEinheitenseitenAuffindbar() {
+    fun ritterUndPyromaneErklaerenFriedlichesAbfangenUndEskorte() {
+        val artikel=KatalogBereich.MILITAER.artikel()
+        for (id in listOf("RITTER","PYROMANE")) {
+            val angaben=artikel.single { it.id==id }.angaben.associate { it.titel to it.text }
+            val abfangen=angaben.getValue("Abfangen")
+            assertTrue(abfangen.contains("auch im Frieden") && abfangen.contains("1 Nahrung"))
+            assertTrue(angaben.getValue("Eskorte").contains("Krieg erklären und abfangen"))
+        }
+    }
+
+    @Test
+    fun truppenvergleichUndRitterverbrauchSindAuffindbar() {
         val artikel = KatalogBereich.entries.flatMap { it.artikel() }
         val truppen = artikel.filter { it.truppentyp != null }
-        assertEquals(KriegsEinheitTyp.entries.map { it.name }, truppen.map { it.id })
+        assertEquals(setOf("RITTER","PANZER","KRIEGSSCHIFF"), truppen.map { it.id }.toSet())
+        val ritter = KatalogZiel(KatalogBereich.MILITAER,truppen.single { it.id=="RITTER" })
+        val graphen = ritter.graphAbschnitte().associate { it.id to it.graph.verbrauch.map { ziel -> ziel.eintrag.id } }
+        assertEquals(listOf("NAHRUNG","NAHRUNG","WOLLE","EISEN"),graphen["BAUKOSTEN"])
+        assertEquals(listOf("NAHRUNG"),graphen["NUTZUNGSKOSTEN"])
         assertTrue(truppen.all { it.passtZu("Sieg und Verluste") && it.passtZu("Truppengröße") })
     }
 
@@ -282,6 +423,8 @@ class KatalogInhalteTest {
             mapOf(
                 "BOHRINSEL" to SpielbrettModellAsset.BOHRINSEL,
                 "PANZER" to SpielbrettModellAsset.PANZER,
+                "PYROMANE" to SpielbrettModellAsset.PYROMANE,
+                "LASTKRAFTWAGEN" to SpielbrettModellAsset.LASTKRAFTWAGEN,
                 "KRIEGSSCHIFF" to SpielbrettModellAsset.KRIEGSSCHIFF,
                 "BELAGERUNG" to null,
                 "WIRTSCHAFTSTRENNUNG" to null,
@@ -308,9 +451,9 @@ class KatalogInhalteTest {
         assertEquals("NAHRUNG", graph("METZGER").ertrag.single().eintrag.id)
         assertEquals("GETREIDE", graph("ACKERBAU").ertrag.single().eintrag.id)
         assertEquals("GETREIDE", graph("WINDMUEHLE").verbrauch.single().eintrag.id)
-        assertEquals("MEHL", graph("WINDMUEHLE").ertrag.single().eintrag.id)
-        assertEquals("MEHL", graph("BAECKER").verbrauch.single().eintrag.id)
-        assertEquals("NAHRUNG", graph("BAECKER").ertrag.single().eintrag.id)
+        assertEquals(listOf("MEHL", "MEHL"), graph("WINDMUEHLE").ertrag.map { it.eintrag.id })
+        assertEquals(listOf("MEHL", "MEHL"), graph("BAECKER").verbrauch.map { it.eintrag.id })
+        assertEquals(listOf("NAHRUNG", "NAHRUNG", "NAHRUNG"), graph("BAECKER").ertrag.map { it.eintrag.id })
         val metzger = KatalogZiel(KatalogBereich.WIRTSCHAFT,
             KatalogBereich.WIRTSCHAFT.eintraege().single { it.id == "METZGER" })
         val rezepte = metzger.graphAbschnitte().drop(1)
@@ -337,7 +480,7 @@ class KatalogInhalteTest {
         assertEquals(listOf("RAFFINERIE"), rohoel.nutzer.map { it.eintrag.id })
         val diesel = graph(Rohstoff.DIESEL)
         assertEquals(listOf("RAFFINERIE", "SYNTHETIK_RAFFINERIE"), diesel.produzenten.map { it.eintrag.id })
-        assertEquals(listOf("PANZER"), diesel.nutzer.map { it.eintrag.id })
+        assertEquals(listOf("LASTKRAFTWAGEN", "PANZER"), diesel.nutzer.map { it.eintrag.id })
         val bretter = graph(Rohstoff.BRETTER, KatalogGraphArt.BAUKOSTEN).nutzer.map { it.eintrag.id }
         assertTrue("BAHNHOF" in bretter)
         assertEquals(bretter, bretter.distinct())
@@ -354,13 +497,14 @@ class KatalogInhalteTest {
         assertEquals(listOf("STAHLFABRIK", "SYNTHETIK_RAFFINERIE"), variabel.nutzer.map { it.eintrag.id })
         assertTrue(bau.nutzer.isEmpty())
         assertEquals(listOf("KOHLEMINE"), fix.produzenten.map { it.eintrag.id })
-        assertTrue(variabel.produzenten.isEmpty())
+        assertEquals(listOf("SYNTHETIK_KOHLEWERK"), variabel.produzenten.map { it.eintrag.id })
         assertTrue(bau.produzenten.isEmpty())
         fun abschnitte(rohstoff: Rohstoff) = KatalogZiel(KatalogBereich.ROHSTOFFE,
             KatalogBereich.ROHSTOFFE.eintraege().single { it.id == rohstoff.name }).graphAbschnitte()
         val nahrung = abschnitte(Rohstoff.NAHRUNG).associate { it.id to it.graph }
-        assertEquals(setOf("FIXKOSTEN", "VARIABLE_KOSTEN"), nahrung.keys)
-        assertEquals(setOf("METZGER", "BAECKER"), nahrung.getValue("VARIABLE_KOSTEN").produzenten.map { it.eintrag.id }.toSet())
+        assertEquals(setOf("FIXKOSTEN", "VARIABLE_KOSTEN", "BAUKOSTEN"), nahrung.keys)
+        assertEquals("PYROMANE", nahrung.getValue("BAUKOSTEN").nutzer.single().eintrag.id)
+        assertEquals(setOf("METZGER", "BAECKER", "BRAUEREI"), nahrung.getValue("VARIABLE_KOSTEN").produzenten.map { it.eintrag.id }.toSet())
         assertTrue(nahrung.getValue("FIXKOSTEN").produzenten.isEmpty())
         val lehm = abschnitte(Rohstoff.LEHM).associate { it.id to it.graph }
         assertEquals(setOf("FIXKOSTEN", "VARIABLE_KOSTEN"), lehm.keys)
@@ -421,6 +565,21 @@ class KatalogInhalteTest {
         val bau = abschnitte.first().graph
         assertEquals(listOf("BRETTER", "BRETTER", "BRETTER", "ZIEGEL", "ZIEGEL"), bau.verbrauch.map { it.eintrag.id })
         assertTrue(bau.ertrag.isEmpty())
+    }
+
+    @Test
+    fun lastkraftwagenStehtUnterPanzerUndZeigtNurDenGrundverbrauch() {
+        val plan = WirtschaftsGraph
+        val lkw = plan.knoten.getValue("LASTKRAFTWAGEN")
+        val panzer = plan.knoten.getValue("PANZER")
+        assertEquals(panzer.mitte.x, lkw.mitte.x)
+        assertTrue(panzer.rahmen.bottom < lkw.rahmen.top)
+        assertEquals(WirtschaftsPfeil(plan.knoten.getValue("DIESEL"), lkw, WirtschaftsFluss.EINSATZ, 1),
+            plan.produktion.single { it.nach == lkw })
+        val ziel = lkw.modelle.single().ziel
+        assertEquals(ziel, katalogTreffer("Lastkraftwagen").first().einstieg)
+        assertEquals(listOf(listOf("STAHL", "STAHL"), listOf("DIESEL")),
+            ziel.graphAbschnitte().map { abschnitt -> abschnitt.graph.verbrauch.map { it.eintrag.id } })
     }
 
     @Test

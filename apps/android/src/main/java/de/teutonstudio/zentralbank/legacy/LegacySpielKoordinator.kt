@@ -1,5 +1,6 @@
 /* LEGACY-KOORDINATOR: Nur Übergangsbrücke zur SpielSitzung; keine neuen Regeln ergänzen. */
 package de.teutonstudio.zentralbank.datenbank
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelStart
 
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheZeichnung
 import de.teutonstudio.zentralbank.anwendung.BotHandelsergebnis
@@ -11,6 +12,13 @@ import de.teutonstudio.zentralbank.anwendung.BotKoordinator
 import de.teutonstudio.zentralbank.anwendung.BotStatus
 import de.teutonstudio.zentralbank.fachlogik.auswertung.TruppenWege
 import android.app.Application
+import de.teutonstudio.zentralbank.netzwerk.istNetzwerkspiel
+import de.teutonstudio.zentralbank.netzwerk.netzwerkOrdner
+import de.teutonstudio.zentralbank.netzwerk.PartieAbgleich
+import de.teutonstudio.zentralbank.adapter.json.SpielstandDatei
+import de.teutonstudio.zentralbank.anwendung.Rundenverlauf
+import java.io.InputStream
+import java.io.OutputStream
 import android.util.Log
 import de.teutonstudio.zentralbank.BuildConfig
 
@@ -23,8 +31,6 @@ import de.teutonstudio.zentralbank.daten.zuordnung.zuGeld
 import de.teutonstudio.zentralbank.daten.zuordnung.alsSchnellstartSpiel
 import de.teutonstudio.zentralbank.fachlogik.modell.Geld
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
-import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
-import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
 import de.teutonstudio.zentralbank.anwendung.alleinspielKopie
 import de.teutonstudio.zentralbank.anwendung.Vertragszeichen
@@ -218,15 +224,25 @@ class LegacySpielKoordinator(
 
     private fun starteBotSteuerung(sitzung: SpielSitzung) {
         botJob?.cancel()
+        botAnzeige(sitzung)
         botJob = scope.launch {
             val bots = de.teutonstudio.zentralbank.anwendung.BotKoordinator(sitzung)
             sitzung.zustandsFluss.collect {
                 while (spielAblauf === sitzung && _rundenwechselAnzeige.value == null) {
-                    botAnzeige(sitzung, aktiv = true)
                     val vorher = sitzung.zustand
+                    if (vorher.kapitel != null && vorher.spieler.none {
+                        it.id == vorher.aktiverSpieler && it.steuerung == de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung.BOT
+                    }) break
+                    botAnzeige(sitzung, aktiv = true)
                     val fortgesetzt = withContext(Dispatchers.Default) { bots.schritt(interaktiv = true) }
                     botAnzeige(sitzung)
-                    if (!fortgesetzt) { speichereAktuellenFachSpielstand(); break }
+                    if (!fortgesetzt) {
+                        if (vorher.kapitel!=null && sitzung.botFortschritt.pausiert) {
+                            _spielFehler.tryEmit("${sitzung.botFortschritt.meldung} Im Menü „Bots“ fortsetzen.")
+                        }
+                        speichereAktuellenFachSpielstand()
+                        break
+                    }
                     uebernehmeEreignisErgebnis(vorher, sitzung.vorschauZustand)
                     kotlinx.coroutines.delay(120)
                 }
@@ -259,43 +275,25 @@ class LegacySpielKoordinator(
         return LokaleSpielUiSitzung(sitzung, spieler, uiScope, ::wendeAktionAn)
     }
 
-    private fun setzeAktuellesSpiel(
-        spiel: Spiel,
-        daten: Pair<SpielDaten, List<SpeicherDaten>>,
-        gespeichertesSpiel: GespeichertesSpiel? = null,
-        neuesSpiel: Boolean = false,
-        vorbereiteteSitzung: SpielSitzung? = null,
-    ) {
+    /** Erst nach erfolgreicher Vorbereitung die vorherige Sitzung ablösen. */
+    private fun setzeAktuellesSpiel(partie: VorbereitetePartie) {
+        val ablauf = partie.sitzung
         botJob?.cancel()
-        aktuellesSpiel = spiel
-        spielSeed = gespeichertesSpiel?.seed
-        aktuelleDaten = daten
-        arbeitsbereiche = gespeichertesSpiel?.arbeitsbereiche.orEmpty()
-        val ablauf = vorbereiteteSitzung ?: gespeichertesSpiel?.let { gespeichert ->
-            gespeichert.sitzung()
-        } ?: SpielSitzung(spiel.zuSpielZustand().copy(
-            dualzugRegelnAktiv = neuesSpiel,
-            zonenwirtschaftAktiv = neuesSpiel,
-            bankUndOffshoreRegelnAktiv = neuesSpiel,
-            lagerwirtschaft = if (neuesSpiel) de.teutonstudio.zentralbank.fachlogik.modell.Lagerwirtschaft() else null,
-        ).let { start ->
-            if (!neuesSpiel) start else start.neuesRegelprofil().copy(
-                geldpolitik = start.geldpolitik,
-                rundeNullFreieWirtschaftseinheiten = start.rundeNullRestbestand.orEmpty()
-                    .filterValues { bauteile -> bauteile.keys.none { it.art == BauteilArt.WIRTSCHAFTSREGION } }
-                    .mapValues { SpielVorlagen.FREIE_WIRTSCHAFTSEINHEITEN },
-            )
-        })
+        aktuellesSpiel = partie.spiel
+        spielSeed = partie.fachstand.seed
+        aktuelleDaten = partie.daten
+        arbeitsbereiche = partie.fachstand.arbeitsbereiche
         spielAblauf = ablauf
         _rundenwechselAnzeige.value = null
         arbeitsbereichSpieler = null
         _eventArbeitsbereich.value = SpielEventArbeitsbereich()
         _eventArbeitsbereichFehler.value = null
-        aktualisiereSpielZustand(ablauf.vorschauZustand)
+        aktualisiereSpielZustand(partie.vorschau)
         starteProzugFallsNoetig()
         starteBotSteuerung(ablauf)
     }
 
+    fun rueckblick() = spielAblauf?.let { sitzung -> sitzung.zustand.aktiverSpieler?.let(sitzung::rueckblickFuer) }
     fun bankzinsen() = spielAblauf?.bankzinsen().orEmpty()
     fun bestaetigterProzug() = spielAblauf?.zustand?.zugStatus?.prozug
 
@@ -385,6 +383,7 @@ class LegacySpielKoordinator(
                 speichereSpielstand(speicherauftrag)
                 nachBeenden()
             } catch (throwable: Throwable) {
+                spielAblauf?.let(::starteBotSteuerung)
                 beiFehler()
                 _spielFehler.emit(
                     throwable.message ?: "Spielstand konnte nicht gespeichert werden.",
@@ -667,6 +666,11 @@ class LegacySpielKoordinator(
     }
 
     private fun uebernehmeEreignisErgebnis(vorher: SpielZustand, nachher: SpielZustand) {
+        if (nachher.kapitel != null) {
+            aktualisiereSpielZustand(nachher)
+            speichereAktuellenFachSpielstand()
+            return
+        }
         if ((spielAblauf?.zustand?.rundenzähler ?: nachher.rundenzähler) > vorher.rundenzähler) {
             aktualisiereSpielZustand(nachher)
             _rundenwechselAnzeige.value = nachher
@@ -1049,6 +1053,11 @@ class LegacySpielKoordinator(
     }
 
     private fun aktualisiereSpielZustand(zustand: SpielZustand) {
+        if (zustand.kapitel != null) {
+            _spielZustand.value = zustand
+            _rundenZustaende.value = spielAblauf?.rundenZustaende().orEmpty()
+            return
+        }
         val spieler = spielAblauf?.zustand?.aktiverSpieler
         aktuellesSpielOderNull?.aktualisiereWarenkorb(zustand.warenkorb.mapKeys { (rohstoff, _) -> rohstoff.zuRohstoffe() })
         _phasenPlan.value = spieler?.let { spielAblauf?.planFuer(it) }
@@ -1214,6 +1223,7 @@ class LegacySpielKoordinator(
     private suspend fun speichereSpielstand(auftrag: SpielstandSpeicherauftrag, zwischenstand: Boolean = false) {
         datenbankBereit.await()
         val gespeichert = withContext(Dispatchers.IO) {
+            if (application.istNetzwerkspiel(auftrag.spielId)) return@withContext false
             ablageAendern(auftrag.spielId, auftrag.aenderungsNummer, zwischenstand) {
                 spielSpeichern(auftrag.spielstand)
             }
@@ -1304,15 +1314,51 @@ class LegacySpielKoordinator(
         }
     }
 
+    private suspend fun gespeichertePartie(id: Long): GespeichertesSpiel {
+        datenbankBereit.await()
+        require(id >= 0)
+        return spielAblage.spielLaden(id) ?: error("Spielstand $id wurde nicht gefunden.")
+    }
+
+    suspend fun spielExportieren(id: Long, ziel: OutputStream) = withContext(Dispatchers.IO) {
+        SpielstandDatei.schreiben(gespeichertePartie(id).fuerAktuelleRegeln(), ziel)
+    }
+
+    suspend fun spielImportieren(quelle: InputStream): Long = withContext(Dispatchers.IO) {
+        datenbankBereit.await()
+        val neu = SpielstandDatei.lesen(quelle)
+        val spiel = neu.startzustand.alsSchnellstartSpiel()
+        require(spiel.preisinflationswarenkorb.isNotEmpty()) { "Der Inflationswarenkorb ist leer." }
+        val daten = spiel.zuSpeicherDaten()
+        // Auch die Tabellenansicht muss beim nächsten App-Start wieder lesbar sein.
+        daten.second.zuSpiel(daten.first, neu.startzustand.karte)
+        tabellenSpeicher.spielKopieAnlegen(daten, neu)
+    }
+
+    suspend fun rundenverlauf(id: Long) = withContext(Dispatchers.IO) {
+        Rundenverlauf(gespeichertePartie(id))
+    }
+
+    fun rundeLaden(verlauf: Rundenverlauf, runde: Int, nachErstellen: () -> Unit) =
+        kopieStarten(nachErstellen) { verlauf.abRunde(runde) }
+
     fun spielNeuStarten(id: Long, nachErstellen: () -> Unit) {
-        if (id < 0 || !_spielstartLaeuft.compareAndSet(false, true)) return
+        if (id < 0) return
+        kopieStarten(nachErstellen) {
+            spielAblage.neustartLaden(id) ?: error("Spielstand $id wurde nicht gefunden.")
+        }
+    }
+
+    private fun kopieStarten(nachErstellen: () -> Unit, vorbereiten: suspend () -> GespeichertesSpiel) {
+        if (!_spielstartLaeuft.compareAndSet(false, true)) return
         scope.launch {
             try {
                 datenbankBereit.await()
-                val neu = withContext(Dispatchers.IO) { spielAblage.neustartLaden(id) }
-                    ?: error("Spielstand $id wurde nicht gefunden.")
-                val spiel = withContext(Dispatchers.Default) { neu.startzustand.alsSchnellstartSpiel() }
-                legeSpielAn(spiel, nachErstellen, neu)
+                val neu = withContext(Dispatchers.IO) { vorbereiten() }
+                val (spiel, sitzung) = withContext(Dispatchers.Default) {
+                    neu.startzustand.alsSchnellstartSpiel() to neu.sitzung()
+                }
+                legeSpielAn(spiel, nachErstellen, neu, sitzung)
             } catch (abbruch: CancellationException) {
                 throw abbruch
             } catch (fehler: Exception) {
@@ -1323,16 +1369,16 @@ class LegacySpielKoordinator(
         }
     }
 
-    fun erstelleSchnellspiel(nachErstellen: () -> Unit) {
+    fun erstelleSchnellspiel(nachErstellen: () -> Unit, fortsetzung: SpielZustand? = null) {
         if (!_spielstartLaeuft.compareAndSet(false, true)) return
         scope.launch {
             try {
                 val seed = kotlin.random.Random.nextLong()
                 val (zustand, spiel) = withContext(Dispatchers.Default) {
-                    val zustand = de.teutonstudio.zentralbank.fachlogik.start.erstelleSchnellspiel(seed)
+                    val zustand = fortsetzung ?: de.teutonstudio.zentralbank.fachlogik.start.erstelleSchnellspiel(seed)
                     zustand to zustand.alsSchnellstartSpiel()
                 }
-                legeSpielAn(spiel, nachErstellen, GespeichertesSpiel(id = 0L, startzustand = zustand, seed = seed))
+                legeSpielAn(spiel, nachErstellen, GespeichertesSpiel(id = 0L, startzustand = zustand, seed = seed.takeIf { fortsetzung == null }))
             } catch (abbruch: java.util.concurrent.CancellationException) {
                 throw abbruch
             } catch (fehler: Exception) {
@@ -1346,7 +1392,9 @@ class LegacySpielKoordinator(
     fun erstelleSpiel(spiel: Spiel, beiErgebnis: (Boolean) -> Unit) {
         scope.launch {
             try {
-                legeSpielAn(spiel, nachErstellen = {})
+                val seed = kotlin.random.Random.nextLong()
+                val start = withContext(Dispatchers.Default) { spiel.zuSpielZustand().kapitelStart(seed = seed, fairnessModus = spiel.fairnessModus) }
+                legeSpielAn(spiel, nachErstellen = {}, vorbereitet = GespeichertesSpiel(0L, start, seed = seed))
             } catch (abbruch: CancellationException) {
                 throw abbruch
             } catch (throwable: Throwable) {
@@ -1364,18 +1412,22 @@ class LegacySpielKoordinator(
     private suspend fun legeSpielAn(
         spiel: Spiel,
         nachErstellen: () -> Unit,
-        vorbereitet: GespeichertesSpiel? = null,
+        vorbereitet: GespeichertesSpiel,
         sitzung: SpielSitzung? = null,
     ) {
         require(spiel.preisinflationswarenkorb.isNotEmpty()) {
             "Der Inflationswarenkorb braucht mindestens einen Rohstoff."
         }
         val daten = spiel.zuSpeicherDaten()
+        val partie = withContext(Dispatchers.Default) {
+            VorbereitetePartie(spiel, daten, vorbereitet, sitzung ?: vorbereitet.sitzung())
+        }
         datenbankBereit.await()
-        val gameID = withContext(Dispatchers.IO) { tabellenSpeicher.insertSpielSatz(daten) }
-        check(gameID > 0) { "Spielstand konnte nicht angelegt werden." }
-        val gespeicherteDaten = daten.first.copy(spielID = gameID) to daten.second
-        setzeAktuellesSpiel(spiel, gespeicherteDaten, vorbereitet?.copy(id = gameID), neuesSpiel = true, vorbereiteteSitzung = sitzung)
+        val gameID = withContext(Dispatchers.IO) {
+            if (vorbereitet.herkunft != null) tabellenSpeicher.spielKopieAnlegen(daten, vorbereitet)
+            else tabellenSpeicher.insertSpielSatz(daten)
+        }
+        setzeAktuellesSpiel(partie.mitSpielId(gameID))
         aktuellerSpielstandSpeicherauftrag()?.let { speichereSpielstand(it) }
         nachErstellen()
     }
@@ -1389,6 +1441,7 @@ class LegacySpielKoordinator(
                 datenbankBereit.await()
                 ablageAendern(id, aenderungsNummer) {
                     spielLoeschen(id)
+                    PartieAbgleich.datei(application.netzwerkOrdner, id).delete()
                 }
             } catch (throwable: Throwable) {
                 _spielFehler.emit(
@@ -1406,8 +1459,11 @@ class LegacySpielKoordinator(
         scope.launch(Dispatchers.IO) {
             try {
                 datenbankBereit.await()
-                ladeSpielDaten(id)
-                withContext(Dispatchers.Main) { nachLaden() }
+                val partie = ladeSpielDaten(id)
+                withContext(Dispatchers.Main) {
+                    setzeAktuellesSpiel(partie)
+                    nachLaden()
+                }
             } catch (abbruch: java.util.concurrent.CancellationException) {
                 throw abbruch
             } catch (throwable: Throwable) {
@@ -1420,18 +1476,14 @@ class LegacySpielKoordinator(
             }
         }
     }
-    private suspend fun ladeSpielDaten(id: Long) {
+    private suspend fun ladeSpielDaten(id: Long): VorbereitetePartie {
+        check(!application.istNetzwerkspiel(id)) { "Diese Partie wird gemeinsam über das Netzwerk fortgesetzt." }
         if (id == -1L) {
             val (testSpiel, fachstand) = erstelleTestSpielstand()
             val testDaten = testSpiel.zuSpeicherDaten().let { (spiel, daten) ->
                 spiel.copy(spielID = -1) to daten
             }
-            setzeAktuellesSpiel(
-                spiel = testSpiel,
-                daten = testDaten,
-                gespeichertesSpiel = fachstand,
-            )
-            return
+            return VorbereitetePartie(testSpiel, testDaten, fachstand)
         }
         val gespeichertesSpiel = spielAblage.spielLaden(id)?.fuerAktuelleRegeln()
             ?: error("Spielstand $id wurde nicht gefunden.")
@@ -1453,15 +1505,7 @@ class LegacySpielKoordinator(
             ?: error(
                 "Spielstand $id besitzt keine Wirtschaftsdaten für die Oberfläche.",
             )
-        val (spielDaten, tabellenDaten) = wirtschaftsdaten
-        setzeAktuellesSpiel(
-            spiel = tabellenDaten.zuSpiel(
-                daten = spielDaten,
-                karte = gespeichertesSpiel.startzustand.karte,
-            ),
-            daten = spielDaten to tabellenDaten,
-            gespeichertesSpiel = gespeichertesSpiel,
-        )
+        return VorbereitetePartie.ausSpielstand(gespeichertesSpiel, wirtschaftsdaten)
     }
 
     fun kriegErklaeren(aggressor: String, verteidiger: String) {

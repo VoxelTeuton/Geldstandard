@@ -2,9 +2,12 @@ package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
 import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Fahrzeug
+import de.teutonstudio.zentralbank.fachlogik.kapitel.truppenkosten
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Bohrinsel
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
+import de.teutonstudio.zentralbank.fachlogik.modell.Fuhrpark
 import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.ProduktionsArt
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
@@ -43,6 +46,8 @@ internal data class KatalogEintrag(
     val szenario: KatalogSzenario? = null,
     val suchbegriffe: String = "",
     val verlinkbar: Boolean = true,
+    val historisch: Boolean = false,
+    val baukostenRohstoffstandard: Map<Rohstoff, Int>? = null,
 )
 
 private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: String): KatalogEintrag {
@@ -80,15 +85,21 @@ private fun wirtschaftseinheit(typ: BauteilTyp, titel: String, beschreibung: Str
             add(KatalogAngabe("Bauplatz", standort))
             if (betrieb != null) add(KatalogAngabe("Betrieb", betrieb))
         },
-    )
+    ).mitKapitelkosten(typ)
 }
 
 private val wirtschaft = listOf(
     wirtschaftseinheit(BauteilTyp.GESCHAEFTSBANK, "Geschäftsbank",
-        "Die Geschäftsbank kauft Anleihen mit einem Kredit der Zentralbank. Der Standortbonus bestimmt, ob sie eine, zwei oder drei Anleihen gleichzeitig halten kann.").let { bank ->
+        "Erst im Fiatstandard kauft die Geschäftsbank Anleihen mit einem Kredit der Zentralbank. Der Standortbonus bestimmt, ob sie eine, zwei oder drei Anleihen gleichzeitig halten kann.").let { bank ->
         bank.copy(angaben = bank.angaben + listOf(
-            KatalogAngabe("Ablösung",
-                "Die neue Anleihe übernimmt den Platz der alten bei derselben Geschäftsbank. Das ist auch bei Fälligkeit und bei voller Belegung möglich, wenn die aktuellen Standortgrenzen eingehalten werden."),
+            KatalogAngabe("Bankgrenze",
+                "Bei Ausgabe und Neuverschuldung darf der Nennwert je Bankanleihe höchstens 10 % deines Marktwerts zu Zugbeginn betragen. Neue Bauten zählen ab deinem nächsten Zug."),
+            KatalogAngabe("Schuldenregister",
+                "Banken und private Geldgeber zählen gemeinsam. Eine Bank darf die Gesamtschulden auf höchstens 40 % des Marktwerts erhöhen. Zinsen und Tilgungsrücklage dürfen höchstens die Hälfte des mittleren Ertrags der letzten fünf Züge binden. Das freie Guthaben muss die Zinsen der gesamten Laufzeit decken. Private Kredite vereinbart ihr frei."),
+            KatalogAngabe("Sicherheiten",
+                "Fertige, intakte Bauten zählen zum Materialwert. Gegenforderungen werden je Reich verrechnet. Je nach Bonität des Schuldners zählen 90, 75, 50, 20 oder 0 % der verbleibenden Forderung."),
+            KatalogAngabe("Zins und Rückzahlung",
+                "Zum Leitzins kommen je Laufzeitrunde 0,1 Prozentpunkte und je nach Bonität 0,5 bis 4 Prozentpunkte hinzu. Ab der Folgerunde sind die Zinsen je Zug fällig. Bei vorzeitiger Tilgung entfallen künftige Zinsen. Zahlungsrückstände sperren weitere Bankkredite."),
             KatalogAngabe("Maximale Laufzeit",
                 "Hauptbahnhof 15 Runden, Großbahnhof oder Großhafen 8, Bahnhof oder Hafen 5. Außerhalb der Radien bietet die Bank direkt am eigenen, erreichbaren Gleis einen Platz für bis zu 2 Runden."),
             KatalogAngabe("Einzugsgebiete",
@@ -97,20 +108,22 @@ private val wirtschaft = listOf(
                 "Im ersten Drittel der Laufzeit gilt Stufe 3, im zweiten Stufe 2 und im letzten Stufe 1. Die Bank zeigt die höchste Stufe der gehaltenen Anleihen, ohne Anleihen Stufe 0."),
         ))
     },
-    wirtschaftseinheit(BauteilTyp.VIEHHOF, "Viehhof", "Liefert Fleisch für den Metzger und Wolle für die Netze des Fischers."),
-    wirtschaftseinheit(BauteilTyp.ANGLER, "Fischer", "Verbraucht Wolle für seine Netze und liefert Fisch an den Metzger."),
-    wirtschaftseinheit(BauteilTyp.METZGER, "Metzger", "Verarbeitet je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Für die Eigenversorgung nutzt er zuerst Fleisch. Bei weiterem Bedarf liefert der Fischer Fisch aus örtlicher Wolle."),
-    wirtschaftseinheit(BauteilTyp.ACKERBAU, "Ackerbau", "Auf einer Ebene liefert der Ackerbau je Standortfaktor eine Einheit Getreide für die Windmühle."),
-    wirtschaftseinheit(BauteilTyp.WINDMUEHLE, "Windmühle", "Mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl für den Bäcker."),
-    wirtschaftseinheit(BauteilTyp.BAECKER, "Bäcker", "Backt je Lauf aus einer Einheit Mehl ein Brot. Jedes Brot zählt als eine Einheit Nahrung."),
+    wirtschaftseinheit(BauteilTyp.VIEHHOF, "Viehzucht", "Liefert Fleisch für die Metzgerei und Wolle für die Netze der Fischzucht."),
+    wirtschaftseinheit(BauteilTyp.ANGLER, "Fischzucht", "Verbraucht Wolle für ihre Netze und liefert Fisch an die Metzgerei."),
+    wirtschaftseinheit(BauteilTyp.METZGER, "Metzgerei", "Verarbeitet je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Für die Eigenversorgung nutzt sie zuerst Fleisch. Für den Fischfang wird örtliche Wolle benötigt."),
+    wirtschaftseinheit(BauteilTyp.ACKERBAU, "Ackerbau", "Liefert Getreide für Windmühle und Brauerei. Im Rohstoffstandard erntest du im inneren Ring 2 Getreide pro Zug, im äußeren 1. Danach bestimmt der Standortfaktor den Ertrag."),
+    wirtschaftseinheit(BauteilTyp.WINDMUEHLE, "Windmühle", "Mahlt je Lauf 1 Getreide zu 2 Mehl für die Bäckerei."),
+    wirtschaftseinheit(BauteilTyp.BAECKER, "Bäckerei", "Backt je Lauf aus 2 Mehl 3 Brote. Das ergibt 3 Nahrung."),
     wirtschaftseinheit(BauteilTyp.FOERSTER, "Förster", "Liefert im Wald je Standortfaktor einen Baumstamm."),
-    wirtschaftseinheit(BauteilTyp.SCHREINER, "Schreiner", "Sägt je Lauf einen Baumstamm zu zwei Brettern für Gebäude und Schienen."),
-    wirtschaftseinheit(BauteilTyp.LEHMINE, "Lehmmine", "Baut Lehm für den Ziegelbrenner ab."),
-    wirtschaftseinheit(BauteilTyp.ZIEGELBRENNER, "Ziegelbrenner", "Verarbeitet Lehm zu Ziegeln für den Bau."),
+    wirtschaftseinheit(BauteilTyp.BRAUEREI, "Brauerei", "Verarbeitet je Lauf zwei Getreide direkt zu einer Einheit Nahrung."),
+    wirtschaftseinheit(BauteilTyp.SYNTHETIK_KOHLEWERK, "Synthetik-Kohlewerk", "Verkohlt je Lauf einen Baumstamm zu Holzkohle. Sie zählt im Lager und bei jedem Verbraucher als eine Einheit Kohle."),
+    wirtschaftseinheit(BauteilTyp.SCHREINER, "Schreiner", "Sägt je Lauf einen Baumstamm zu zwei Brettern für Gebäude, Kutschen, Segelboote und Schienen."),
+    wirtschaftseinheit(BauteilTyp.LEHMINE, "Lehmmine", "Baut Lehm für das Ziegelwerk ab."),
+    wirtschaftseinheit(BauteilTyp.ZIEGELBRENNER, "Ziegelwerk", "Verarbeitet Lehm zu Ziegeln für den Bau."),
     wirtschaftseinheit(BauteilTyp.KOHLEMINE, "Kohlemine", "Liefert Kohle zur Versorgung von Bahnhöfen und für die Verarbeitung."),
-    wirtschaftseinheit(BauteilTyp.EISENMINE, "Eisenmine", "Gewinnt Eisen für die Stahlfabrik."),
-    wirtschaftseinheit(BauteilTyp.LAGER, "Lager", "Fasst 40 Rohstoffeinheiten. Ein erreichbarer Bahnhof oder Hafen verbindet das Lager mit dem Reich."),
-    wirtschaftseinheit(BauteilTyp.STAHLFABRIK, "Stahlfabrik", "Verarbeitet Eisen und Kohle zu Stahl für Infrastruktur und Einheiten."),
+    wirtschaftseinheit(BauteilTyp.GOLDMINE, "Goldmine", "Fördert Gold. Vor der Renovierung heißt sie Goldgrube."),
+    wirtschaftseinheit(BauteilTyp.EISENMINE, "Eisenmine", "Gewinnt Eisen für das Stahlwerk."),
+    wirtschaftseinheit(BauteilTyp.STAHLFABRIK, "Stahlwerk", "Verarbeitet Eisen und Kohle zu Stahl für Infrastruktur und Einheiten."),
     wirtschaftseinheit(BauteilTyp.BOHRTURM, "Bohrturm", "Fördert Rohöl an Land für die Raffinerie."),
     wirtschaftseinheit(BauteilTyp.RAFFINERIE, "Raffinerie", "Verarbeitet Rohöl zu Diesel und Schweröl."),
     wirtschaftseinheit(BauteilTyp.SYNTHETIK_RAFFINERIE, "Synthetik-Raffinerie", "Gewinnt Diesel und Schweröl aus Kohle."),
@@ -144,7 +157,7 @@ private fun verwaltungsstandort(
         titel = titel,
         beschreibung = beschreibung,
         symbol = bauteil.bauteilIconPfadOderNull(),
-        suchbegriffe = "Ertragsringe Einzugsgebiet Produktionsfaktor",
+        suchbegriffe = "Ertragsringe Einzugsgebiet Produktionsfaktor Fuhrpark Dampflok Diesellok Lkw Lastkraftwagen",
         modell = SpielbrettModellAsset.fuerBauteil(bauteil),
         rohstoffe = buildList {
             if (bauteil.kosten.isNotEmpty()) {
@@ -155,12 +168,32 @@ private fun verwaltungsstandort(
         angaben = buildList {
             add(KatalogAngabe(if (aufwertung) "Aufwertung" else "Bauplatz", bau))
             add(KatalogAngabe("Schienenrichtungen", "Bis zu ${typ.maximaleSchienenrichtungen}"))
+            add(KatalogAngabe("Lokomotive", "Im Zugplan unter Fixkosten kannst du sofort oder ab der nächsten Runde wechseln. Die Diesellok ersetzt jede Kohle durch 2 Diesel." +
+                if (typ.frachterLiegeplaetze > 0) " Der Schwerölbedarf bleibt gleich." else ""))
+            add(KatalogAngabe("Lastkraftwagen", "Für 2 Stahl verbindet ein Lkw einen Betrieb außerhalb der Einzugsgebiete mit Faktor 1. Pro Runde kostet das erste Landfeld 1 Diesel. Jede weitere Kante kostet 1 Diesel, zwischen zwei Gebirgsfeldern 3 Diesel."))
             if (typ.frachterLiegeplaetze > 0) {
                 add(KatalogAngabe("Frachterliegeplätze", typ.frachterLiegeplaetze.toString()))
             }
         },
     )
 }
+
+internal val lastkraftwagen = KatalogEintrag(
+    id = "LASTKRAFTWAGEN",
+    titel = "Lastkraftwagen",
+    suchbegriffe = "Lkw Fuhrpark",
+    beschreibung = "Verbindet einen Bahnhof oder Hafen über Land mit einem einzelnen Betrieb außerhalb der Einzugsgebiete. Der Betrieb arbeitet mit Faktor 1.",
+    symbol = R.drawable.katalog_lastkraftwagen,
+    modell = SpielbrettModellAsset.LASTKRAFTWAGEN,
+    rohstoffe = listOf(
+        KatalogRohstoffe(KatalogRohstoffArt.BAU, "Baukosten", mapOf(Rohstoff.STAHL to Fuhrpark.STAHL_PRO_LKW)),
+        KatalogRohstoffe(KatalogRohstoffArt.VARIABEL, "Je Landfeld und Runde", mapOf(Rohstoff.DIESEL to 1)),
+    ),
+    angaben = listOf(
+        KatalogAngabe("Fahrt planen", "Öffne unter Zugplan → Fixkosten einen Bahnhof oder Hafen und wähle den Zielbetrieb. Nach Fahrtende kannst du den Lkw dort erneut einsetzen."),
+        KatalogAngabe("Landweg", "Es zählt der günstigste Weg. Das erste Feld kostet 1 Diesel. Jede weitere Kante kostet 1 Diesel, zwischen zwei Gebirgsfeldern 3 Diesel."),
+    ),
+)
 
 private val infrastruktur = listOf(
     verwaltungsstandort(EckGebaeudeTyp.BAHNHOF, "Bahnhof",
@@ -171,7 +204,7 @@ private val infrastruktur = listOf(
         "Werte einen eigenen intakten Bahnhof auf.", aufwertung = true),
     verwaltungsstandort(EckGebaeudeTyp.HAUPTBAHNHOF, "Hauptbahnhof",
         "Ausgangspunkt des Aufbaus und Ziel des eigenen Transportnetzes.",
-        "Einmal pro Spieler in Runde 0 kostenfrei. Die Ecke muss an sechs Landfelder grenzen."),
+        "Deine erste Renovierung im Goldstandard macht einen Großmarktplatz zur Reichszentrale. Hast du keinen, kannst du einen normalen Marktplatz gegen zusätzliche Baustoffe direkt umbauen."),
     verwaltungsstandort(EckGebaeudeTyp.HAFEN, "Hafen",
         "Verknüpft Land- und Seewege. Für Import und Export brauchst du im Bereich mindestens einen freien, versorgten Hafen am offenen Meer. Jeder solche Hafen zählt einen Hafenpunkt. Binnenhäfen erlauben nur Frachtschiffverbindungen.",
         "An der Ecke müssen mindestens zwei Landfelder und mindestens zwei Wasserfelder jeweils zusammenhängen. Ein freier Frachter kann die Küste ohne Schiene erschließen. Mindestens drei Kartenkanten Abstand zu anderen Verwaltungsgebäuden."),
@@ -207,17 +240,49 @@ private val infrastruktur = listOf(
             KatalogAngabe("Betrieb", "Blockade, Zerstörung oder Verlust eines Hafens pausiert die Route. Sind beide Häfen wieder verfügbar, fährt das Schiff weiter."),
         ),
     ),
+    wirtschaftseinheit(BauteilTyp.LAGER, "Lagerhalle", "Fasst 80 Rohstoffeinheiten. Zwei zusätzliche Stockwerke erhöhen die Kapazität auf 120 und 160. Ein erreichbarer Bahnhof oder Hafen verbindet das Lager mit dem Reich."),
+    lastkraftwagen,
 )
 
-internal val KatalogEintrag.truppentyp: KriegsEinheitTyp?
-    get() = KriegsEinheitTyp.entries.find { it.name == id }
+internal enum class KatalogTruppe { RITTER, PANZER, KRIEGSSCHIFF }
+
+internal val KatalogEintrag.truppentyp: KatalogTruppe?
+    get() = KatalogTruppe.entries.find { it.name == id }
 
 private val kampf = KatalogAngabe("Kampf", "Treffen im Krieg zwei feindliche Gruppen desselben Typs auf einer Kante aufeinander, entscheiden die Truppengrößen über Sieg und Verluste. Bei Gleichstand verlieren beide Seiten alle Einheiten. Sonst verliert die kleinere Gruppe alle Einheiten. Bei einer Einheit Vorsprung bleibt der größeren Gruppe eine Einheit, bei zwei bleiben ihr drei. Ab drei Einheiten Vorsprung bleibt die ganze Gruppe erhalten.")
 
 private val panzer = KriegsEinheitTyp.PANZER
 private val kriegsschiff = KriegsEinheitTyp.KRIEGSSCHIFF
 
+internal val pyromanenAbfangen = KatalogAngabe("Abfangen",
+    "Tippe einen fremden Pyromanen an und wähle „Abfangen“. Ohne Eskorte kann ihn ein Ritter auch im Frieden abfangen. " +
+        "Der Marsch kostet 1 Nahrung je Ritter und Kante. Vor Ort ist der Zugriff kostenlos. " +
+        "Der Pyromane verschwindet vom Brett und beide Reiche erhalten eine Meldung. Pyromanen von Verbündeten kannst du nicht abfangen.")
+
+internal val pyromanenEskorte = KatalogAngabe("Eskorte",
+    "Ritter und Panzer an derselben Ecke schützen den Pyromanen, wenn sie zu seinem Reich gehören oder ihm im Bündnisfall beistehen würden. " +
+        "Gegen eine Ritterwache brauchst du genügend Ritter. Im Frieden musst du „Krieg erklären und abfangen“ bestätigen. " +
+        "Gegen einen Panzer kommen Ritter nicht an.")
+
 private val militaer = listOf(
+    KatalogEintrag(
+        id = "PYROMANE",
+        titel = "Pyromane",
+        beschreibung = "Wähle im Standortring den Pyromanen. Ziehe ihn an eine Feldecke und wähle am Ziel „Brand legen“. Im Rohstoffstandard brennt nur der gewählte Betrieb. Ab dem Goldstandard brennen bis zu sechs Feldgebäude an dieser Ecke. Eigene, verbündete und bewachte Gebäude bleiben verschont. Du siehst alle Ziele vor dem Bestätigen.",
+        angaben = listOf(
+            KatalogAngabe("Fahrwege", "Nur auf deinen eigenen aktiven Kutschen- und Segelbootwegen reist der Pyromane kostenlos. Für jede andere begehbare Kante braucht er 1 Nahrung."),
+            pyromanenAbfangen,
+            pyromanenEskorte,
+            KatalogAngabe("Provokation", "Du kannst auch im Frieden Feuer legen. Der Einsatz verbraucht den Pyromanen und verrät den betroffenen Reichen deinen Namen. Jedes entscheidet selbst, ob es dir den Krieg erklärt. Auch Bots legen Brände. Je nach Profil suchen sie nach einem Angriff Schutz, boykottieren den Handel oder erklären Krieg.")),
+        historisch = true,
+        symbol = R.drawable.katalog_pyromane,
+        modell = SpielbrettModellAsset.PYROMANE,
+        suchbegriffe = "Rohstoffstandard Industrialisierung Goldstandard Fiatstandard Feuer Brandstiftung Provokation",
+        rohstoffe = listOf(
+            KatalogRohstoffe(KatalogRohstoffArt.BAU, "Aufstellen", Fahrzeug.PYROMANE.truppenkosten),
+            KatalogRohstoffe(KatalogRohstoffArt.VARIABEL, "Je Kante außerhalb der Fahrwege", mapOf(Rohstoff.NAHRUNG to 1)),
+        ),
+    ),
     KatalogEintrag(
         id = panzer.name,
         titel = "Panzer",
@@ -291,22 +356,23 @@ private val militaer = listOf(
 )
 
 private val rohstoffBeschreibungen = mapOf(
-    Rohstoff.NAHRUNG to "Brot vom Bäcker und Nahrung vom Metzger versorgen die Verwaltungsstandorte im Zug.",
-    Rohstoff.GETREIDE to "Ackerbau liefert Getreide. Die Windmühle mahlt es zu Mehl.",
-    Rohstoff.MEHL to "Die Windmühle mahlt Getreide zu Mehl. Der Bäcker backt daraus Brot.",
-    Rohstoff.FLEISCH to "Der Viehhof liefert Fleisch. Der Metzger verarbeitet ein Fleisch zu einer Nahrung.",
-    Rohstoff.WOLLE to "Der Viehhof liefert Wolle. Der Fischer braucht sie für seine Netze.",
-    Rohstoff.FISCH to "Der Fischer fängt Fisch mit Netzen aus Wolle. Der Metzger verarbeitet einen Fisch zu einer Nahrung.",
-    Rohstoff.LEHM to "Lehmminen fördern Lehm aus einem Vorkommen. Ziegelbrenner verarbeiten ihn zu Ziegeln.",
-    Rohstoff.ZIEGEL to "Ziegelbrenner stellen Ziegel aus Lehm her. Ziegel werden für Gebäude und Infrastruktur benötigt.",
+    Rohstoff.NAHRUNG to "Bäckerei, Brauerei und Metzgerei versorgen die Verwaltungsstandorte im Zug.",
+    Rohstoff.GETREIDE to "Ackerbau liefert Getreide. Die Windmühle mahlt es zu Mehl. Die Brauerei erzeugt aus zwei Getreide eine Nahrung.",
+    Rohstoff.MEHL to "Die Windmühle mahlt 1 Getreide zu 2 Mehl. Die Bäckerei macht daraus 3 Nahrung.",
+    Rohstoff.FLEISCH to "Viehhof und Viehzucht liefern Fleisch. Die Metzgerei verarbeitet ein Fleisch zu einer Nahrung.",
+    Rohstoff.WOLLE to "Viehhof und Viehzucht liefern Wolle für Netze, Segelboote und Ritter.",
+    Rohstoff.FISCH to "Fischer und Fischzucht benötigen Netze aus Wolle. Die Metzgerei verarbeitet einen Fisch zu einer Nahrung.",
+    Rohstoff.LEHM to "Lehmminen fördern Lehm aus einem Vorkommen. Ziegelwerke verarbeiten ihn zu Ziegeln.",
+    Rohstoff.ZIEGEL to "Ziegelwerke stellen Ziegel aus Lehm her. Ziegel werden für Gebäude und Infrastruktur benötigt.",
     Rohstoff.STAMM to "Der Förster liefert Baumstämme aus dem Wald. Der Schreiner sägt aus jedem Baumstamm zwei Bretter.",
     Rohstoff.BRETTER to "Der Schreiner macht aus einem Baumstamm zwei Bretter. Sie werden für Gebäude, Aufwertungen und Schienen benötigt.",
     Rohstoff.ROHOEL to "Bohrtürme und Bohrinseln fördern Rohöl. Raffinerien verarbeiten es zu Diesel und Schweröl.",
     Rohstoff.SCHWEROEL to "Raffinerien und Synthetik-Raffinerien erzeugen Schweröl. Kriegsschiffe und Frachter mit Panzern an Bord verbrauchen Schweröl.",
-    Rohstoff.DIESEL to "Raffinerien und Synthetik-Raffinerien erzeugen Diesel. Panzer verbrauchen ihn bei der Bewegung.",
-    Rohstoff.KOHLE to "Kohleminen liefern Kohle für die Versorgung und die Verarbeitung in Stahlfabriken und Synthetik-Raffinerien.",
-    Rohstoff.STAHL to "Stahlfabriken erzeugen Stahl aus Eisen und Kohle. Stahl wird für Infrastruktur und Einheiten benötigt.",
-    Rohstoff.EISEN to "Eisenminen gewinnen Eisen aus Eisenerz. Stahlfabriken verarbeiten es zusammen mit Kohle zu Stahl.",
+    Rohstoff.DIESEL to "Raffinerien und Synthetik-Raffinerien erzeugen Diesel. Dieselloks, Lastkraftwagen und Panzer verbrauchen Diesel.",
+    Rohstoff.KOHLE to "Kohleminen und Synthetik-Kohlewerke liefern Kohle für die Versorgung und die Verarbeitung in Stahlwerken und Synthetik-Raffinerien.",
+    Rohstoff.GOLD to "Gold wird in ganzen Kilogramm gefördert. Im Goldstandard ist ein Kilogramm gegen eine Goldmark einlösbar. Im Fiatstandard gilt der Markpreis.",
+    Rohstoff.STAHL to "Stahlwerke erzeugen Stahl aus Eisen und Kohle. Stahl wird für Infrastruktur und Einheiten benötigt.",
+    Rohstoff.EISEN to "Eisenminen gewinnen Eisen aus Eisenerz. Stahlwerke verarbeiten es zusammen mit Kohle zu Stahl.",
 )
 
 private val rohstoffe = Rohstoff.entries.map { rohstoff ->
@@ -328,9 +394,25 @@ internal fun KatalogBereich.eintraege(): List<KatalogEintrag> = when (this) {
 
 internal val wirtschaftsuebersicht = KatalogEintrag(
     id = "WIRTSCHAFTSUEBERSICHT",
-    titel = "Wirtschaftsübersicht",
+    titel = "Wirtschaftsgraph",
+    suchbegriffe = "Wirtschaftsübersicht Primitiv Industriell Währungsstandard Rohstoffstandard Goldstandard Fiatstandard",
     beschreibung = "Produktionsketten für Rohstoffe, Erzeugung, Verarbeitung und laufende Versorgung",
     piktogramm = KatalogPiktogramm.UEBERSICHT,
+)
+
+internal val muenzpraeger = KatalogEintrag(
+    id = "MUENZPRAEGER",
+    titel = "Münzpräger",
+    historisch = true,
+    symbol = R.drawable.katalog_muenzpraeger,
+    modell = SpielbrettModellAsset.MUENZPRAEGER,
+    beschreibung = "Im Goldstandard nutzen alle Reiche denselben Münzpräger. Unter Finanzen gibst du Gold ab und erhältst Goldmark. Die erste Prägung enthält 1 kg Feingold je Goldmark.",
+    suchbegriffe = "Goldstandard Goldmark Feingold Prägung Geldbeutel Münzen Zentralbank",
+    angaben = listOf(
+        KatalogAngabe("Feingehalt", "Steigt der Preis des Warenkorbs, kann der Münzpräger aus demselben Gold mehr Münzen prägen. Frühere Prägungen behalten ihren Goldgehalt."),
+        KatalogAngabe("Neue Prägung", "Bei einem Feingehalt von 50 % ergibt 1 kg Gold zwei Goldmark. Mit Kipper & Wigger kannst du eine alte Goldmark aus reinem Gold einschmelzen und daraus zwei neue prägen lassen."),
+        KatalogAngabe("Wechsel zum Fiatstandard", "Liegt am Rundenende mindestens die Hälfte des geförderten Goldes im Ausland, wird der Münzpräger zur Zentralbank. Eine Goldmark entspricht dann einer Mark."),
+    ),
 )
 
 internal val zentralbank = KatalogEintrag(
@@ -350,14 +432,13 @@ internal val instandhaltung = KatalogEintrag(
     suchbegriffe = "Standort aussetzen Bedarf Ertrag Verarbeitung Ungeplant Gruppieren Zahlungen Rückabwicklungsvertrag Belagerung",
 )
 
-// Die Geschäftsbank bleibt im Produktionsgraphen ein Wirtschaftsbauwerk.
-internal val banken = listOf(zentralbank, wirtschaft.single { it.id == BauteilTyp.GESCHAEFTSBANK.name })
+internal val banken = listOf(muenzpraeger, zentralbank)
+internal val zentralbankSeite = KatalogSeite(KatalogZiel(KatalogBereich.WIRTSCHAFT, muenzpraeger),
+    KatalogZiel(KatalogBereich.WIRTSCHAFT, zentralbank))
 
-internal fun KatalogBereich.artikel(): List<KatalogEintrag> = when (this) {
-    KatalogBereich.WIRTSCHAFT -> listOf(wirtschaftsuebersicht) + (eintraege() - banken)
-    KatalogBereich.INFRASTRUKTUR -> listOf(instandhaltung) + eintraege()
-    else -> eintraege()
-}
+internal fun KatalogBereich.artikel(): List<KatalogEintrag> = katalogSeiten
+    .filter { it.bereich == this && it.grund.eintrag !in banken }
+    .flatMap { seite -> seite.ziele.map { it.eintrag } }
 
 internal data class KatalogZiel(val bereich: KatalogBereich, val eintrag: KatalogEintrag)
 
@@ -374,33 +455,8 @@ internal class KatalogSeite(val grund: KatalogZiel, val zweitesZiel: KatalogZiel
 
 internal data class KatalogTreffer(val seite: KatalogSeite, val einstieg: KatalogZiel)
 
-private val katalogSeiten = KatalogBereich.entries.flatMap { bereich ->
-    val ziele = bereich.artikel().map { KatalogZiel(bereich, it) }
-    if (bereich == KatalogBereich.WIRTSCHAFT) {
-        val paare = mapOf(
-            BauteilTyp.FOERSTER.name to BauteilTyp.SCHREINER.name,
-            BauteilTyp.LEHMINE.name to BauteilTyp.ZIEGELBRENNER.name,
-            BauteilTyp.BOHRTURM.name to "BOHRINSEL",
-            BauteilTyp.RAFFINERIE.name to BauteilTyp.SYNTHETIK_RAFFINERIE.name,
-        )
-        val nachId = ziele.associateBy { it.eintrag.id }
-        return@flatMap ziele.filterNot { it.eintrag.id in paare.values }.map { ziel ->
-            KatalogSeite(ziel, paare[ziel.eintrag.id]?.let(nachId::getValue))
-        }
-    }
-    if (bereich != KatalogBereich.INFRASTRUKTUR) return@flatMap ziele.map { KatalogSeite(it) }
-
-    val rest = ziele.associateBy { it.eintrag.id }.toMutableMap()
-    fun entnehmen(id: String) = requireNotNull(rest.remove(id))
-    fun standort(typ: EckGebaeudeTyp) = entnehmen(typ.name)
-    buildList {
-        add(KatalogSeite(entnehmen(instandhaltung.id)))
-        add(KatalogSeite(standort(EckGebaeudeTyp.HAUPTBAHNHOF)))
-        add(KatalogSeite(standort(EckGebaeudeTyp.BAHNHOF), standort(EckGebaeudeTyp.GROSSBAHNHOF)))
-        add(KatalogSeite(standort(EckGebaeudeTyp.HAFEN), standort(EckGebaeudeTyp.GROSSHAFEN)))
-        rest.values.forEach { add(KatalogSeite(it)) }
-    }
-} + banken.map { KatalogSeite(KatalogZiel(KatalogBereich.WIRTSCHAFT, it)) }
+private val katalogSeiten = KatalogBereich.entries.flatMap { it.kapitelseiten() } +
+    zentralbankSeite
 
 internal fun katalogTreffer(suche: String): List<KatalogTreffer> {
     val begriff = suche.trim()
@@ -420,13 +476,16 @@ internal fun katalogTreffer(suche: String): List<KatalogTreffer> {
 }
 
 private val gebaeudeKatalogziele = listOf(KatalogBereich.WIRTSCHAFT, KatalogBereich.INFRASTRUKTUR)
-    .flatMap { bereich -> bereich.eintraege().map { KatalogZiel(bereich, it) } }
+    .flatMap { bereich -> bereich.artikel().filter { it.modell != null }.map { KatalogZiel(bereich, it) } }
+    .sortedBy { it.eintrag.historisch }
 
 internal val BauteilTyp.katalogTitel: String
     get() = gebaeudeKatalogziele.first { it.eintrag.id == name }.eintrag.titel
 
 internal fun gebaeudeKatalogziel(modell: SpielbrettModellAsset?, name: String): KatalogZiel? =
-    gebaeudeKatalogziele.firstOrNull { modell != null && it.eintrag.modell == modell }
+    gebaeudeKatalogziele.firstOrNull {
+        it.eintrag.modell == modell && it.eintrag.titel.equals(name, ignoreCase = true)
+    } ?: gebaeudeKatalogziele.firstOrNull { it.eintrag.modell == modell }
         ?: gebaeudeKatalogziele.firstOrNull { it.eintrag.titel.equals(name, ignoreCase = true) }
 
 internal data class KatalogGraph(
@@ -496,6 +555,9 @@ internal fun KatalogZiel.graphAbschnitte(): List<KatalogGraphAbschnitt> {
             KatalogGraphAbschnitt(phase.name, "${wirtschaft.titel} · ${phase.titel}", graph(wirtschaft, bankPhase = phase),
                 phase.hinweis)
         }
+        eintrag.id == "RITTER" -> listOf(abschnitt(bau).copy(titel = "Aufstellung je Ritter"),
+            abschnitt(nutzung).copy(titel = "Marsch je Ritter und Kante"))
+        eintrag == lastkraftwagen -> listOf(abschnitt(bau), abschnitt(nutzung).copy(titel = "Verbrauch je Landfeld und Runde"))
         eintrag.id == panzer.name -> listOf(abschnitt(bau)) + KatalogPanzerGelaende.entries.map { gelaende ->
             KatalogGraphAbschnitt(gelaende.name, "${nutzung.titel} · ${gelaende.titel}", graph(nutzung, gelaende = gelaende))
         }
@@ -509,7 +571,7 @@ internal fun KatalogZiel.graphAbschnitte(): List<KatalogGraphAbschnitt> {
 
 internal enum class KatalogBankPhase(val titel: String, val hinweis: String) {
     AUSGABE("Ausgabe", "Der Spieler verkauft seine Anleihe an die Geschäftsbank. Die Geschäftsbank zahlt ihm das Sondervermögen in Mark aus."),
-    ZINS("Zins", "In jeder Zinsrunde zahlt der Spieler der Geschäftsbank das vereinbarte Unvermögen. Die erste Zahlung ist in der Runde nach der Ausgabe fällig. Bei Rückkauf oder Neuverschuldung entfallen alle noch unbezahlten Zinsen der alten Anleihe."),
+    ZINS("Zins", "In jeder Zinsrunde zahlt der Spieler der Geschäftsbank das vereinbarte Unvermögen. Die erste Zahlung ist in der Runde nach der Ausgabe fällig. Bei vorzeitiger Tilgung entfallen die künftigen Zinsen."),
     TILGUNG("Tilgung", "Bei Fälligkeit zahlt der Spieler der Geschäftsbank das Sondervermögen zurück. Die Anleihe erlischt und der Halteslot wird frei."),
     NEUVERSCHULDUNG("Neuverschuldung", "Das Sondervermögen der neuen Anleihe wird automatisch mit der Restschuld verrechnet. Ein Überschuss fließt ins Eigenkapital. Bei einem kleineren Betrag zahlt der Spieler die Differenz als Teiltilgung aus dem Eigenkapital."),
 }

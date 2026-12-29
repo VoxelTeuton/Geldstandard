@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import androidx.compose.ui.graphics.Color
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
+import de.teutonstudio.zentralbank.fachlogik.modell.VorkommensArt
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.EckBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
@@ -44,6 +46,20 @@ import org.junit.Test
 class Karten3DZuordnungTest {
     private val anna = SpielerId("anna")
     private val bert = SpielerId("bert")
+
+    @Test
+    fun erweiterterGlobusZeigtDieGoldfelderAnIhrenKartenpositionen() {
+        val karte = KartenRessourcen.vorlage("globus-6-kontinental-erweitert.json").alsSpielkarte()
+        val geometrie = berechneSpielbrettGeometrie(karte.hexagon)
+        val gold = karte.zu3DModell().feldObjekte
+            .filter { it.typ.modellAsset == SpielbrettModellAsset.VORKOMMEN_GOLD }
+            .map { it.position }
+        assertEquals(karte.hexagon.anzahlFelder, geometrie.dreiecke.size.toLong())
+        assertEquals(15, gold.size)
+        assertEquals(karte.vorkommen.filter { it.art == VorkommensArt.GOLD }
+            .map { it.position.zu3DPosition() }.toSet(), gold.toSet())
+        assertTrue(gold.all { geometrie.treffer(geometrie.dreieck(it).mittelpunkt)?.position == it })
+    }
 
     @Test
     fun mehrereAnleihenProFilialeZeigenGesamtzinsUndHoechsteStufeAuchImWlan() {

@@ -142,6 +142,7 @@ data class ZugRechnung(
     val bewegungen: Map<KartenEcke?, Map<Rohstoff, Int>> = emptyMap(),
     val unversorgt: Set<KartenEcke> = emptySet(),
     val historischeHafenpunkte: Boolean = false,
+    val folgeantriebe: Map<KartenEcke, Lokantrieb> = emptyMap(),
 ) {
     internal fun buchen(s: SpielZustand, mengen: Map<Rohstoff, Int>, faktor: Int): SpielZustand {
         val neu = copy(bewegungen = bewegungen + (quelle to bewegungen[quelle].orEmpty().plusMengen(mengen, faktor)))
@@ -256,10 +257,13 @@ data class Bereichsauftrag(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val unterschrift: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val standortplan: Standortplan? = null,
 ) {
     @Serializable
     enum class Art {
         WAEHLEN, AUFLOESEN, ERSETZEN, AUTOMATIK_AN, AUTOMATIK_AUS, EINPLANEN, AUSPLANEN,
-        RUECKABWICKLUNG, GEGENZEICHNEN, ABBRECHEN
+        RUECKABWICKLUNG, GEGENZEICHNEN, ABBRECHEN, FUHRPARK
     }
 }

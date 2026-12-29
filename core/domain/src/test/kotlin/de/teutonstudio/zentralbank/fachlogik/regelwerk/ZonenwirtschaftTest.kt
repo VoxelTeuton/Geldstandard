@@ -222,11 +222,13 @@ class ZonenwirtschaftTest {
         val bau = SpielAktion.Offshore.BohrinselBauen(anna, a.insel)
         assertTrue(bau in AktionsAuswertung.wirtschaftsAktionen(epizug, anna))
         val gebaut = schritt(epizug, bau)
-        assertEquals(17, rohstoff(gebaut, anna, Rohstoff.BRETTER))
+        assertEquals(20, rohstoff(gebaut, anna, Rohstoff.BRETTER))
+        assertEquals(20, rohstoff(gebaut, anna, Rohstoff.ZIEGEL))
+        assertEquals(15, rohstoff(gebaut, anna, Rohstoff.STAHL))
         val auftrag = SpielAktion.Offshore.OelauftragSetzen(anna, a.insel, a.nord)
         val ergebnis = schritt(gebaut, auftrag)
         assertTrue(ergebnis.oelauftraege.single().eigenerFrachter)
-        assertEquals(18, rohstoff(ergebnis, anna, Rohstoff.STAHL))
+        assertEquals(13, rohstoff(ergebnis, anna, Rohstoff.STAHL))
         assertFalse(engine.anwenden(gebaut, bau).isSuccess)
     }
 

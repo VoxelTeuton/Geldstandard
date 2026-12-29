@@ -8,6 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.res.stringResource
+import de.teutonstudio.zentralbank.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Dp
@@ -51,6 +57,36 @@ class SpielrandLayoutTest {
 
     private val spieler = Spieler(SpielerId("anna"), "Anna", rohstoffe = mapOf(Rohstoff.ZIEGEL to 21, Rohstoff.BRETTER to 23))
     private val zustand = SpielZustand(spieler = listOf(spieler))
+
+    @Test fun menueTitelBleibtAufSchmalerFlaecheVollstaendig() {
+        var titel = ""
+        compose.setContent {
+            CZBOracleRechnerTheme(darkTheme = false) {
+                titel = stringResource(R.string.app_name)
+                Box(Modifier.size(320.dp,480.dp)) { Hauptmenü({}, {}, {}, {}) }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(titel).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1,layouts.single().lineCount)
+        assertTrue(!layouts.single().hasVisualOverflow)
+    }
+
+    @Test fun bauenFertigSchliesstNurDenBaumodus() {
+        var beendet = false
+        compose.setContent {
+            CZBOracleRechnerTheme(darkTheme = false) {
+                var baut by remember { mutableStateOf(true) }
+                Spielmenü(zustand,"",null,{}, { beendet=true },{},beiBauen={ baut=!baut },baut=baut,
+                    phasenAktionAktiv=true) {}
+            }
+        }
+        compose.onNodeWithText("Bauen fertig").performClick()
+        compose.onNodeWithText("Zug beenden").assertIsDisplayed()
+        compose.runOnIdle { assertTrue(!beendet) }
+        compose.onNodeWithText("Zug beenden").performClick()
+        compose.runOnIdle { assertTrue(beendet) }
+    }
 
     @Test
     fun lokalesSpielZeigtAlleRohstoffeUeberDerUnterleiste() {
@@ -163,7 +199,7 @@ class SpielrandLayoutTest {
         assertTrue("Geöffnetes Fenster bleibt unterhalb des Kopfs", bestand.bottom <= fensterkopf.top)
         compose.onNodeWithTag("spiel-bereich:AKTIONEN").assertIsDisplayed()
         compose.onNodeWithTag("spiel_eventleiste").assertDoesNotExist()
-        compose.onNodeWithText("Mehr").performScrollTo().performClick()
+        compose.onNodeWithText(if (compose.onAllNodesWithText("Mehr").fetchSemanticsNodes().isEmpty()) "Partie" else "Mehr").performScrollTo().performClick()
         compose.onNodeWithText("Entwürfe").assertDoesNotExist()
     }
 

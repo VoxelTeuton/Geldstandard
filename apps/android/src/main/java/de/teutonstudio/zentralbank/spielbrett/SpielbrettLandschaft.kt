@@ -13,7 +13,7 @@ import kotlin.random.Random
 internal fun DreieckPosition.feldZufall() = Random(((zeile.toLong() shl 32) + spalte) * 2 + ausrichtung.ordinal)
 
 internal enum class Motiv {
-    TANNE, LAUBBAUM, BUSCH, GRAS, SCHILF, TUEMPEL, DUENE, TROCKENGRAS,
+    TANNE, LAUBBAUM, BUSCH, GRAS, SCHILF, TUEMPEL, DUENE, TROCKENGRAS, EISSCHOLLE,
 }
 
 internal data class Landschaftsdetail(
@@ -25,11 +25,56 @@ internal data class Landschaftsdetail(
     val winkel: Float,
     val farbton: Int,
     val absenkung: Float = 0f,
-)
+    val fernSichtbar: Boolean = false,
+) {
+    val istBaum: Boolean get() = motiv == Motiv.TANNE || motiv == Motiv.LAUBBAUM
+}
+
+// Einmalige Aufteilung statt alle Pflanzen bei jeder Kamerageste zu durchsuchen.
+// Die Grundschicht bleibt beim Nachladen von Unterholz und Einzelheiten sichtbar.
+internal class VegetationsGruppe(val motive: List<Landschaftsdetail>, private val immer: Boolean) {
+    private val links = motive.minOf { it.ort.x }
+    private val rechts = motive.maxOf { it.ort.x }
+    private val oben = motive.minOf { it.ort.z }
+    private val unten = motive.maxOf { it.ort.z }
+
+    fun sichtbar(x: Float, z: Float, abstand: Float): Boolean {
+        if (immer) return true
+        if (abstand > 120f) return false
+        val rand = abstand.coerceIn(24f, 80f)
+        return x + rand >= links && x - rand <= rechts && z + rand >= oben && z - rand <= unten
+    }
+}
+
+// In der Fernstufe braucht ein Motiv höchstens 14 Vertices pro Farbe.
+// Größere Gruppen begrenzen die Anzahl der Zeichenaufrufe für ganze Wälder.
+private const val FERNMOTIVE_PRO_GRUPPE = 4096
+private const val MOTIVE_PRO_GRUPPE = 1536
+
+internal fun List<Landschaftsdetail>.vegetationsGruppen(): List<VegetationsGruppe> {
+    val fern = mutableListOf<Landschaftsdetail>()
+    val nah = mutableMapOf<Pair<Int,Int>,MutableList<Landschaftsdetail>>()
+    for (detail in this) {
+        if (detail.fernSichtbar) {
+            fern.add(detail)
+        } else {
+            val x = kotlin.math.floor(detail.ort.x / 40f).toInt()
+            val z = kotlin.math.floor(detail.ort.z / 40f).toInt()
+            nah.getOrPut(x to z) { mutableListOf() }.add(detail)
+        }
+    }
+    return buildList {
+        fern.chunked(FERNMOTIVE_PRO_GRUPPE).forEach { add(VegetationsGruppe(it,true)) }
+        nah.values.forEach { region ->
+            region.chunked(MOTIVE_PRO_GRUPPE).forEach { add(VegetationsGruppe(it,false)) }
+        }
+    }
+}
 
 private val bodentoene = mapOf(
-    SpielbrettModellAsset.GELAENDE_WALD to listOf(0xFF427A43, 0xFF518546, 0xFF397645),
+    SpielbrettModellAsset.GELAENDE_WALD to listOf(0xFF32683E, 0xFF407540, 0xFF296340),
     SpielbrettModellAsset.GELAENDE_EBENE to listOf(0xFF92B960, 0xFFA3C66A, 0xFF8BB763),
+    SpielbrettModellAsset.GELAENDE_EIS to listOf(0xFFCEF1FA, 0xFFE5F8FF, 0xFFB7E3F4),
     SpielbrettModellAsset.GELAENDE_SUMPF to listOf(0xFF617D48, 0xFF718C4E, 0xFF6D8145),
     SpielbrettModellAsset.GELAENDE_WUESTE to listOf(0xFFDBB570, 0xFFE6C07D, 0xFFD8AC63),
     SpielbrettModellAsset.GELAENDE_GEBIRGE to listOf(0xFF85817B, 0xFF777975, 0xFF77787F),
@@ -41,10 +86,13 @@ internal fun DreieckAuflage.mitBodenton(): DreieckAuflage {
     return copy(typ = typ.copy(farbe = Color(toene.random(position.feldZufall()))))
 }
 
-private fun Random.baum(feld: DreieckPosition, ort: BrettPunkt, laub: Boolean, hoehe: Float, absenkung: Float = 0f) =
+private fun Random.baum(
+    feld: DreieckPosition, ort: BrettPunkt, laub: Boolean, hoehe: Float,
+    absenkung: Float = 0f, fern: Boolean = false,
+) =
     Landschaftsdetail(
-        feld, if (laub) Motiv.LAUBBAUM else Motiv.TANNE, ort, hoehe * (if (laub) .34f else .28f),
-        hoehe, nextFloat() * (2 * PI).toFloat(), nextInt(4), absenkung,
+        feld, if (laub) Motiv.LAUBBAUM else Motiv.TANNE, ort, hoehe * (if (laub) .37f else .32f),
+        hoehe, nextFloat() * (2 * PI).toFloat(), nextInt(4), absenkung, fern,
     )
 
 /** Die beiden Dreiecke belegen abwechselnd fünf Plätze an der gemeinsamen Kante. */
@@ -62,33 +110,46 @@ private fun MutableList<Landschaftsdetail>.waldUebergaenge(
         val a = dreieck.ecken[index]
         val entlang = dreieck.ecken[(index + 1) % 3] - a
         val nachInnen = entlang.einheit().quer()
-        for (platz in (if (unten) 1 else 2)..5 step 2) {
+        // Auf dem Ikosaeder wechseln die Hälften nicht regelmäßig. Die
+        // Endpunkte der gemeinsamen Kante geben dort die Reihenfolge vor.
+        val ungerade = if (feld.kugel) feld.ecken()[index] == kante.anfang else unten
+        for (platz in (if (ungerade) 1 else 2)..5 step 2) {
             val anteil = platz / 6f + (rand.nextFloat() - .5f) * .04f
             val abstand = .035f + rand.nextFloat() * .06f
             val ort = a + entlang * anteil + nachInnen * abstand
             val absenkung = GELAENDE_BEVEL_HOEHE * (1f - abstand / GELAENDE_BEVEL_BREITE)
-            add(rand.baum(position, ort, rand.nextFloat() < laubanteil, .48f + rand.nextFloat() * .29f, absenkung))
+            add(rand.baum(position, ort, rand.nextFloat() < laubanteil, .48f + rand.nextFloat() * .29f,
+                absenkung, fern = platz == 3))
         }
     }
-    // Jede Rasterecke ist genau einmal die erste Ecke eines nach unten weisenden Dreiecks.
-    if (unten && angrenzendeFelder(feld.ecken().first()).all { it in wald }) {
-        add(zufall.baum(position, dreieck.ecken.first(), zufall.nextFloat() < laubanteil,
+    // Eine Ecke bekommt genau einen Baum. Auf der Kugel entscheidet das
+    // erste Feld im Umlauf, auf der Ebene die erste Ecke des unteren Dreiecks.
+    if (!feld.kugel && !unten) return
+    for ((i, ecke) in feld.ecken().withIndex()) {
+        if (!feld.kugel && i != 0) break
+        val nachbarn = angrenzendeFelder(ecke)
+        if ((feld.kugel && nachbarn.first() != feld) || !nachbarn.all { it in wald }) continue
+        add(zufall.baum(position, dreieck.ecken[i], zufall.nextFloat() < laubanteil,
             .59f + zufall.nextFloat() * .22f, GELAENDE_BEVEL_HOEHE))
     }
 }
 
-internal fun SpielbrettGeometrie.landschaftsdetails(auflagen: List<DreieckAuflage>) = buildList {
-    val wald = auflagen.asSequence()
+internal fun LandschaftsGeometrie.landschaftsdetails(
+    auflagen: List<DreieckAuflage>,
+    // Ein Ausschnitt braucht für die Übergänge auch die Wälder knapp außerhalb des Bildes.
+    wald: Set<KartenFeld> = auflagen.asSequence()
         .filter { it.ebene == AuflagenEbene.LAND && it.typ.modellAsset == SpielbrettModellAsset.GELAENDE_WALD }
-        .mapTo(hashSetOf()) { it.position.zuKartenFeld() }
+        .mapTo(hashSetOf()) { it.position.zuKartenFeld() },
+) = buildList {
     for ((position, typ, ebene) in auflagen) {
         if (ebene != AuflagenEbene.LAND || typ.modellAsset !in bodentoene || typ.relief == DreieckRelief.GEBIRGE) continue
         val dreieck = dreieck(position)
         val mitte = dreieck.mittelpunkt
         val zufall = position.feldZufall()
         fun zwischen(min: Float, max: Float) = min + zufall.nextFloat() * (max - min)
-        fun detail(motiv: Motiv, ort: BrettPunkt, radius: Float, hoehe: Float) {
-            add(Landschaftsdetail(position, motiv, ort, radius, hoehe, zwischen(0f, (2 * PI).toFloat()), zufall.nextInt(4)))
+        fun detail(motiv: Motiv, ort: BrettPunkt, radius: Float, hoehe: Float, fern: Boolean = false) {
+            add(Landschaftsdetail(position, motiv, ort, radius, hoehe, zwischen(0f, (2 * PI).toFloat()),
+                zufall.nextInt(4), fernSichtbar = fern))
         }
         // Der Grundbewuchs bleibt auf der ebenen Deckfläche.
         val richtungen = dreieck.ecken.map { (it - mitte).einheit() }
@@ -97,30 +158,31 @@ internal fun SpielbrettGeometrie.landschaftsdetails(auflagen: List<DreieckAuflag
         when (typ.modellAsset) {
             SpielbrettModellAsset.GELAENDE_WALD -> {
                 val laubanteil = zwischen(.08f, .82f)
-                fun waldbaum(ort: BrettPunkt, hoehe: Float) =
-                    add(zufall.baum(position, ort, zufall.nextFloat() < laubanteil, hoehe))
+                fun waldbaum(ort: BrettPunkt, hoehe: Float, fern: Boolean = false) =
+                    add(zufall.baum(position, ort, zufall.nextFloat() < laubanteil, hoehe, fern = fern))
 
-                // Hohe Kronen im Inneren, kleinere Bäume bis zu den drei Spitzen.
-                waldbaum(mitte + richtungen.random(zufall) * zwischen(.02f, .08f), zwischen(.64f, .86f))
+                // Die Fernstufe behält die Mitte und je drei Kronen an den Feldspitzen und Seiten.
+                // Die äußeren Bäume stehen auch bei einer Lichtung in der Mitte noch auf dem Deck.
+                waldbaum(mitte + richtungen.random(zufall) * zwischen(.02f, .08f), zwischen(.7f, .86f), fern = true)
                 val jungwuchs = zufall.nextInt(3)
                 richtungen.forEachIndexed { index, richtung ->
-                    waldbaum(amRand(richtung, zwischen(.33f, .42f)), zwischen(.46f, .72f))
-                    if (index == jungwuchs) waldbaum(amRand(richtung, .68f), zwischen(.24f, .33f))
-                    else waldbaum(amRand(richtung, zwischen(.62f, .69f)), zwischen(.31f, .49f))
+                    val hoehe = if (index == jungwuchs) zwischen(.24f, .33f) else zwischen(.46f, .69f)
+                    waldbaum(amRand(richtung, zwischen(.34f, .43f)), hoehe)
+                    val spitze = mitte + richtung * zwischen(.79f, .82f) + richtung.quer() * zwischen(-.017f, .017f)
+                    waldbaum(spitze, zwischen(.48f, .56f), fern = true)
 
-                    // Die Lücken an der gegenüberliegenden Kante erhalten Baumgruppen oder Unterholz.
                     val quer = richtung.quer() * (if (zufall.nextBoolean()) 1f else -1f)
                     fun amSaum(seite: Float) =
-                        mitte - richtung * zwischen(.33f, .39f) + quer * (seite * zwischen(.10f, .17f))
-                    waldbaum(amSaum(1f), zwischen(.38f, .58f))
+                        mitte - richtung * zwischen(.34f, .39f) + quer * (seite * zwischen(.10f, .17f))
+                    waldbaum(amSaum(1f), zwischen(.52f, .69f), fern = true)
                     if (zufall.nextInt(3) == 0) detail(Motiv.BUSCH, amSaum(-1f), zwischen(.08f, .13f), zwischen(.12f, .21f))
                     else waldbaum(amSaum(-1f), zwischen(.29f, .51f))
                 }
-                waldUebergaenge(dreieck, wald, laubanteil, zufall)
+                if (wald.isNotEmpty()) waldUebergaenge(dreieck, wald, laubanteil, zufall)
             }
             SpielbrettModellAsset.GELAENDE_EBENE -> {
                 val saum = richtungen.random(zufall)
-                if (zufall.nextInt(8) == 0) add(zufall.baum(position, amRand(saum, .48f), true, zwischen(.32f, .48f)))
+                if (zufall.nextInt(8) == 0) add(zufall.baum(position, amRand(saum, .48f), true, zwischen(.32f, .48f), fern = true))
                 else if (zufall.nextBoolean()) detail(Motiv.BUSCH, amRand(saum, .49f), .12f, zwischen(.10f, .20f))
                 repeat(zufall.nextInt(1, 4)) {
                     detail(Motiv.GRAS, amRand(richtungen[it], zwischen(.08f, .41f)), .09f, zwischen(.09f, .16f))
@@ -128,15 +190,20 @@ internal fun SpielbrettGeometrie.landschaftsdetails(auflagen: List<DreieckAuflag
             }
             SpielbrettModellAsset.GELAENDE_SUMPF -> {
                 val ufer = richtungen.random(zufall)
-                detail(Motiv.TUEMPEL, mitte + ufer * .11f, zwischen(.19f, .35f), .012f)
+                detail(Motiv.TUEMPEL, mitte + ufer * .11f, zwischen(.19f, .35f), .012f, fern = true)
                 if (zufall.nextBoolean()) detail(Motiv.TUEMPEL, mitte - ufer * .25f, .13f, .009f)
                 for (richtung in richtungen) {
                     detail(Motiv.SCHILF, amRand(richtung, zwischen(.22f, .52f)), .11f, zwischen(.18f, .34f))
                 }
             }
+            SpielbrettModellAsset.GELAENDE_EIS -> {
+                val kamm = richtungen.random(zufall)
+                detail(Motiv.EISSCHOLLE, mitte + kamm * .10f, zwischen(.19f, .29f), zwischen(.13f, .29f), fern = true)
+                detail(Motiv.EISSCHOLLE, amRand(kamm, -.23f), .13f, .11f)
+            }
             SpielbrettModellAsset.GELAENDE_WUESTE -> {
                 val kamm = richtungen.random(zufall)
-                detail(Motiv.DUENE, mitte + kamm * .08f, zwischen(.26f, .38f), zwischen(.11f, .25f))
+                detail(Motiv.DUENE, mitte + kamm * .08f, zwischen(.26f, .38f), zwischen(.11f, .25f), fern = true)
                 if (zufall.nextBoolean()) detail(Motiv.DUENE, amRand(kamm, -.26f), .14f, .09f)
                 detail(Motiv.TROCKENGRAS, amRand(kamm, .56f), .10f, zwischen(.09f, .18f))
             }
@@ -151,7 +218,9 @@ internal data class Bauflaeche(val anfang: BrettPunkt, val radius: Float, val en
         // Bei etwa 34° Kameraneigung projiziert sich die Höhe über der Schiene
         // auf die 1,5-fache Strecke am Boden. Der Korridor bleibt beim Drehen stabil.
         val freiraum = if (anfang == ende) {
-            detail.radius + maxOf(.025f, detail.hoehe * .44f)
+            // Bei Randbäumen genügen Kronenradius und etwas Luft zum Gebäude.
+            // Für hohe Bäume bleibt zusätzlicher Platz für die Schrägansicht.
+            detail.radius + if (detail.istBaum) maxOf(.035f, detail.hoehe - .56f) else maxOf(.025f, detail.hoehe * .44f)
         } else {
             val ueberSchiene = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE + detail.hoehe - GLEIS_OBERKANTE
             maxOf(detail.radius + .025f, ueberSchiene * 1.5f)
@@ -238,12 +307,7 @@ internal fun SpielbrettGeometrie.bauflaechen(
         val vorkommen = typ.modellAsset?.istVorkommen == true
         if (!vorkommen && typ.form == SpielObjektForm.MARKIERUNG) continue
         val ort = dreieck(feld).platz(typ, feld in bebaut).ort
-        val radius = typ.feldAbmessungen().radius
-        val asset = typ.modellAsset
-        val umriss = if (asset == null) radius else
-            hypot(asset.breite, asset.tiefe) / 2f * asset.massstabFuerGrundflaeche(typ.feldGrundflaechenDurchmesser(radius))
-        val flaeche = Bauflaeche(ort, if (vorkommen) umriss else maxOf(umriss, radius * 1.2f))
-        sperreMitNachbarn(feld, flaeche)
+        sperreMitNachbarn(feld, Bauflaeche(ort, typ.lichtungsRadius()))
     }
     for ((ecke, typ) in objekte.ecken) {
         if (typ.form == SpielObjektForm.MARKIERUNG) continue
@@ -253,6 +317,10 @@ internal fun SpielbrettGeometrie.bauflaechen(
             else hypot(halle.modell.breite, halle.modell.tiefe) * halle.massstab / 2f
         val flaeche = Bauflaeche(requireNotNull(punkt(ecke)), radius)
         for (feld in angrenzendeFelder(ecke)) sperre(feld.zu3DPosition(), flaeche)
+    }
+    for (kante in gleisplan.landwege) {
+        val weg = Bauflaeche(punkt(kante.anfang) ?: continue, LANDWEG_HALBBREITE, punkt(kante.ende) ?: continue)
+        for (feld in angrenzendeFelder(kante)) sperre(feld.zu3DPosition(), weg)
     }
     for ((kante, strecke) in gleisplan.strecken) {
         // Am Gleisende können auch Bäume jenseits der beiden direkten Nachbarfelder davorstehen.

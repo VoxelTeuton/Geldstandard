@@ -691,24 +691,32 @@ class KartenRegelwerkTest {
     }
 
     @Test
-    fun wirtschaftsstandortBuchtBeimBauDreiBretterUndZweiZiegel() {
-        val feld = KartenFeld(2, 2, DreieckHaelfte.UNTEN)
-        val anlagen = listOf(
+    fun geschaeftsbankKostetDreiBretterUndZweiZiegel() {
+        pruefeBaukosten(
             FeldAnlage.Geschaeftsbank,
-            FeldAnlage.Wirtschaftsregion(BauteilTyp.RAFFINERIE),
+            mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2),
         )
+    }
 
-        anlagen.forEach { anlage ->
-            val danach = SpielRegelwerk.wendeAn(
-                zustand(),
-                SpielEreignis.NeutraleAnlageErrichtet(anna, feld, anlage),
-            ).getOrThrow()
+    @Test
+    fun raffinerieKostetNurFuenfStahl() {
+        pruefeBaukosten(
+            FeldAnlage.Wirtschaftsregion(BauteilTyp.RAFFINERIE),
+            mapOf(Rohstoff.STAHL to 5),
+        )
+    }
 
-            val rohstoffe = danach.spieler.first { it.id == anna }.rohstoffe
-            assertEquals(7, rohstoffe[Rohstoff.BRETTER])
-            assertEquals(8, rohstoffe[Rohstoff.ZIEGEL])
-            assertEquals(10, rohstoffe[Rohstoff.STAHL])
-        }
+    private fun pruefeBaukosten(anlage: FeldAnlage, kosten: Map<Rohstoff, Int>) {
+        val feld = KartenFeld(2, 2, DreieckHaelfte.UNTEN)
+        val start = zustand()
+        val vorher = start.spieler.first { it.id == anna }.rohstoffe
+        val erwartet = vorher.mapValues { (stoff, menge) -> menge - kosten.getOrDefault(stoff, 0) }
+        val danach = SpielRegelwerk.wendeAn(
+            start,
+            SpielEreignis.NeutraleAnlageErrichtet(anna, feld, anlage),
+        ).getOrThrow()
+
+        assertEquals(erwartet, danach.spieler.first { it.id == anna }.rohstoffe)
     }
 
     @Test

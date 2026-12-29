@@ -20,6 +20,10 @@ import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitArt
 import de.teutonstudio.zentralbank.fachlogik.modell.VerbindlichkeitId
 
 object AnleihenAuswertung {
+    fun bankMarktwert(zustand: SpielZustand, spieler: SpielerId): Geld =
+        zustand.zugStatus?.takeIf { it.spieler == spieler }?.marktwertZuZugbeginn
+            ?: MarktAuswertung.spielerMarktwert(zustand, spieler)
+
     /** Vollständige Prüfung am unveränderten Vorschauzustand, ohne eine Zeichnung zu speichern. */
     fun pruefeEntwurf(zustand: SpielZustand, aktion: SpielAktion): Result<Unit> =
         de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(false)
@@ -193,7 +197,7 @@ object AnleihenAuswertung {
         require(basispunkte >= leitzins) { "Der Anleihezins darf den Leitzins nicht unterschreiten." }
         val grenze = marktwert.geteiltDurch(10)
         require(grenze > Geld.NULL && nennwert <= grenze) {
-            "Die Bankanleihe überschreitet die Einzelgrenze von Marktwert / 10 (${grenze.zuMarkString()})."
+            "Die Bankanleihe überschreitet die Einzelgrenze von 10 % des Marktwerts zu Zugbeginn (${grenze.zuMarkString()})."
         }
     }
 

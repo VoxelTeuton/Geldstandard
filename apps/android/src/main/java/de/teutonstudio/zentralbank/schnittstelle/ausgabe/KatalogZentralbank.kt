@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -80,7 +81,7 @@ internal fun KatalogKopf(eintrag: KatalogEintrag) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (eintrag.modell != null) KatalogTitelModell(KatalogZiel(KatalogBereich.WIRTSCHAFT, eintrag), 82.dp)
         else KatalogSymbol(eintrag, 46.dp)
-        Text(eintrag.titel, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        Text(eintrag.titel, Modifier.testTag("katalog-titel-${eintrag.id}").semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
     }
 }
 
@@ -95,7 +96,22 @@ internal fun KatalogMenge(art: Rohstoff, menge: Int, groesse: Dp = 32.dp, vorzei
 }
 
 @Composable
-internal fun KatalogZentralbank() {
+internal fun KatalogZentralbank(
+    ziel: KatalogZiel = requireNotNull(zentralbankSeite.zweitesZiel),
+    springen: Boolean = false, sprungErledigt: () -> Unit = {}, markieren: (KatalogZiel) -> Unit = {},
+) {
+    val trenner = 1 + muenzpraeger.angaben.size
+    val start = if (ziel.eintrag == zentralbank) trenner + 1 else 0
+    val liste = rememberBankListe(start)
+    KatalogAbschnitte(liste,zentralbankSeite,trenner,start,springen,sprungErledigt,markieren)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rand = 16.dp
+        KatalogZentralbankInhalt(rand, bankSzenenHoehe(rand), liste)
+    }
+}
+
+@Composable
+private fun KatalogZentralbankInhalt(rand: Dp, szenenHoehe: Dp, liste: LazyListState) {
     var runden by rememberSaveable { mutableIntStateOf(5) }
     var luecke by rememberSaveable { mutableStateOf(false) }
     val beispiel = remember(runden, luecke) { Bankbeispiel(runden, luecke) }
@@ -103,8 +119,18 @@ internal fun KatalogZentralbank() {
     val farben = WirtschaftsFarben(blatt)
     val inflation = beispiel.inflation.kurz()
     val leitzins = beispiel.leitzins.kurz()
-    LazyColumn(Modifier.fillMaxSize().testTag("katalog-detail-liste"), contentPadding = PaddingValues(16.dp),
+    LazyColumn(Modifier.fillMaxSize().testTag("katalog-detail-liste"), state = liste,
+        contentPadding = PaddingValues(rand),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            KatalogKopf(muenzpraeger)
+            Spieltext(muenzpraeger.beschreibung)
+        }
+        for (abschnitt in muenzpraeger.angaben) item {
+            Text(abschnitt.titel, style = MaterialTheme.typography.titleMedium)
+            Spieltext(abschnitt.text)
+        }
+        item("trenner") { HorizontalDivider(Modifier.testTag("katalog-trenner"), thickness = 2.dp) }
         item { KatalogKopf(zentralbank) }
         item {
             Surface(color = blatt.kopf, contentColor = Elfenbein, shape = RoundedCornerShape(12.dp)) {
@@ -226,6 +252,7 @@ internal fun KatalogZentralbank() {
             Text("Bestehende Anleihen behalten ihren Zins.", style = MaterialTheme.typography.bodySmall)
             Text("Einstellbar bei der Gründung → Wirtschaft → Zentralbank", style = MaterialTheme.typography.bodySmall)
         }
+        anleiheszeneImRegelbuch(szenenHoehe)
     }
 }
 

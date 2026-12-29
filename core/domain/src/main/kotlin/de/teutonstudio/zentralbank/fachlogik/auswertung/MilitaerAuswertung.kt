@@ -11,6 +11,12 @@ data class Truppenbilanz(val vorher: Int, val uebrig: Int) {
 data class Kampfvorschau(val angreifer: Truppenbilanz, val verteidiger: Truppenbilanz)
 
 object MilitaerAuswertung {
+    /** Auch der Sonderfall 3 gegen 1 ergibt sich aus der gemeinsamen Verlustregel. */
+    fun verlustlosAb(verteidiger: Int): Int {
+        require(verteidiger in 1..Int.MAX_VALUE-3)
+        return (verteidiger+1..verteidiger+3).first { kampfvorschau(it,verteidiger).angreifer.verluste==0 }
+    }
+
     /** Zwei Gruppen desselben Typs auf derselben Kante, unabhängig vom Spielstand. */
     fun kampfvorschau(angreifer: Int, verteidiger: Int): Kampfvorschau {
         require(angreifer > 0 && verteidiger > 0) { "Beide Gruppen brauchen mindestens eine Einheit." }

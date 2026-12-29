@@ -13,6 +13,9 @@ internal fun EckGebaeudeTyp.versorgungsbedarf(erhoehterHafenbedarf: Boolean?): M
     }
 }
 
+internal fun EckBelegung.bedarf(erhoehterHafenbedarf: Boolean? = null) =
+    fuhrpark.bedarf(typ.versorgungsbedarf(erhoehterHafenbedarf))
+
 internal data class ZonenBetrieb(
     val karte: Spielkarte,
     val standort: EckBelegung,
@@ -78,6 +81,8 @@ internal object ZonenAuswertung {
         val nachEntfernung = rang.thenBy { it.entfernung }.thenBy { it.standort.position }
         val lagerStandorte = zustand.lagerwirtschaft?.gebaeude.orEmpty().associateBy { it.feld }
         val eroberteStandorte = zustand.lagerwirtschaft?.eroberteFeldanlagen.orEmpty().associate { it.feld to it.standort }
+        val lkw = standorte.filter { it.zustand == BauwerkZustand.INTAKT }
+            .flatMap { e -> e.fuhrpark.fahrten.map { it.ziel to e.position } }.toMap()
         val felderNachZone = karte.belegung.felder.groupBy { belegung ->
             lagerStandorte[belegung.position]?.let { lager ->
                 return@groupBy lager.standort.takeIf { lager.besitzer == spieler }
@@ -86,6 +91,10 @@ internal object ZonenAuswertung {
                 return@groupBy ecke.takeIf { karte.belegung.eckenNachPosition[ecke]?.besitzer == spieler }
             }
             val kandidaten = einzug[belegung.position].orEmpty()
+            if (kandidaten.isEmpty()) lkw[belegung.position]?.let { ort ->
+                faktoren[belegung.position] = 1
+                return@groupBy ort
+            }
             if (karte.gitterringe) {
                 val aktiv = kandidaten.filter { it.standort.position in live }
                     .minWithOrNull(rang.thenBy { live.getValue(it.standort.position).size }.thenBy { it.standort.position })
@@ -116,7 +125,7 @@ internal object ZonenAuswertung {
     fun eigenproduktion(
         zone: ZonenBetrieb,
         mitAbgetrennten: Boolean = false,
-        bedarf: Map<Rohstoff, Int> = BauteilTyp.valueOf(zone.standort.typ.name).verbrauch,
+        bedarf: Map<Rohstoff, Int> = zone.standort.bedarf(),
     ): Pair<Map<Rohstoff, Int>, List<ProduktionsBuchung>> {
         val brutto = zone.bruttoErtrag
         if (bedarf.all { (art, menge) -> brutto.getOrDefault(art, 0) >= menge }) return brutto to emptyList()
@@ -125,7 +134,8 @@ internal object ZonenAuswertung {
         val anlagen = zone.felder.filter {
             it.zustand == AnlagenZustand.AKTIV || mitAbgetrennten && it.zustand == AnlagenZustand.VERLASSEN
         }
-            .sortedWith(compareBy({ it.position.zeile }, { it.position.spalte }, { it.position.haelfte }))
+            .sortedWith(compareBy({ (it.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil == BauteilTyp.BRAUEREI },
+                { it.position.zeile }, { it.position.spalte }, { it.position.haelfte }))
             .flatMap { feld ->
                 val typ = (feld.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil ?: return@flatMap emptyList()
                 if (zone.karte.rezept(typ).produktionsArt != ProduktionsArt.VERARBEITUNG) return@flatMap emptyList()

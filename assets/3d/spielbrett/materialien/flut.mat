@@ -1,0 +1,102 @@
+material {
+    name : Flutmeer,
+    shadingModel : unlit,
+    culling : none,
+    requires : [ uv0 ],
+    flipUV : false,
+    variables : [ wasser, schaum ],
+    parameters : [ { type : float, name : bild } ]
+}
+
+vertex {
+    float glocke(float d) {
+        return exp(-d*d);
+    }
+
+    void materialVertex(inout MaterialVertexInputs material) {
+        // X läuft von der Küstenkante zum Betrieb (X = 2/3). Der seitliche
+        // Versatz und die Höhe des Kamms laufen am Rand der Bucht weich aus.
+        highp vec3 p = getPosition().xyz;
+        highp float f = materialParams.bild;
+        float t = f * (6.2831853 / 120.0);
+        float ufer = material.uv0.x;
+        float rand = smoothstep(0.0, 0.42, material.uv0.y);
+        float bucht = mix(1.0 - smoothstep(-0.26, 0.09, ufer), 1.0, smoothstep(-0.6, 0.0, p.x));
+        float quer = p.z + 0.045*sin(5.0*p.z + t);
+        float breite = rand*bucht*(1.0 - smoothstep(0.28, 1.86, abs(quer)));
+        float wind = sin(6.7*p.x + 2.8*p.z - 2.0*t + sin(3.2*p.z - t));
+        float kraeuseln = sin(13.0*p.x - 6.4*p.z - 3.0*t + 1.4*wind);
+        float pegel = -0.035 + 0.012*wind + 0.006*kraeuseln;
+
+        // Die flache Rückseite geht in einen steilen, nach vorn kippenden
+        // Kamm über. Erst kurz vor dem Treffer löst sich die Lippe auf.
+        float hub = smoothstep(1.0, 42.0, f) * (1.0 - smoothstep(51.0, 79.0, f));
+        float bruch = smoothstep(21.0, 51.0, f) * (1.0 - smoothstep(55.0, 77.0, f));
+        float kamm = -1.52 + f*(0.0165 + 0.000218*f) - 0.115*quer*quer
+                   + 0.043*sin(4.3*p.z + t) + 0.017*sin(11.7*p.z - t);
+        float d = p.x - kamm;
+        float ruecken = glocke(d / (d < 0.0 ? 0.70 : 0.32));
+        float lippe = glocke((d - 0.045) / 0.22);
+        float schub = breite*bruch*lippe;
+        float hoehe = breite*hub*ruecken*(1.08 + 0.04*sin(8.7*p.z + t) + 0.025*kraeuseln);
+        // Vor dem Brecher sinkt der Wasserspiegel, danach läuft ein flacher
+        // Schwall über den Boden und fließt über dieselben Punkte zurück.
+        pegel -= 0.042*hub*breite*glocke((d - 0.61) / 0.34);
+        float ruecklauf = smoothstep(83.0, 115.0, f);
+        float flut = smoothstep(40.0, 76.0, f)*(1.0 - ruecklauf);
+        float saum = -0.23 + 1.94*smoothstep(42.0, 83.0, f) - 2.04*ruecklauf
+                   - 0.36*quer*quer + 0.062*sin(9.0*p.z - 2.0*t) + 0.038*kraeuseln;
+        float schwall = breite*flut*smoothstep(-1.48, -0.27, p.x)
+                      * (1.0 - smoothstep(-0.33, 0.19, p.x - saum));
+        float y = pegel + hoehe + schwall*(0.19 + 0.023*kraeuseln);
+        material.wasser = vec4(p.x, y, p.z, d);
+        material.schaum = vec4(schub, schwall, breite*hub, wind);
+        p.x += 0.409*schub;
+        p.y = p.y < 0.0 ? p.y : y;
+        material.worldPosition = getWorldFromModelMatrix() * vec4(p, 1.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        highp vec4 w = variable_wasser;
+        float t = materialParams.bild * (6.2831853 / 120.0);
+        float ufer = getUV0().x;
+        // Eine gemeinsame Lichtreaktion für Dünung, Wellenwand und Rückstrom.
+        highp vec3 welt = getWorldPosition();
+        highp vec3 n = normalize(cross(dFdx(welt), dFdy(welt)));
+        vec3 blick = getWorldViewVector();
+        if (dot(n, blick) < 0.0) n = -n;
+        if (ufer > 0.001 && w.y < 0.001) discard;
+        float wind = variable_schaum.w;
+        // Die Höhe in die Schaumstruktur einbeziehen, damit sich die Flocken
+        // an der steilen Vorderseite nicht zu senkrechten Streifen dehnen.
+        float wirbel = sin(15.0*w.x + 11.0*w.z - 7.8*w.y - 4.0*t + 2.4*wind)
+                     * cos(10.0*w.x - 19.0*w.z + 6.4*w.y + 3.0*t);
+        float flocken = sin(41.0*w.x + 25.0*w.z - 23.0*w.y - 7.0*t + 3.3*wirbel)
+                      * sin(27.0*w.x - 47.0*w.z + 18.0*w.y - 5.0*t + 2.5*wind);
+        float muster = 0.48*wirbel + 0.29*flocken;
+        float glanz = pow(1.0 - clamp(dot(n, blick), 0.0, 1.0), 3.0);
+        float sonne = max(0.0, dot(n, vec3(-0.42, 0.85, 0.31)));
+        float flach = (1.0 - smoothstep(0.0, 0.65, -ufer)) * (1.0 - smoothstep(0.0, 0.28, w.y));
+        float licht = smoothstep(0.04, 0.97, w.y + 0.07*wirbel);
+        vec3 blau = mix(vec3(0.016, 0.155, 0.39), vec3(0.027, 0.46, 0.51), 0.76*flach);
+        vec3 farbe = mix(blau, vec3(0.068, 0.64, 0.71), licht);
+        farbe *= (0.65 + 0.53*sonne) * (1.0 + 0.11*wind + 0.07*wirbel);
+        farbe += vec3(0.17, 0.32, 0.36)*glanz;
+
+        // Gebrochene Schaumkronen, schmale Brandung an allen Ufern und
+        // vereinzelte Schauminseln am Rand des zurückweichenden Wassers.
+        float krone = smoothstep(0.48, 1.05, variable_schaum.x + 0.17*licht + 0.75*muster);
+        float spur = variable_schaum.z * (1.0 - smoothstep(0.10, 0.54, abs(w.w)))
+                   * smoothstep(0.08, 0.50, muster);
+        float strand = (1.0 - smoothstep(0.0, 0.09 + 0.04*wind, abs(ufer)))
+                     * (1.0 - smoothstep(0.0, 0.08, w.y)) * (0.59 + 0.58*muster);
+        float auslauf = smoothstep(0.01, 0.10, ufer) * (1.0 - smoothstep(0.0, 0.10, w.y))
+                      * smoothstep(0.07, 0.22, variable_schaum.y) * (0.84 + 0.59*muster);
+        float weiss = clamp(krone + spur + strand + auslauf, 0.0, 1.0);
+        vec3 schaum = mix(vec3(0.49, 0.85, 0.92), vec3(0.92, 0.99, 1.0), 0.33 + 0.48*sonne + 0.2*muster);
+        material.baseColor = vec4(mix(farbe, schaum, weiss), 1.0);
+    }
+}

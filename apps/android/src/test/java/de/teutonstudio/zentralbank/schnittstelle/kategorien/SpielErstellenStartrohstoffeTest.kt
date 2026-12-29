@@ -14,6 +14,17 @@ import org.junit.Test
 class SpielErstellenStartrohstoffeTest {
     private val testkarte = KartenVorlage(id = "test-vorlage", name = "Testkarte")
 
+    @Test fun fairnessIstOptionalUndGiltLokalUndImWlan() {
+        val lokal = SpielanlageEntwurf()
+        val wlan = SpielanlageEntwurf(Gastgeber())
+        assertFalse(lokal.spielDaten(testkarte).fairnessModus)
+        assertFalse(wlan.lobbyDaten(testkarte).fairnessModus)
+        lokal.fairnessModus = true
+        wlan.fairnessModus = true
+        assertTrue(lokal.spielDaten(testkarte).fairnessModus)
+        assertTrue(wlan.lobbyDaten(testkarte).fairnessModus)
+    }
+
     @Test fun standardFuerAlleSiebenPlaetzeUndLobbyEntsprichtDerVorlage() {
         val standard = SpielVorlagen.FREIER_AUFBAU
         val lokal = SpielanlageEntwurf()

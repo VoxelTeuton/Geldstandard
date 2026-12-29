@@ -3,7 +3,6 @@ package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 
@@ -57,69 +56,81 @@ internal class Sammelpfeil(val wege: List<WirtschaftsPfeil>) {
  */
 internal object WirtschaftsGraph {
     // Zwischen Verarbeitung und Erzeugnissen verzweigt sich der gemeinsame Raffinerieausgang.
-    private const val verarbeitungX = 412f
-    private const val erzeugnisX = 650f
-    private const val metzgerX = erzeugnisX + 187f
-    private const val nahrungX = metzgerX + 171f
+    private const val quelleX = 106f // Platz links für den Weg der Baumstämme zum Kohlewerk.
+    private const val rohstoffX = quelleX + 187f
+    private const val verarbeitungX = rohstoffX + 171f
+    private const val erzeugnisX = verarbeitungX + 238f
+    private const val nahrungsbetriebX = erzeugnisX + 187f
+    private const val nahrungX = nahrungsbetriebX + 171f
     const val standortX = nahrungX + 300f
-    val groesse = Size(standortX + 70f, 822f)
+    private const val zeilenabstand = 86f
+    private const val fischY = 279f
+    private const val fleischY = fischY - zeilenabstand
+    private const val getreideY = fleischY - zeilenabstand
+    val groesse = Size(standortX + 70f, 953f)
     private val plaetze = mapOf(
-        "ACKERBAU" to Offset(70f, 64f),
-        "GETREIDE" to Offset(241f, 64f),
-        "WINDMUEHLE" to Offset(verarbeitungX, 64f),
-        "MEHL" to Offset(erzeugnisX, 64f),
-        "BAECKER" to Offset(metzgerX, 64f),
-        "NAHRUNG" to Offset(nahrungX, 128.5f),
+        "ACKERBAU" to Offset(quelleX, getreideY),
+        "GETREIDE" to Offset(rohstoffX, getreideY),
+        "WINDMUEHLE" to Offset(verarbeitungX, getreideY),
+        "MEHL" to Offset(erzeugnisX, getreideY),
+        "BAECKER" to Offset(nahrungsbetriebX, getreideY),
+        "BRAUEREI" to Offset(nahrungsbetriebX, fleischY),
+        "NAHRUNG" to Offset(nahrungX, fleischY),
+        "PYROMANE" to Offset(nahrungX + 185f, getreideY),
 
-        "VIEHHOF" to Offset(70f, 193f),
-        "FLEISCH" to Offset(241f, 150f),
-        "WOLLE" to Offset(241f, 236f),
-        "ANGLER" to Offset(verarbeitungX, 236f),
-        "FISCH" to Offset(erzeugnisX, 236f),
-        "METZGER" to Offset(metzgerX, 193f),
+        "VIEHHOF" to Offset(quelleX, (fleischY + fischY) / 2f),
+        "FLEISCH" to Offset(rohstoffX, fleischY),
+        "WOLLE" to Offset(rohstoffX, fischY),
+        "ANGLER" to Offset(verarbeitungX, fischY),
+        "FISCH" to Offset(erzeugnisX, fischY),
+        "METZGER" to Offset(nahrungsbetriebX, fischY),
 
-        "EISENMINE" to Offset(70f, 322f),
-        "EISEN" to Offset(241f, 322f),
-        "STAHLFABRIK" to Offset(verarbeitungX, 322f),
-        "STAHL" to Offset(erzeugnisX, 322f),
-        "KOHLEMINE" to Offset(70f, 408f),
-        "KOHLE" to Offset(241f, 408f),
+        "EISENMINE" to Offset(quelleX, 365f),
+        "EISEN" to Offset(rohstoffX, 365f),
+        "STAHLFABRIK" to Offset(verarbeitungX, 365f),
+        "STAHL" to Offset(erzeugnisX, 365f),
+        "KOHLEMINE" to Offset(quelleX, 451f),
+        "SYNTHETIK_KOHLEWERK" to Offset(quelleX, 537f),
+        "KOHLE" to Offset(rohstoffX, 451f),
 
-        "OELFOERDERUNG" to Offset(70f, 580f),
-        "ROHOEL" to Offset(241f, 580f),
-        "SYNTHETIK_RAFFINERIE" to Offset(verarbeitungX, 494f),
-        "RAFFINERIE" to Offset(verarbeitungX, 580f),
-        "SCHWEROEL" to Offset(erzeugnisX, 494f),
-        "DIESEL" to Offset(erzeugnisX, 580f),
+        "OELFOERDERUNG" to Offset(quelleX, 623f),
+        "ROHOEL" to Offset(rohstoffX, 623f),
+        "SYNTHETIK_RAFFINERIE" to Offset(verarbeitungX, 537f),
+        "RAFFINERIE" to Offset(verarbeitungX, 623f),
+        "SCHWEROEL" to Offset(erzeugnisX, 537f),
+        "DIESEL" to Offset(erzeugnisX, 623f),
 
-        "LEHMINE" to Offset(70f, 666f),
-        "LEHM" to Offset(241f, 666f),
-        "ZIEGELBRENNER" to Offset(verarbeitungX, 666f),
-        "ZIEGEL" to Offset(erzeugnisX, 666f),
+        "LEHMINE" to Offset(quelleX, 709f),
+        "LEHM" to Offset(rohstoffX, 709f),
+        "ZIEGELBRENNER" to Offset(verarbeitungX, 709f),
+        "ZIEGEL" to Offset(erzeugnisX, 709f),
 
-        "FOERSTER" to Offset(70f, 752f),
-        "STAMM" to Offset(241f, 752f),
-        "SCHREINER" to Offset(verarbeitungX, 752f),
-        "BRETTER" to Offset(erzeugnisX, 752f),
-        "ANLEIHE" to Offset(metzgerX, 752f),
-        "GESCHAEFTSBANK" to Offset(nahrungX, 752f),
-        "MARK" to Offset(standortX, 752f),
+        "GOLDMINE" to Offset(quelleX, 881f),
+        "GOLD" to Offset(rohstoffX, 881f),
+        "FOERSTER" to Offset(quelleX, 795f),
+        "STAMM" to Offset(rohstoffX, 795f),
+        "SCHREINER" to Offset(verarbeitungX, 795f),
+        "BRETTER" to Offset(erzeugnisX, 795f),
+        "ANLEIHE" to Offset(nahrungsbetriebX, 795f),
+        "GESCHAEFTSBANK" to Offset(nahrungX, 795f),
+        "MARK" to Offset(standortX, 795f),
 
-        "KRIEGSSCHIFF" to Offset(metzgerX, 494f),
-        "PANZER" to Offset(metzgerX, 580f),
-        "BAHNHOF" to Offset(standortX, 236f),
-        "GROSSBAHNHOF" to Offset(standortX, 322f),
-        "HAUPTBAHNHOF" to Offset(standortX, 408f),
-        "HAFEN" to Offset(standortX, 494f),
-        "GROSSHAFEN" to Offset(standortX, 580f),
-        "LAGER" to Offset(nahrungX, 666f),
+        "KRIEGSSCHIFF" to Offset(nahrungsbetriebX, 537f),
+        "PANZER" to Offset(nahrungsbetriebX, 623f),
+        lastkraftwagen.id to Offset(nahrungsbetriebX, 709f),
+        "BAHNHOF" to Offset(standortX, 279f),
+        "GROSSBAHNHOF" to Offset(standortX, 365f),
+        "HAUPTBAHNHOF" to Offset(standortX, 451f),
+        "HAFEN" to Offset(standortX, 537f),
+        "GROSSHAFEN" to Offset(standortX, 623f),
+        "LAGER" to Offset(nahrungX, 709f),
     )
 
     private val einheiten = KatalogBereich.WIRTSCHAFT.eintraege().map { KatalogZiel(KatalogBereich.WIRTSCHAFT, it) } +
         KatalogBereich.INFRASTRUKTUR.eintraege()
-            .filter { BauteilTyp.valueOf(it.id).art == BauteilArt.VERWALTUNGSSTANDORT }
-            .map { KatalogZiel(KatalogBereich.INFRASTRUKTUR, it) } +
-        KatalogBereich.MILITAER.eintraege().filter { it.truppentyp != null }
+            .map { KatalogZiel(KatalogBereich.INFRASTRUKTUR, it) }
+            .filter { it.standort != null || it.eintrag == lastkraftwagen || it.eintrag.id == BauteilTyp.LAGER.name } +
+        KatalogBereich.MILITAER.eintraege().filter { it.truppentyp != null || it.id == "PYROMANE" }
             .map { KatalogZiel(KatalogBereich.MILITAER, it) }
 
     private val bank = einheiten.single { it.istGeschaeftsbank }
@@ -165,11 +176,11 @@ internal object WirtschaftsGraph {
     private fun korb(id: String, y: Float, muster: BauteilTyp): WirtschaftsKnoten {
         val waren = bedarf.getValue(knoten.getValue(muster.name)).map { it.von.modelle.single() }
             .sortedBy { listOf("NAHRUNG", "KOHLE", "SCHWEROEL").indexOf(it.id) }
-        return WirtschaftsKnoten(id, Offset(1066f, y), waren, warenkorb = true)
+        return WirtschaftsKnoten(id, Offset(nahrungX + 58f, y), waren, warenkorb = true)
     }
     val koerbe = listOf(
-        korb("BAHNKORB", 322f, BauteilTyp.BAHNHOF),
-        korb("HAFENKORB", 537f, BauteilTyp.HAFEN),
+        korb("BAHNKORB", 365f, BauteilTyp.BAHNHOF),
+        korb("HAFENKORB", 580f, BauteilTyp.HAFEN),
     )
     val alleKnoten = knoten + koerbe.associateBy { it.id }
     val versorgung = bedarf.map { (ziel, zutaten) ->
@@ -178,12 +189,15 @@ internal object WirtschaftsGraph {
         val anzahl = zutaten.map { requireNotNull(it.menge) }.distinct().single()
         WirtschaftsPfeil(korb, ziel, WirtschaftsFluss.VERSORGUNG, anzahl)
     }.groupBy { it.von }
+    val holzzufuhr = pfeile.single { it.nach.id == BauteilTyp.SYNTHETIK_KOHLEWERK.name }
+    val kohleEingang = Sammelpfeil(pfeile.filter { it.nach.id == Rohstoff.KOHLE.name })
     val metzgerEingang = Sammelpfeil(pfeile.filter { it.nach.id == BauteilTyp.METZGER.name })
     val raffinerieAusgang = Sammelpfeil(pfeile.filter {
         it.von.id == BauteilTyp.SYNTHETIK_RAFFINERIE.name || it.von.id == BauteilTyp.RAFFINERIE.name
     })
     val produktion = pfeile.filter {
-        it.art != WirtschaftsFluss.VERSORGUNG && it !in metzgerEingang.wege && it !in raffinerieAusgang.wege
+        it.art != WirtschaftsFluss.VERSORGUNG && it != holzzufuhr && it !in kohleEingang.wege &&
+            it !in metzgerEingang.wege && it !in raffinerieAusgang.wege
     }
     val nahrung = knoten.getValue(Rohstoff.NAHRUNG.name)
 }

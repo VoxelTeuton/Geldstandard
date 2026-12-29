@@ -1,4 +1,4 @@
-# Fiatstandard
+# Geldstandard
 
 Das Repository enthält eine gemeinsame, ereignisbasierte Spiel-Engine für Android,
 einen autoritativen JVM-Server und Headless-Simulationen. Die maßgeblichen
@@ -8,6 +8,9 @@ außerhalb des Kerns.
 Voraussetzungen sind JDK 17 und für den Android-Build ein eingerichtetes Android
 SDK. Der Web-Client benötigt eine aktuelle Node.js-/npm-Installation.
 
+Das Hauptmenü zeigt unter dem Titel die Version und die Android-Buildnummer.
+Die App übernimmt die Versionsbezeichnung aus `VERSION`.
+
 ## Eine Partie mit mk3 gründen
 
 Im Hauptmenü **Partie gründen → Auf diesem Gerät** wählen. Drei Menschen sind
@@ -16,30 +19,151 @@ zuschauen. Name und Bot-Profil lassen sich pro Platz anpassen.
 
 Mit **Weiter** gelangst du zu **Karte und Start**. Hier kannst du die Partie
 direkt starten. Die vorgeschlagene Globus-Größe passt zur Spielerzahl.
-Unter **Karte ändern → Westeros** stehen die fünf Größen **Kompakt**, **Klein**,
-**Mittel**, **Groß** und **Kontinental** zur Wahl. Wähle eine Größe und bestätige
-sie mit **Übernehmen**.
+Unter **Karte ändern** zeigen die Vorschaubilder das Gelände der Karten.
+Öffne **Karten → Europa** für den Ausschnitt von Island bis zum Schwarzen
+Meer. Wie bei Globus, Amerika, Eurasien-Afrika und Westeros kannst du
+sechs Größen vergleichen. Auf **Kontinental erweitert** hast du rund
+dreimal so viel Platz wie auf **Kontinental**. Beim Start ergänzt das Spiel die
+Goldfelder der Vorlage auf freien Landfeldern. Auf dem Globus sind es dann
+bis zu 60 statt 48, auf den Doppelkontinenten je 24 statt 20 und auf Westeros
+8 statt 4. Erst in der Runde nach dem Bau erfährst du, wie lange eine Grube
+fördern kann. Nur wenige Quellen sind unerschöpflich.
+Bestätige die Auswahl mit **Übernehmen**.
+
+Unter **Karte ändern → Planeten → Kugelglobus** wählst du den Radius
+der Erde für drei bis sieben Spieler. Die Pfeile in der großen Vorschau
+drehen den Blick um jeweils 60°. Mit **S ↓** und **N ↑** wechselst du
+zwischen den Halbkugeln. Radius **30**, **60**, **120** und **240**
+bieten 5.120, 20.480, 81.920 und 327.680 Dreiecksfelder. Jede Größe der
+Erde hat eigene Küsten. Ab Radius 60 sind die Adria und die beiden
+Hauptinseln Neuseelands getrennt erkennbar. Gespeicherte Partien behalten
+ihre bisherige Karte und Größe. Ziehe mit einem
+Finger über die Kugel, um sie zu drehen. Mit zwei Fingern kannst du zoomen und
+die Blickrichtung drehen. **Vorschlag** zentriert den empfohlenen Startplatz.
+Auch über die Datumsgrenze hinweg teilen sich die Felder Kanten und Wege.
+Die Erdkugel enthält die vereiste Antarktis. Die flache Polarkarte **Globus**
+endet bei 60° Süd. Das Gradnetz lässt mehr Platz auf See, damit die
+Kontinente ihre Proportionen möglichst gut behalten. Auf beiden Karten
+kannst du von Alaska über Panama bis nach Patagonien gelangen. Der
+Ärmelkanal, die Beringstraße und die Straße von Gibraltar sind schiffbar.
+Inseln und schmale Küsten sind im Dreiecksraster teils vergrößert oder versetzt.
+
+Unter **Karte ändern** findest du auch drei Spielkarten zur Welt von Game of Thrones.
+**GoT · Weltkarte** zeigt Norden oben, **GoT · Nordpol** legt den Pol in die
+Brettmitte ins erweiterte Eisland jenseits der Mauer. Die Kontinente behalten
+ihre Umrisse. Zwischen ihnen liegen teils längere Seewege.
+Beide bieten sechs Größen. **GoT · Kugelglobus** bietet die vier
+Planetenradien der Erdkugel. Die regionale Karte **Westeros** bleibt separat.
+Die [Fan-Kartendaten](tools/karten/quellen/README.md#got-weltkarten) enthalten frei
+ergänzte Küsten und stehen unter CC BY-NC-SA 3.0.
+
+**Eis** ist hellblaues Land. Im Karteneditor kannst du damit einzelne Dreiecke
+bemalen. Auf Eis sind weder Ackerbau, Viehhof noch Förster möglich. Die Regeln
+für Lagerstätten bleiben erhalten.
+
 Eine selbst ausgewählte Karte bleibt auch bei einer Änderung der Spielerzahl erhalten.
-Unter **Startausstattung → Ändern** gibt es je eine Tabelle für Geld, Rohstoffe
-und Gebäude. **Für alle** zeigt eine gemeinsame Zeile, **Je Spieler** eine Zeile
-pro Platz. Tippe auf einen Wert, um ihn zu ändern. Unter **Wirtschaft → Ändern**
-liegen der gemeinsame Inflationswarenkorb und die Einstellungen der Zentralbank.
-**Übernehmen** bestätigt die Änderungen, **Abbrechen** verwirft sie.
+In **Runde 0** tippst du eine Ecke an und prüfst die beiden Ertragsringe.
+Setze kostenlos deinen Marktplatz mit 6 Nahrung. Platziere danach je einen
+Förster, Schreiner, eine Lehmgrube, ein Ziegelwerk, einen Ackerbau und eine
+Brauerei in den Ringen. Sobald alle Spieler bestätigt haben, beginnt Runde 1
+mit drei freien Warenkutschen pro Spieler. Bei fehlenden
+Rohstoffvorkommen zeigt die Kartenprüfung eine Warnung zum Kapitelverlauf.
 
-Für **Partie gründen → Netzwerkpartie** gibst du im ersten Schritt deinen
-Spielernamen und dein Passwort ein. Die Kartengröße richtet sich nach dem
-Platzlimit. Die Startausstattung gilt für alle. Nach **Lobby öffnen** können
-die Mitspieler beitreten. Sobald mindestens drei Spieler dabei und alle bereit
-sind, kannst du die Partie in der Lobby starten.
+### Netzwerkpartien
 
-In Runde null platziert jeder seinen Hauptbahnhof und den Startbestand. Ab der
-ersten regulären Runde enthält der Zugplan die Fixkosten und alle freien Aktionen.
-Du bestätigst den gesamten Zug, sobald alle Bestände gedeckt sind. Beim
-lokalen Spielerwechsel wird das Tablet weitergegeben.
+Unter **Partie gründen → Netzwerkpartie** legst du deinen Namen, dein
+Spielerpasswort und das Platzlimit fest. Nach **Lobby öffnen** kannst du mit
+**Bot hinzufügen** ein Profil wählen und Bots vor dem Start wieder entfernen.
+Bots spielen auf dem Gastgebergerät und sind sofort bereit. Zum Start braucht
+ihr mindestens drei belegte Plätze und die Bereitschaft aller Menschen.
+
+Unter **Spielstände → Als Netzwerkpartie fortsetzen** kannst du einen
+ladbaren Spielstand direkt anbieten. **Als Mensch spielen** gibt einen
+Bot-Platz mit neuem Passwort frei. Auch bisher ungeschützte Plätze können
+ein Passwort bekommen. Bei Änderungen legt **Kopie hosten** einen eigenen
+Spielstand an. Sonst speichert ihr im gewählten Spielstand weiter.
+Wähle nach dem Öffnen deinen Namen und **Mitspielen**.
+
+Ab **3.3.0-mk3** speichern die Android-Geräte die Teilnahme zusammen mit
+dem jeweiligen Spielerstand. Nach dem ersten Beitritt sind Geräte und Plätze
+fest zugeordnet. Auf dem Gastgebergerät führt **Fortsetzen** wieder zur
+Netzwerkpartie. Gäste wählen unter **Spiel beitreten → Gespeicherte Teilnahmen**
+ihren Platz und verbinden sich über den aktuellen Spielcode oder das WLAN.
+Alle sehen, wer noch fehlt und auf welchen Geräten der gemeinsame Stand
+gespeichert ist. Jeder bestätigt **Diesen Spielstand fortsetzen**.
+Bis alle aktiven Menschen bestätigt haben, bleiben Spielaktionen gesperrt.
+
+Im selben WLAN finden die Gäste die Partie unter **Spiel beitreten**.
+Bei getrennten Netzen könnt ihr im Hauptmenü **Verbindung testen** wählen.
+Teilt den Testcode privat. Nach erfolgreichem Test wählt der Gastgeber in
+der Lobby oder beim geladenen Spielstand **Spielcode freigeben**. Gäste
+wählen **Spiel beitreten → Getestete Verbindung nutzen → Mitspielen**.
+Diese [Direktverbindung](docs/NETZWERKPARTIE.md) nutzt PeerJS und Cloudflare
+STUN zum Verbindungsaufbau und braucht weder eine VPN-App noch einen eigenen
+Server. Wenn ein Netz den direkten Weg blockiert, bleibt das Relay optional.
+Das Gastgebergerät bleibt während der Partie eingeschaltet und im Spiel.
+
+Oben unter **Reich** findest du Gebäude, Verkehr, Truppen und Vorräte.
+**Aktionen → Verarbeitung** zeigt die Rezepte direkt auf dem Brett.
+Tippe für Diplomatie und Handel auf ein Objekt eines Mitspielers.
+Eigene Lager zeigen ihre Bestände im Ring, Geschäftsbanken ihre Anleiheplätze.
+Über **Handelsbündnis anbieten** könnt ihr eure Reichskarten teilen. Sobald
+dein Partner annimmt, seht ihr unter **Reich → Ertragsringe** beide Reiche.
+Die Wirtschaftsdaten bleiben im eigenen Reich. Verbindet eure Standorte
+auf dem Brett oder unter **Reich → Verkehr**. An beiden Enden spart ihr
+einmal je Standort [25 % des Fixkostenwerts](docs/KAPITEL.md#handelsbündnisse).
+
+Mit **Zug beenden** rechnet die Partie
+Versorgung und Produktion ab. Im lokalen Mehrspielermodus wechselt das Gerät
+zum nächsten Spieler.
+
+Unter **Reich → Militärlage** siehst du die Frontabschnitte und Truppen deiner
+Kriegsgegner. Bündnispartner und ihre Truppen bleiben auch im Frieden sichtbar.
+Die Entfernung zählt die Kartenkanten bis zum nächsten eigenen Standort,
+auch über Wasser. Tippe auf einen Eintrag, um die Stelle auf der Karte zu sehen.
+
+Die Farbe einer Figur zeigt, wem sie gehört. Die Zahl zählt nur Einheiten
+desselben Spielers und Typs. Ohne Krieg können fremde Ritter am selben Ort
+stehen. Nach einem Gefecht zeigt der **Kriegsbericht** die Verluste beider Seiten.
+Du kannst ihn über **Zugplan → Ereignisse** wieder öffnen. Im laufenden Zug
+kannst du unter **Zugplan → Konfrontation** Märsche und eigene
+Kriegserklärungen entfernen, auch solche aus der Brandmeldung.
+Bei abhängigen Aufträgen zeigt der Zugplan vor der Bestätigung, welche
+weiteren Aktionen pausiert oder entfernt werden. Von anderen Spielern
+bestätigte Geschäfte bleiben verbindlich.
+
+Unter **Handel** wählst du **Inland**, **Ausland**, **Angebote** oder
+**Archiv**. In Kapitel 1 tauschst du Rohstoffe, im Goldstandard kaufst
+und verkaufst du gegen Goldmark und im Fiatstandard gegen Mark.
+Im Archiv kannst du deine Abschlüsse nach Kapitel, Art, Rohstoff und
+Runde filtern. Ab dem Goldstandard findest du unter
+**Finanzen → Anleihenarchiv** deine ausgegebenen und gekauften Anleihen
+mit ihren Zinszahlungen und Tilgungen.
+
+**Lernen → Drei Kapitel** führt in einer vorbereiteten Partie vom letzten
+fehlenden Tauschgeschäft bis zum Goldankauf im Fiatstandard. Die Übung kann
+schrittweise zurückgenommen werden. Weitere Beispiele und die Befehle zur
+Simulation stehen in der [Kapitelanleitung](docs/KAPITEL.md).
+
+Unter **Bücher → Strategiebuch** findest du Tipps zur Baufolge, zur Versorgung
+und zum Einsatz von Rittern gegen Pyromanen. Probiere beim Schreiner aus,
+wie viele weitere Gebäude du mit einem freien Bonusfeld und genügend
+Baumstämmen noch im selben Zug bauen kannst. Bei den Ritterübungen
+kannst du eine Kutschenroute verlängern, die Wache versetzen und das
+Abfangen eines Pyromanen mit verschiedenen Eskorten durchspielen.
 
 **Fortsetzen** öffnet die zuletzt angelegte, ladbare Partie. Unter **Spielstände**
 kannst du eine andere Partie auswählen und deine Spielstände verwalten.
-Auf dem Brett führt **Mehr → Regelbuch** zum durchsuchbaren Katalog und zur PDF.
+Ältere Partien aus der Zeit vor den Kapiteln bleiben als Archiv erhalten.
+
+## Bisherige Industriepartien und Lerninhalte
+
+Die folgenden Hinweise zur bisherigen Bedienung beziehen sich auf die
+Industrieszenarien. Im Kapitelsystem gilt die oben verlinkte Anleitung.
+
+Auf dem Brett führt **Bücher → Regelbuch** zum durchsuchbaren Katalog.
+Auf schmalen Bildschirmen findest du **Bücher** unter **Mehr**.
+Das **Ereignisbuch** erklärt die Schadensereignisse im Kapitelsystem.
 Der **Zugplan** zeigt die Änderungen an Geld und Rohstoffen für jeden Schritt.
 Unter **Regelbuch → Infrastruktur → Instandhaltung** findest du die Regeln
 für die Versorgung. **Bahnhof und Großbahnhof** sowie **Hafen und Großhafen**
@@ -50,8 +174,8 @@ Abschnitt gerade mehr Platz auf dem Bildschirm einnimmt.
 Zentralbank erklärt die Preisberechnung anhand von drei und fünf Runden.
 Die Geschäftsbank zeigt, wie Anleihen funktionieren.
 Mit **Aktionen → Verarbeitung** siehst du an jedem eigenen Betrieb die
-verbleibenden Läufe. Ein Tipp auf die Zutaten plant einen Lauf ein. Beim
-Metzger teilen sich Fleisch und Fisch das Kontingent. Für Stahl benötigst
+verbleibenden Läufe. Ein Tipp auf die Zutaten plant einen Lauf ein. In der
+Metzgerei teilen sich Fleisch und Fisch das Kontingent. Für Stahl benötigst
 du Eisen und Kohle zusammen. **Auto** plant zu Beginn jedes eigenen Zugs
 so viele Läufe wie mit den verfügbaren Zutaten im jeweiligen Bereich möglich.
 Jeder Lauf lässt sich im Zugplan einzeln ändern.
@@ -95,6 +219,12 @@ Bei mehreren eigenen Anschlüssen gilt der höchste Faktor. Bei mehreren
 Spielern zeigt das Feld die Farben nebeneinander. In der Ansicht **Strategisch**
 erkennst du Eisen an blauen Spitzen und Lehm an orangefarbenen Schichten.
 
+Unter **Wirtschaftlich → Gebäudeinfo** blendest du die Schilder der Gebäude
+ein. Mit **Anzeigen** wählst du in der Gebäudeinfo und in der Verarbeitung
+die Gebäudetypen anhand ihrer Symbole aus. Ein Tipp auf eine Geschäftsbank
+zeigt ihren Bestand und die Rundenzinsen. Ein weiterer Tipp blendet das
+Schild wieder aus. Geschäftsbanken sind anfangs ausgeblendet.
+
 In **Militärisch** zeigen durchgezogene Linien die Frachtrouten zwischen
 Häfen. **Wirtschaftlich** zeigt zusätzlich die Wege zu Bohrinseln. Ein Tipp
 auf einen Hafen hebt alle ein- und ausgehenden Frachtrouten hervor.
@@ -112,11 +242,28 @@ Holz als ein Brett.
 
 Unter **Landwirtschaft** kannst du auf einer Ebene **Ackerbau** betreiben.
 Er liefert je Standortfaktor eine Einheit Getreide.
-Die **Windmühle** mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl.
-Der **Bäcker** backt daraus ein Brot, das als eine Einheit Nahrung zählt.
-Für die Eigenversorgung arbeiten Mühle und Bäcker im selben Einzugsgebiet
+Die **Windmühle** mahlt je Lauf 1 Getreide zu 2 Mehl.
+Die **Bäckerei** verarbeitet je Lauf 2 Mehl zu 3 Nahrung.
+Für die Eigenversorgung arbeiten Mühle und Bäckerei im selben Einzugsgebiet
 automatisch zusammen. Überschüsse kannst du lagern, handeln oder selbst
 weiterverarbeiten.
+
+Die **Brauerei** macht aus zwei Getreide direkt eine Nahrung. Das
+**Synthetik-Kohlewerk** verarbeitet einen Stamm zu einer Einheit Holzkohle,
+die im Spiel als Kohle zählt. Das **Ziegelwerk** verarbeitet Lehm zu Ziegeln,
+das **Stahlwerk** macht aus einem Eisen und einer Kohle zwei Stahl.
+
+Unter **Zugplan → Fixkosten** öffnet ein Tipp auf einen Bahnhof oder Hafen
+das Standortmenü. Die **Diesellok** ersetzt je eine Kohle durch zwei Diesel.
+Du kannst sofort oder ab der nächsten eigenen Runde umstellen und später
+zur Dampflok zurückwechseln. Nahrung und Schweröl bleiben unverändert.
+
+Im selben Menü kannst du für **2 Stahl** einen **Lastkraftwagen** bauen
+und einem Betrieb außerhalb der Einzugsgebiete zuweisen. Jeder Lkw bedient
+genau einen Betrieb mit Faktor 1. Das erste Feld und jedes weitere Landfeld
+kosten je Runde 1 Diesel. Beim Wechsel von Gebirge zu Gebirge kostet das
+betretene Feld 3 Diesel. Der günstigste Landweg zählt. Beendest du die Fahrt,
+kannst du den Lkw am selben Standort erneut einsetzen.
 
 Unter **Bauen → Frachter & Öl** findest du deine Häfen, freie Frachter und
 Liegeplätze. Wähle den Heimathafen in der Liste oder direkt auf der Karte.
@@ -129,8 +276,9 @@ noch im selben Bauplan einsetzen.
   freie Küstenecke. Du bezahlst den Hafenbau und brauchst dort keine Schiene.
 - **Bohrinsel** – Wähle unter **Frachter & Öl → Bohrinseln** ein freies
   Wasserölvorkommen. Die Karte springt zum Bauplatz. Tippe auf **Bohrinsel**.
-  Der Bau kostet drei Bretter und zwei Ziegel. Globus und Amerika haben in
-  neuen Partien ebenfalls Wasseröl. Bestehende Spielstände behalten ihre Vorkommen.
+  Bohrinsel, Bohrturm, Raffinerie und Synthetik-Raffinerie kosten jeweils 5 Stahl.
+  Globus und Amerika haben in neuen Partien ebenfalls Wasseröl.
+  Bestehende Spielstände behalten ihre Vorkommen.
 - **Ölabholung** – Wähle am Heimathafen **Frachter einsetzen → Ziele →
   Bohrinseln** und die eigene Bohrinsel. Alternativ kannst du direkt an der Bohrinsel einen Hafen
   für den **Ölauftrag** wählen. Die Abholung beginnt im nächsten eigenen Zug.
@@ -195,6 +343,11 @@ betroffene Vergleich. Unter **Währungspolitik**
 kannst du mit **Warenkorb · Rundenänderung** auch einzelne Preissprünge
 und die Zwischenstände der laufenden Runde sehen.
 
+Bei Ausgabe und Neuverschuldung darf der Nennwert einer Bankanleihe
+höchstens **10 % deines Marktwerts zu Zugbeginn** betragen. Unter
+**Fremdkapital** siehst du auch den Marktwert nach dem aktuellen Zugplan.
+Neue Bauten erhöhen die Bankgrenze erst zu Beginn deines nächsten Zugs.
+
 Unter **Fremdkapital → Angebote einholen** siehst du die Kaufpreise und
 Rundenzinsen aller interessierten Bots für deine neue Anleihe und für jedes
 weiterverkäufliche Papier in deinem Besitz. Für eine neue Ausgabe kannst
@@ -209,12 +362,18 @@ Die Angebote sind Alternativen. Erst deine Unterschrift übernimmt einen
 Vertrag in den Zugplan und verringert das verfügbare Geld des Käufers.
 
 Die Debug-Variante für Tabletproben wird mit
-`./gradlew :apps:android:assembleDebug -Pgeraetetest=true` gebaut. Sie heißt wie die reguläre App
-**Fiatstandard**, hat die eigene Paketkennung `de.teutonstudio.zentralbank.mk3test`
-und speichert ihre Partien getrennt von der regulären App. Hinweise zu
-[Spielregeln und Tests](docs/UMBAU_MK3.md).
+`./gradlew :apps:android:assembleDebug -Pgeraetetest=true` gebaut. Im Launcher heißt
+sie **Geldstandard Live**. Sie hat die eigene Paketkennung `de.teutonstudio.zentralbank.mk3test`
+und speichert ihre Partien getrennt von der regulären App. Die [Live-Vorschau](docs/UI_VORSCHAU.md)
+übernimmt Layoutänderungen im laufenden Spiel. Hinweise zu [Spielregeln und Tests](docs/UMBAU_MK3.md).
 
 ## Bauen und testen
+
+Der reguläre Build von **Geldstandard** behält die Paketkennung
+`de.teutonstudio.zentralbank` und damit den Zugriff auf bisherige Spielstände.
+Für eine separate Installation mit der Paketkennung `de.teutonstudio.geldstandard` verwende
+`./gradlew :apps:android:assembleDebug -Pgeldstandard=true`. Die APK liegt unter
+`apps/android/build/geldstandard/outputs/apk/debug/android-debug.apk`.
 
 ```bash
 # alle JVM- und Android-Unit-Tests
@@ -270,14 +429,31 @@ npm start
 Die API-Basis-URL kann im Browserformular geändert werden und wird lokal im
 Browser gespeichert.
 
+## Spielstände und Lebensräume auf Android
+
+Unter **Spielstände** wählst du eine gespeicherte Partie aus. **Weiter** lädt
+den letzten Stand. Mit **Runde laden** wählst du den Beginn einer vorhandenen
+Runde. Die App öffnet dafür eine neue Partie mit der bisherigen Besetzung
+und dem Verlauf bis zu diesem Zeitpunkt. Der ursprüngliche Spielstand bleibt
+erhalten. Runde 0 beginnt vor der Startaufstellung, Runde 1 direkt danach.
+
+**Exportieren** speichert die Auswahl als JSON-Datei. Ein Spielstand enthält
+auch die Karte, private Entwürfe und gegebenenfalls Passwortprüfwerte.
+Bewahre die Datei vertraulich auf. Unter **Lebensräume** kannst du eigene
+Karten und Vorlagen ohne das private Referenzbild des Editors exportieren.
+
+Mit **Importieren** öffnest du die Datei im passenden Menü. Die App wählt
+den neuen Spielstand oder die neue eigene Karte anschließend aus. Vorhandene
+Einträge bleiben erhalten. Der Import unterstützt Dateien bis 32 MiB und
+Lebensräume mit einem Kartenradius bis 256.
+
 ## Lokale Bot-Mitspieler
 
 „Schnellspiel“ im Android-Hauptmenü startet direkt eine lokale Partie mit
-einem Menschen und zwei bis sechs Bots. Karte und Kartengröße, Bot-Profile,
-Startgeld und Versorgungsvorräte werden automatisch gewählt. Alle Spieler
-erhalten dieselben Ressourcen, einen Hauptbahnhof, neun Schienen und fünf
-frei wählbare Wirtschaftsregionen für Runde 0. Der Seed wird mit dem Spielstand
-gespeichert. Die manuelle Einrichtung öffnet sich über „Partie gründen“.
+einem Menschen und zwei bis sechs Bots. Karte, Kartengröße und Bot-Profile
+werden automatisch gewählt. Die eigene Startaufstellung bestimmst du auch im
+Schnellspiel selbst. Bots setzen ihre Gebäude nach denselben Regeln. Der
+Startwert wird mit dem Spielstand gespeichert. Die manuelle Einrichtung öffnet sich über „Partie gründen“.
 
 Bei der Android-Spielanlage können Plätze als Mensch oder Bot eingerichtet werden.
 Drei bis sieben Spieler; auch ausschließlich Bots mit der Einstellung

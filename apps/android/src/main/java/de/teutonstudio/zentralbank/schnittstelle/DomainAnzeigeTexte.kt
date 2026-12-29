@@ -5,9 +5,18 @@ import de.teutonstudio.zentralbank.datenbank.Bauteil
 import de.teutonstudio.zentralbank.datenbank.Wirtschaftsregionen
 
 // str bleibt der Schlüssel älterer Spielstände.
-val Bauteil.anzeigeText: String get() = if (this == Wirtschaftsregionen.ANGLER) "fischer" else str
+val Bauteil.anzeigeText: String get() = when (this) {
+    Wirtschaftsregionen.ANGLER -> "fischer"
+    Wirtschaftsregionen.METZGER -> "metzgerei"
+    Wirtschaftsregionen.BAECKER -> "bäckerei"
+    Wirtschaftsregionen.ZIEGELBRENNER -> "ziegelwerk"
+    Wirtschaftsregionen.STAHLFABRIK -> "stahlwerk"
+    Wirtschaftsregionen.SYNTHETIK_KOHLEWERK -> "synthetik-Kohlewerk"
+    else -> str
+}
 
 val BauteilTyp.anzeigeText: String get() = when (this) {
+    BauteilTyp.GOLDMINE -> "Goldmine"
     BauteilTyp.HAUPTBAHNHOF -> "hauptbahnhof"
     BauteilTyp.EISENBAHNLINIE -> "eisenbahnlinie"
     BauteilTyp.FRACHTSCHIFF -> "frachtschiff"
@@ -18,11 +27,13 @@ val BauteilTyp.anzeigeText: String get() = when (this) {
     BauteilTyp.GESCHAEFTSBANK -> "geschaeftsbank"
     BauteilTyp.VIEHHOF -> "viehhof"
     BauteilTyp.ANGLER -> "fischer"
-    BauteilTyp.METZGER -> "metzger"
+    BauteilTyp.METZGER -> "metzgerei"
     BauteilTyp.ACKERBAU -> "ackerbau"
     BauteilTyp.WINDMUEHLE -> "windmühle"
-    BauteilTyp.BAECKER -> "bäcker"
-    BauteilTyp.ZIEGELBRENNER -> "ziegelbrenner"
+    BauteilTyp.BRAUEREI -> "brauerei"
+    BauteilTyp.SYNTHETIK_KOHLEWERK -> "synthetik-Kohlewerk"
+    BauteilTyp.BAECKER -> "bäckerei"
+    BauteilTyp.ZIEGELBRENNER -> "ziegelwerk"
     BauteilTyp.LEHMINE -> "lehmmine"
     BauteilTyp.FOERSTER -> "foerster"
     BauteilTyp.SCHREINER -> "schreiner"
@@ -30,7 +41,7 @@ val BauteilTyp.anzeigeText: String get() = when (this) {
     BauteilTyp.RAFFINERIE -> "raffinerie"
     BauteilTyp.SYNTHETIK_RAFFINERIE -> "synthetik raffinerie"
     BauteilTyp.KOHLEMINE -> "kohlemine"
-    BauteilTyp.STAHLFABRIK -> "stahlfabrik"
+    BauteilTyp.STAHLFABRIK -> "stahlwerk"
     BauteilTyp.EISENMINE -> "eisenmine"
     BauteilTyp.LAGER -> "lager"
 }

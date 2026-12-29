@@ -47,12 +47,14 @@ fun erstelleStandardSpiel(
         KartenEcke(3, 6), KartenEcke(-3, 6), KartenEcke(3, -6), KartenEcke(-3, -6))
         .map { Spezialfeld(SpezialfeldTyp.TEICH, it) }
     val teichfelder = teiche.flatMap { it.positionen }.toSet()
+    // Bestehende Seeds behalten die Reihenfolge der fünf ursprünglichen Gelände.
+    val bodenarten = GelaendeTyp.entries.filterNot { it == GelaendeTyp.EIS }
     val gelaende = felder.mapIndexed { index, feld ->
-        GelaendeFeld(feld, GelaendeTyp.entries[bodenModulo(seed + index, GelaendeTyp.entries.size)])
+        GelaendeFeld(feld, bodenarten[bodenModulo(seed + index, bodenarten.size)])
     }
     val karte = Spielkarte(
         id = "standard-$seed",
-        name = "Fiatstandard – Standardkarte",
+        name = "Geldstandard – Standardkarte",
         hexagon = hexagon,
         gelaendefelder = gelaende,
         spezialfelder = teiche,

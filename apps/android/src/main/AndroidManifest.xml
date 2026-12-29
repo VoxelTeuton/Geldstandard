@@ -13,9 +13,9 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/fiatreich_icon"
+        android:icon="@mipmap/ic_zentralbank"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/fiatreich_icon"
+        android:roundIcon="@mipmap/ic_zentralbank"
         android:supportsRtl="true"
         android:theme="@style/Theme.Fiatreich"
         android:usesCleartextTraffic="true">
@@ -29,10 +29,12 @@
             android:theme="@style/Theme.Fiatreich" />
         <activity
             android:name=".netzwerk.WlanMehrspielerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.Fiatreich" />
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:theme="@style/Theme.Fiatreich">
             <intent-filter>

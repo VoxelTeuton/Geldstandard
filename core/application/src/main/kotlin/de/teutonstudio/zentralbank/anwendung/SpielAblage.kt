@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 const val AKTUELLE_ENGINE_VERSION = AKTUELLE_REGEL_VERSION
-const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 4
+const val AKTUELLE_SPIELSTAND_SCHEMA_VERSION = 5
 
 /**
  * Nicht-fachlicher, spielerbezogener Arbeitsbereich einer Bedienoberflaeche.
@@ -144,6 +144,7 @@ data class GespeichertesSpiel(
 
     /** Erst die unveränderte Historie lesen, dann einmalig auf den gemeinsamen Zug umstellen. */
     fun fuerAktuelleRegeln(): GespeichertesSpiel {
+        if (startzustand.kapitel != null || schemaVersion != AKTUELLE_SPIELSTAND_SCHEMA_VERSION) return this
         if (mitGeprueftenSeewegen !== this) return mitGeprueftenSeewegen.fuerAktuelleRegeln()
         if (hatFruehereEinzelzugregeln()) return copy(engineVersion = AKTUELLE_ENGINE_VERSION)
         if (startzustand.einzelzug || SpielEreignis.EinzelzugAktiviert in ereignisse) return this
@@ -200,13 +201,14 @@ data class GespeichertesSpiel(
         return SpielstandUebersicht(
             id = id,
             spielerNamen = zustand.spieler.map { spieler -> spieler.name },
-            runde = zustand.rundenzähler,
+            runde = zustand.angezeigteRunde,
             alleinspiel = zustand.alleinspiel,
             hatRundeNull = startzustand.istNeustartbasis,
         )
     }
 
     fun kompatibilitaetsFehler(): String? = when {
+        startzustand.kapitel != null && engineVersion != startzustand.regelVersion -> "Abweichende Kapitelversion."
         schemaVersion != AKTUELLE_SPIELSTAND_SCHEMA_VERSION ->
             "Spielstand $id verwendet Schema $schemaVersion; mk2 benötigt " +
                 "$AKTUELLE_SPIELSTAND_SCHEMA_VERSION. Der alte Spielstand bleibt unverändert erhalten."

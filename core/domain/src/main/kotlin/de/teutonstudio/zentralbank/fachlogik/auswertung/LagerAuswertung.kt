@@ -89,8 +89,12 @@ object LagerAuswertung {
         for (zone in ZonenAuswertung.ermittle(s, spieler)) {
             if (zone.standort.zustand != BauwerkZustand.INTAKT) continue
             val ort = bereich(zone.standort.position, zone.angeschlossen)
-            buchen(ort, ZonenAuswertung.eigenproduktion(zone, s.einzelzug).first, 1)
-            buchen(ort, BauteilTyp.valueOf(zone.standort.typ.name).verbrauch, -1)
+            val standort = zone.standort
+            val folge = s.entwurf?.folgeantriebe?.get(standort.position)
+            val bedarf = if (folge == null) standort.bedarf() else
+                standort.copy(fuhrpark = standort.fuhrpark.copy(antrieb = folge)).bedarf()
+            buchen(ort, ZonenAuswertung.eigenproduktion(zone, s.einzelzug, bedarf).first, 1)
+            buchen(ort, bedarf, -1)
         }
         return saldo.values.map { werte -> werte.filterValues { it < 0 }.mapValues { -it.value } }.summeRohstoffe()
     }

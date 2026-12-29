@@ -159,7 +159,7 @@ class KatalogZugaengeTest {
             warteAufSichtbarenText("Brett")
             pruefeVollbild("Brett")
             katalogBild("ressourcen")
-            tippe("Mehr")
+            mehrFallsNoetig()
             katalogOeffnenUndSchliessen(amBrett = true)
         }
     }
@@ -183,8 +183,8 @@ class KatalogZugaengeTest {
             }
             assertTrue("Das 3D-Spielbrett des Testspiels wurde nicht aufgebaut.",
                 Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten() > gelaendeVorher)
-            tippe("Mehr")
-            tippe("Regelbuch")
+            mehrFallsNoetig()
+            tippe("Bücher")
             warteAufWirtschaftsuebersicht()
             vonWirtschaftZuMilitaer()
             tippe("Belagerung")
@@ -221,15 +221,13 @@ class KatalogZugaengeTest {
                     activity.setContent { CZBTheme { SpielLaden({}, { _, _ -> }, {}, listOf(eintrag)) } }
                 }
                 tippe("Spielnummer: $id")
-                tippe("Im WLAN fortsetzen")
-                warteAufSichtbarenText("✓ Ausgewählt")
-                warteAufSichtbarenText("Spiel $id")
-                tippe("Hosten")
-                warteAufSichtbarenText("Spiel $id im WLAN bereitstellen?")
-                warteAufSichtbarenText("Runde 12 · 3 Plätze\nBruno, Clara, Anna")
+                tippe("Als Netzwerkpartie fortsetzen")
+                warteAufSichtbarenText("Spiel $id · Runde 12 fortsetzen")
+                warteAufSichtbarenText("Host starten")
                 tippe("Abbrechen")
+                warteAufSichtbarenText("✓ Ausgewählt")
                 tippe("Zurück")
-                warteAufSichtbarenText("Im WLAN fortsetzen")
+                warteAufSichtbarenText("Als Netzwerkpartie fortsetzen")
                 assertTrue(host == WlanMehrspielerLaufzeit.zustand.value.host)
             }
         } finally {
@@ -256,7 +254,7 @@ class KatalogZugaengeTest {
                 ActivityScenario.launch(WlanMehrspielerActivity::class.java).use {
                     warteAufSichtbarenText("Ansicht: WLAN-Test")
                     pruefeVollbild("WLAN")
-                    tippe("Mehr")
+                    mehrFallsNoetig()
                     katalogOeffnenUndSchliessen(amBrett = true)
                 }
             }
@@ -286,9 +284,7 @@ class KatalogZugaengeTest {
                 wechseln("Zurück", "Schnellspiel")
                 wechseln("Spiel beitreten", "Eigenes Spielerprofil")
                 wechseln("Zurück", "Schnellspiel")
-                wechseln("Regelbuch", "Interaktiver Katalog")
-                test.runOnMainSync { pruefung.schritt = "Interaktiver Katalog" }
-                tippe("Interaktiver Katalog")
+                wechseln("Bücher", "Ereignisbuch")
                 warteAufWirtschaftsuebersicht()
                 wechseln("Schließen", "Schnellspiel")
             } finally {
@@ -300,16 +296,12 @@ class KatalogZugaengeTest {
     }
 
     @Test
-    fun regelbuchUndPdfBehaltenBeimFensterwechselDasVollbild() {
+    fun regelbuchOeffnetDirektDieWirtschaftsuebersichtImVollbild() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            tippe("Regelbuch")
-            warteAufSichtbarenText("Regelwerk als PDF")
-            katalogBild("regelbuch-auswahl")
-            pruefeVollbild("Regelbuch-Auswahl")
-            tippe("Regelwerk als PDF")
-            warteAufSichtbarenText("Inhalt")
-            pruefeVollbild("Regelwerk")
-            katalogBild("regelwerk-pdf")
+            tippe("Bücher")
+            warteAufWirtschaftsuebersicht()
+            pruefeVollbild("Regelbuch")
+            katalogBild("regelbuch-direkt")
             tippe("Schließen")
             warteAufSichtbarenText("Schnellspiel")
             pruefeVollbild("Zurück im Hauptmenü")
@@ -333,23 +325,25 @@ class KatalogZugaengeTest {
         error("Kein fokussiertes Vollbild ohne Status- und Navigationsleiste bei $ort")
     }
 
+    private fun mehrFallsNoetig() {
+        val taste = warteAufKnoten("Bücher oder Mehr") {
+            it.text?.toString() in setOf("Mehr","Bücher") && it.schaltflaeche()!=null
+        }
+        if (taste.text?.toString()=="Mehr") tippe("Mehr")
+    }
+
     private fun regelbuchOeffnen() {
-        tippe("Regelbuch")
-        tippe("Interaktiver Katalog")
+        tippe("Bücher")
     }
 
     private fun katalogOeffnenUndSchliessen(amBrett: Boolean = false) {
-        if (amBrett) tippe("Regelbuch") else regelbuchOeffnen()
+        regelbuchOeffnen()
         warteAufWirtschaftsuebersicht()
         if (amBrett) {
             katalogBild("reiter-regelbuch")
-            tippe("Regelwerk als PDF")
-            warteAufSichtbarenText("Inhalt")
-            pruefeVollbild("PDF unter Mehr")
-            katalogBild("reiter-pdf")
             tippe("Partie")
             warteAufSichtbarenText("Zurück zum Brett")
-            tippe("Regelbuch")
+            tippe("Bücher")
             warteAufWirtschaftsuebersicht()
         }
         tippe("Schließen")
@@ -380,7 +374,7 @@ class KatalogZugaengeTest {
     }
 
     private fun warteAufWirtschaftsuebersicht() {
-        val titel = "3D-Modelle der Wirtschaftsübersicht"
+        val titel = "3D-Modelle des Wirtschaftsgraphen"
         warteAufKnoten(titel) { it.contentDescription?.toString() == titel }
         // Die Position der Reiter steht erst nach der Vollbildumschaltung fest.
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 4000)

@@ -44,7 +44,7 @@ internal class WirtschaftsPfeilkopf(val spitze: Offset, nachLinks: Boolean = fal
 }
 
 /** Alle Maße einschließlich der Schrift liegen im selben Koordinatensystem wie die Modellplätze. */
-internal fun DrawScope.zeichneWirtschaftsPlan(farben: WirtschaftsFarben, messer: TextMeasurer) {
+internal fun DrawScope.zeichneWirtschaftsPlan(farben: WirtschaftsFarben, messer: TextMeasurer, primitiv: Boolean = false) {
     val plan = WirtschaftsGraph
     val papier = farben.blatt.papier
     fun text(wort: String, mitte: Offset, farbe: Color, stil: TextStyle = schrift) {
@@ -74,61 +74,147 @@ internal fun DrawScope.zeichneWirtschaftsPlan(farben: WirtschaftsFarben, messer:
         drawPath(weg, papier, style = Stroke(8f))
         drawPath(weg, orange, style = Stroke(2.5f, pathEffect = gestrichelt))
     }
-    fun abzweig(start: Offset, ende: Offset, anzahl: Int? = null) {
-        val kopf = WirtschaftsPfeilkopf(ende)
-        leitung(Path().apply { moveTo(start.x, start.y); lineTo(kopf.schaftende.x, ende.y) })
-        drawCircle(orange, 3.2f, start)
-        drawPath(kopf.dreieck, orange)
-        menge((start + ende) / 2f, anzahl, orange)
+    // Jeder Bogen beginnt und endet tangential auf den angrenzenden Geraden.
+    fun Path.rund(punkte: List<Offset>) {
+        moveTo(punkte.first().x, punkte.first().y)
+        for (i in 1 until punkte.lastIndex) {
+            val ecke = punkte[i]
+            val davor = punkte[i - 1] - ecke
+            val danach = punkte[i + 1] - ecke
+            val radius = minOf(12f, davor.getDistance() / 2f, danach.getDistance() / 2f)
+            if (radius == 0f) continue
+            val anfang = ecke + davor * (radius / davor.getDistance())
+            val ende = ecke + danach * (radius / danach.getDistance())
+            lineTo(anfang.x, anfang.y)
+            quadraticTo(ecke.x, ecke.y, ende.x, ende.y)
+        }
+        lineTo(punkte.last().x, punkte.last().y)
     }
-    // Drei getrennte Zuleitungen links, je eine gemeinsame Mengenleitung rechts.
-    for ((ware, x) in listOf("NAHRUNG" to 949f, "KOHLE" to 930f, "SCHWEROEL" to 912f)) {
-        val quelle = plan.knoten.getValue(ware).rahmen
-        val eingaenge = plan.koerbe.mapNotNull { korb ->
-            val index = korb.modelle.indexOfFirst { it.id == ware }
-            if (index < 0) null else korb.rahmen.centerLeft +
-                Offset(-2f, (index - (korb.modelle.size - 1) / 2f) * 23f)
+
+    val knoten = if (primitiv) PrimitiverWirtschaftsgraph.knoten else plan.alleKnoten
+    if (primitiv) {
+        val titelStil = schrift.copy(fontSize=19.sp)
+        text("Nahrung und Versorgung",Offset(190f,32f),farben.blatt.text,titelStil)
+        text("Baustoffe",Offset(106f,350f),farben.blatt.text,titelStil)
+        text("Bodenschätze",Offset(106f,587f),farben.blatt.text,titelStil)
+        text("Transport",Offset(1160f,391f),farben.blatt.text,titelStil)
+        text("Lager und Verteidigung",Offset(1160f,617f),farben.blatt.text,titelStil)
+        text("Kohle und Eisen werden im Spiel entdeckt.",Offset(293f,920f),farben.blatt.text)
+        for (pfeil in PrimitiverWirtschaftsgraph.versorgung) {
+            val holz = pfeil.von.id=="STAMM"
+            val abzweig = knoten.getValue("NAHRUNG").rahmen.right + if (holz) 98f else 56f
+            val versatz = if (pfeil.nach.id=="STEG") 0f else if (holz) 15f else -15f
+            val kopf = WirtschaftsPfeilkopf(pfeil.nach.rahmen.centerLeft + Offset(-2f,versatz))
+            val ende = kopf.schaftende
+            leitung(Path().apply {
+                if (holz) {
+                    // Über dem Schreiner bleibt die Leitung zum Steg und zu beiden Märkten frei.
+                    val start = pfeil.von.rahmen.topCenter
+                    rund(listOf(start,Offset(start.x,345f),Offset(abzweig,345f),Offset(abzweig,ende.y),ende))
+                } else {
+                    val start = pfeil.von.rahmen.centerRight
+                    rund(listOf(start,Offset(abzweig,start.y),Offset(abzweig,ende.y),ende))
+                }
+            })
+            drawPath(kopf.dreieck,orange)
+            menge(ende-Offset(26f,0f),pfeil.menge,orange)
         }
-        val y = when (ware) {
-            "NAHRUNG" -> quelle.bottom + 18f
-            "SCHWEROEL" -> quelle.top - 6f
-            else -> quelle.center.y
-        }
-        leitung(Path().apply {
-            when (ware) {
-                "NAHRUNG" -> moveTo(quelle.center.x, quelle.bottom)
-                "SCHWEROEL" -> moveTo(quelle.center.x, quelle.top)
-                else -> moveTo(quelle.right, y)
+        text("Ab Goldstandard",Offset(583f,583f),farben.blatt.text,titelStil)
+        text("Goldmark",Offset(583f,632f),farben.ertrag)
+        val start = knoten.getValue("KIPPER_WIGGER").rahmen.bottomCenter
+        val ziel = WirtschaftsPfeilkopf(knoten.getValue("GOLD").rahmen.centerRight + Offset(2f,19f),nachLinks=true)
+        val ende = ziel.schaftende
+        zeichneWeg(Path().apply {
+            rund(listOf(start,Offset(start.x,742f),Offset(381f,742f),Offset(381f,ende.y),ende))
+        },farben.ertrag)
+        drawPath(ziel.dreieck,farben.ertrag)
+        text("Einschmelzen",Offset(545f,726f),farben.ertrag)
+    } else {
+        // Die gestrichelten Wege teilen sich den Anfang und verzweigen sich in weichen Bögen.
+        for ((ware, abstand) in listOf("NAHRUNG" to 59f, "KOHLE" to 78f, "SCHWEROEL" to 96f)) {
+            val x = plan.nahrung.mitte.x - abstand
+            val quelle = plan.knoten.getValue(ware).rahmen
+            val koepfe = plan.koerbe.mapNotNull { korb ->
+                val index = korb.modelle.indexOfFirst { it.id == ware }
+                if (index < 0) null else WirtschaftsPfeilkopf(korb.rahmen.centerLeft +
+                    Offset(-2f, (index - (korb.modelle.size - 1) / 2f) * 23f))
             }
-            if (ware != "KOHLE") lineTo(quelle.center.x, y)
-            lineTo(x, y)
-            moveTo(x, minOf(y, eingaenge.minOf { it.y }))
-            lineTo(x, maxOf(y, eingaenge.maxOf { it.y }))
-        })
-        for (ziel in eingaenge) abzweig(Offset(x, ziel.y), ziel)
-    }
-    for ((korb, pfeile) in plan.versorgung) {
-        val x = korb.rahmen.right + 22f
-        leitung(Path().apply {
-            moveTo(korb.rahmen.right, korb.mitte.y)
-            lineTo(x, korb.mitte.y)
-            moveTo(x, pfeile.minOf { it.nach.mitte.y })
-            lineTo(x, pfeile.maxOf { it.nach.mitte.y })
-        })
-        for (pfeil in pfeile) {
-            abzweig(Offset(x, pfeil.nach.mitte.y), pfeil.nach.rahmen.centerLeft - Offset(2f, 0f), pfeil.menge)
+            val start = when (ware) {
+                "NAHRUNG" -> quelle.bottomCenter
+                "SCHWEROEL" -> quelle.topCenter
+                else -> quelle.centerRight
+            }
+            leitung(Path().apply {
+                for (kopf in koepfe) {
+                    val ende = kopf.schaftende
+                    if (ware == "KOHLE") {
+                        rund(listOf(start, Offset(x, start.y), Offset(x, ende.y), ende))
+                    } else {
+                        val y = start.y + if (ware == "NAHRUNG") 20f else -20f
+                        rund(listOf(start, Offset(start.x, y), Offset(x, y), Offset(x, ende.y), ende))
+                    }
+                }
+            })
+            for (kopf in koepfe) drawPath(kopf.dreieck, orange)
+        }
+        for ((korb, pfeile) in plan.versorgung) {
+            val start = korb.rahmen.centerRight
+            val x = start.x + 22f
+            val ausgaenge = pfeile.map { WirtschaftsPfeilkopf(it.nach.rahmen.centerLeft - Offset(2f, 0f)) to it.menge }
+            leitung(Path().apply {
+                for ((kopf, _) in ausgaenge) {
+                    val ende = kopf.schaftende
+                    if (start.y == ende.y) rund(listOf(start, ende))
+                    else rund(listOf(start, Offset(x, start.y), Offset(x, ende.y), ende))
+                }
+            })
+            for ((kopf, anzahl) in ausgaenge) {
+                drawPath(kopf.dreieck, orange)
+                menge(Offset((x + kopf.spitze.x) / 2f, kopf.spitze.y), anzahl, orange)
+            }
+        }
+
+        // Der Stamm verlässt seine Karte unten und erreicht das Kohlewerk von links.
+        with(plan.holzzufuhr) {
+            val start = von.rahmen.bottomCenter + Offset(0f, 2f)
+            val kopf = WirtschaftsPfeilkopf(nach.rahmen.centerLeft - Offset(2f, 0f))
+            val ende = kopf.schaftende
+            val links = nach.rahmen.left - 32f
+            val unten = plan.groesse.height - 16f
+            zeichneWeg(Path().apply {
+                rund(listOf(start, Offset(start.x, unten), Offset(links, unten), Offset(links, ende.y), ende))
+            }, farben.einsatz)
+            drawPath(kopf.dreieck, farben.einsatz)
+            menge(Offset(links, (unten + ende.y) / 2f), menge, farben.einsatz)
         }
     }
 
-    for (pfeil in plan.produktion) {
+    val produktion = if (primitiv) PrimitiverWirtschaftsgraph.produktion else plan.produktion
+    for (pfeil in produktion) {
         val von = pfeil.von
         val nach = pfeil.nach
         val farbe = if (pfeil.art == WirtschaftsFluss.ERTRAG) farben.ertrag else farben.einsatz
         val versatz = (nach.mitte.y - von.mitte.y).sign * 15f
         val start = von.rahmen.centerRight + Offset(2f, versatz)
-        val eingang = if (von.id == "EISEN") -15f else -versatz
+        val eingang = when {
+            von.id == "EISEN" -> -15f
+            nach.id == "NAHRUNG" -> -versatz * 1.6f
+            else -> -versatz
+        }
         val ende = nach.rahmen.centerLeft + Offset(-2f, eingang)
         val kopf = WirtschaftsPfeilkopf(ende)
+        if (nach.id == "BRAUEREI") {
+            // Über dem Fleischweg bleibt eine eigene Spur für Getreide zur Brauerei.
+            val x = (start.x + plan.knoten.getValue("WINDMUEHLE").rahmen.left) / 2f
+            zeichneWeg(Path().apply {
+                moveTo(start.x, start.y)
+                cubicTo(x, start.y, x, ende.y, x + 36f, ende.y)
+                lineTo(kopf.schaftende.x, ende.y)
+            }, farbe)
+            drawPath(kopf.dreieck, farbe)
+            menge(ende - Offset(24f, 0f), pfeil.menge, farbe)
+            continue
+        }
         val lang = ende.x - start.x > 100f
         val bogenEnde = if (lang) ende.x - 38f else kopf.schaftende.x
         // Kurze Bögen bleiben unter der mittigen Mengenangabe symmetrisch.
@@ -186,10 +272,14 @@ internal fun DrawScope.zeichneWirtschaftsPlan(farben: WirtschaftsFarben, messer:
             menge(kopf.spitze - Offset(24f, 0f), anzahl, farbe)
         }
     }
-    plan.metzgerEingang.zeichnen(farben.einsatz)
-    plan.raffinerieAusgang.zeichnen(farben.ertrag)
+    if (primitiv) PrimitiverWirtschaftsgraph.metzgerEingang.zeichnen(farben.einsatz)
+    else {
+        plan.metzgerEingang.zeichnen(farben.einsatz)
+        plan.kohleEingang.zeichnen(farben.ertrag)
+        plan.raffinerieAusgang.zeichnen(farben.ertrag)
+    }
 
-    for (knoten in plan.alleKnoten.values) {
+    for (knoten in knoten.values) {
         if (knoten.warenkorb) {
             val r = knoten.rahmen
             drawRoundRect(orange.copy(alpha = .07f), r.topLeft, r.size, CornerRadius(10f))
@@ -205,12 +295,13 @@ internal fun DrawScope.zeichneWirtschaftsPlan(farben: WirtschaftsFarben, messer:
                 val x = knoten.rahmen.left + (index + .5f) * breite
                 text(modell.titel, Offset(x, beschriftung.y), farben.blatt.text, schrift.copy(fontSize = 12.sp))
             }
-        } else if (knoten.id == "SYNTHETIK_RAFFINERIE") {
+        } else if (knoten.id == "SYNTHETIK_RAFFINERIE" || knoten.id == "SYNTHETIK_KOHLEWERK") {
             text("Synthetik-", beschriftung - Offset(0f, 7f), farben.blatt.text, schrift.copy(fontSize = 14.sp))
-            text("Raffinerie", beschriftung + Offset(0f, 7f), farben.blatt.text, schrift.copy(fontSize = 14.sp))
+            text(knoten.modelle.single().titel.substringAfter('-'), beschriftung + Offset(0f, 7f),
+                farben.blatt.text, schrift.copy(fontSize = 14.sp))
         } else {
             val titel = knoten.modelle.single().titel
-            text(titel, beschriftung, farben.blatt.text, if (titel.length >= 12) schrift.copy(fontSize = 14.sp) else schrift)
+            text(titel, beschriftung, farben.blatt.text, when { titel.length >= 14 -> schrift.copy(fontSize = 12.sp); titel.length >= 12 -> schrift.copy(fontSize = 14.sp); else -> schrift })
         }
     }
 }

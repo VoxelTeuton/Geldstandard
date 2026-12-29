@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt die 15 Erdvorlagen offline. Optional wird die Küstenquelle neu aufbereitet."""
+"""Erzeugt die Erdvorlagen offline. Optional wird die Küstenquelle neu aufbereitet."""
 import argparse
 import heapq
 import json
@@ -14,7 +14,7 @@ from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import transform, unary_union
 from shapely.strtree import STRtree
 
-from generiere_vorlagen import COLORS, H, HERE, NAMES, OUT, TITLES, fields, mediterranean
+from generiere_vorlagen import COLORS, H, HERE, NAMES, OUT, TITLES, fields, mediterranean, sea_passage
 from globusprojektion import BOARD_FACTOR, SOUTH, polar_projection
 from kuestenraster import CoastRaster, corner_rings, island_sites, mainland_path, neighbours, offshore_oil
 
@@ -23,11 +23,13 @@ COAST_FILE = SOURCE / 'erdkarten-land.json'
 POLAR_RADIUS = H * .98
 FAMILIES = {
     'globus': ('Globus', ('amerika', 'eurasien-afrika', 'ozeanien', 'suedozean'),
-               [34, 41, 48, 55, 62], None),
-    'amerika': ('Amerikanischer Doppelkontinent', ('amerika',), [25, 31, 37, 43, 49],
+               [34, 41, 48, 55, 62, 107], None),
+    'europa-regional': ('Europa', ('eurasien-afrika',), [22, 28, 34, 40, 46, 80],
+                        (14, 52, .63, 33)),
+    'amerika': ('Amerikanischer Doppelkontinent', ('amerika',), [25, 31, 37, 43, 49, 85],
                 (-90.7, 33, .94, 114)),
     'eurasien-afrika': ('Eurasisch-afrikanischer Doppelkontinent', ('eurasien-afrika',),
-                       [28, 34, 40, 46, 52], (83.1, 34.9, .82, 118)),
+                       [28, 34, 40, 46, 52, 90], (83.1, 34.9, .82, 118)),
 }
 TIERRA_DEL_FUEGO = (-68.6, -54.4)
 OFFSHORE = {
@@ -46,6 +48,16 @@ ISLANDS = {
 LAND_BRIDGES = {
     'amerika': ((-96, 19), (-73, 6)),  # Mittelamerika
     'eurasien-afrika': ((25, 29), (40, 33)),  # Sinai
+}
+EUROPE_PASSAGES = {
+    'Dänische Meerengen': [(5, 58), (11, 57), (13, 55), (19, 56), (20, 59)],
+    'Dardanellen und Bosporus': [(23, 36), (26, 40), (29, 41), (32, 44), (36, 44)],
+    'Adria': [(18, 35), (19, 40), (16, 43), (13, 45)],
+}
+POLAR_PASSAGES = {
+    **EUROPE_PASSAGES,
+    'Bab al-Mandab': [(36, 24), (39, 20), (43, 13), (48, 12), (53, 13)],
+    'Hormus': [(50, 27), (54, 25), (56, 26), (59, 23), (61, 20)],
 }
 LAKES = [
     [(-92, 46.7), (-89.4, 48.1), (-87.9, 48.9), (-85, 47.8), (-84.4, 46.4), (-87.4, 46.9)],
@@ -147,7 +159,8 @@ def projected_parts(coast, groups, forward, polar):
     return sorted(result, key=lambda entry: (-entry[1].area, entry[1].bounds))
 
 
-def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
+def rasterize(parts, grid, radius, groups, forward, force_lakes, polar, *, europe=False,
+              islands=ISLANDS, continents=('amerika', 'eurasien-afrika', 'ozeanien'), bridges=LAND_BRIDGES):
     points = [Point(x/radius, y/radius) for _, _, (x, y) in grid]
     tree = STRtree([part for _, part in parts])
     positions, outlines = tree.query(points, predicate='within')
@@ -155,7 +168,7 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
     adjacent = neighbours(grid)
     protected = {}
     for group in groups:
-        for location in ISLANDS.get(group, []):
+        for location in islands.get(group, []):
             point = Point(forward(*location))
             tag = int(tree.nearest(point))
             if parts[tag][0] != group:
@@ -177,8 +190,19 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
             land.pop(i, None)
     else:
         water = set()
+    # In feinen Regionalrastern ein Ufer für die Brücke bei Gibraltar erhalten.
+    ufer = set()
+    if europe and radius >= 46 or (not polar and 'eurasien-afrika' in groups and radius == 90):
+        kueste = Point(forward(-5.35, 35.6 if europe else 36.3))
+        i = min(range(len(points)), key=lambda j: points[j].distance(kueste))
+        land[i] = int(tree.nearest(kueste))
+        protected[i] = kueste
+        ufer.add(i)
     if 'eurasien-afrika' in groups:
         passage = mediterranean(grid, adjacent, forward, radius, land, protected)
+        if polar or europe:
+            for route in (POLAR_PASSAGES if polar else EUROPE_PASSAGES).values():
+                passage.update(sea_passage(grid, adjacent, forward, radius, land, protected, route))
         water.update(passage)
         for i in passage:
             land.pop(i, None)
@@ -195,16 +219,16 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
 
     mainlands = {}
     for tag, (group, part) in enumerate(parts):
-        if group in ('amerika', 'eurasien-afrika', 'ozeanien') and group not in mainlands:
+        if group in continents and group not in mainlands:
             mainlands[group] = tag
             join_mainland(land, tag, part, points, adjacent, water, radius)
     repair_isolated_land(land, parts, grid, points, adjacent, protected, water, radius)
 
     topology = corner_rings(grid)
-    fixed = reserve_small_islands(land, water, points, radius, groups, forward, tree, topology)
+    fixed = reserve_small_islands(land, water, points, radius, groups, forward, tree, topology, islands)
     for group, tag in mainlands.items():
-        if group in LAND_BRIDGES:
-            endpoints = [Point(forward(*position)) for position in LAND_BRIDGES[group]]
+        if group in bridges:
+            endpoints = [Point(forward(*position)) for position in bridges[group]]
             fixed.update(mainland_path(land, tag, adjacent, points, endpoints))
         if group == 'eurasien-afrika':
             # Beim Glätten darf die Landbrücke über die Pyrenäen nicht verschwinden.
@@ -226,24 +250,33 @@ def rasterize(parts, grid, radius, groups, forward, force_lakes, polar):
         already_fits = share if i in land else 1 - share
         return 1 + already_fits + (2 if i in protected else 0)
 
-    coast = CoastRaster(topology, adjacent, land, fixed | water, tag_at, change_cost)
+    coast = CoastRaster(topology, adjacent, land, fixed | water | ufer, tag_at, change_cost)
     return coast.smooth(), points, tree
 
 
-def reserve_small_islands(land, water, points, radius, groups, forward, tree, topology):
+def reserve_small_islands(land, water, points, radius, groups, forward, tree, topology, islands):
     fixed = set()
     sizes = Counter(land.values())
+    # Im kleinsten Polarraster müssen Irland und Großbritannien gemeinsam
+    # nach Westen ausweichen, damit Ärmelkanal und Irische See Platz haben.
+    british = {(-8, 53): (-3, 12 * H), (-2, 54): (-1, 10 * H)} if (
+        groups == FAMILIES['globus'][1] and radius == FAMILIES['globus'][2][0]
+    ) else {}
     for group in groups:
-        for location in ISLANDS.get(group, ()):
+        for location in islands.get(group, ()):
             anchor_x, anchor_y = forward(*location)
             tag = int(tree.nearest(Point(anchor_x, anchor_y)))
-            if sizes[tag] >= 6:
+            if sizes[tag] >= 6 and location not in british:
                 continue
+            if location in british:
+                anchor_x, anchor_y = (v / radius for v in british[location])
             distances = [math.hypot(p.x-anchor_x, p.y-anchor_y) * radius for p in points]
             choices = []
             for ring, shore in island_sites(topology, distances, 1.65, fixed, water):
                 foreign = {i for i in set(ring) | shore if i in land and land[i] != tag}
-                if foreign and location != TIERRA_DEL_FUEGO:
+                if foreign and location != TIERRA_DEL_FUEGO and location not in british:
+                    continue
+                if location in british and max(distances[i] for i in ring) > .6:
                     continue
                 choices.append((len(foreign), sum(distances[i] for i in ring), ring, shore))
             if choices:
@@ -345,15 +378,19 @@ def join_mainland(land, tag, part, points, adjacent, water, radius):
                     heapq.heappush(queue, (new, j))
 
 
-def terrain_zones(data):
+def terrain_zones(data, european_detail=None):
     zones = defaultdict(list)
     europe = json.loads((SOURCE / 'europa.json').read_text(encoding='utf-8'))
     for zone in europe['terrain']:
-        zones[zone['type']].append(shape(zone['geometry']))
-    for kind, entries in data.items():
-        for _, width, coordinates in entries:
-            zones[kind].append(LineString(coordinates).buffer(width) if width else box(*coordinates))
-    result = [(kind, unary_union(zones[kind])) for kind in ('GEBIRGE', 'WUESTE', 'SUMPF', 'WALD')]
+        area = shape(zone['geometry'])
+        if european_detail and zone['type'] == 'WALD':
+            area = area.difference(box(-25, 35, 55, 75))
+        zones[zone['type']].append(area)
+    for layer in (data, european_detail or {}):
+        for kind, entries in layer.items():
+            for _, width, coordinates in entries:
+                zones[kind].append(LineString(coordinates).buffer(width) if width else box(*coordinates))
+    result = [(kind, unary_union(zones[kind])) for kind in ('EIS', 'GEBIRGE', 'WUESTE', 'SUMPF', 'WALD')]
     for _, geometry in result:
         prepare(geometry)
     return result
@@ -405,24 +442,52 @@ def deposits(land, points, earth, tree, groups, forward, radius, provinces):
     return reserved | {i: value[1] for i, value in shares.items()}
 
 
-def generate(family, coast, zones, provinces, previews):
+def europe_section(parts):
+    """Am Blattrand einen schiffbaren Saum lassen, auch vor der Ostgrenze."""
+    frame = Polygon([(1, 0), (.5, H), (-.5, H), (-1, 0), (-.5, -H), (.5, -H)]).buffer(-.08)
+    result = []
+    for group, part in parts:
+        clipped = part.intersection(frame)
+        for polygon in getattr(clipped, 'geoms', [clipped]):
+            if polygon.geom_type == 'Polygon' and not polygon.is_empty:
+                result.append((group, polygon))
+    return sorted(result, key=lambda entry: -entry[1].area)
+
+
+def generate(family, coast, zones, provinces, previews, resolution=None):
     title, groups, radii, planar = FAMILIES[family]
     polar = planar is None
     forward, inverse = polar_projection(coast, POLAR_RADIUS) if polar else regional_projection(*planar)
     parts = projected_parts(coast, groups, forward, polar)
+    europe = family == 'europa-regional'
+    if europe:
+        parts = europe_section(parts)
+    if europe or polar:
+        provinces = dict(provinces)
+        provinces['eurasien-afrika'] = provinces['eurasien-afrika'] + provinces['europa']
     lake_anchors = [(-87.5, 47.6)] if family == 'amerika' else [(51, 42), (32.8, -1.4)]
     if polar:
         lake_anchors += [(-87.5, 47.6)]
+    if europe:
+        lake_anchors = [(51, 42), (31.5, 61)]
     for index, radius in enumerate(radii):
+        if resolution and NAMES[index] != resolution:
+            continue
         # Mehr Platz für die Ozeane bei gleichbleibendem Rastermaßstab an Land.
         board_radius = math.ceil(radius * BOARD_FACTOR) if polar else radius
         grid = list(fields(board_radius))
-        land, points, tree = rasterize(parts, grid, radius, groups, forward, lake_anchors, polar)
+        options = {}
+        if europe:
+            options = dict(europe=True, bridges={}, islands={'eurasien-afrika': [
+                (-19, 65), (-8, 53), (-2, 54), (9, 40), (14, 37.5), (25, 35.2), (33, 35)]})
+        land, points, tree = rasterize(parts, grid, radius, groups, forward, lake_anchors, polar, **options)
         geo = {i: inverse(points[i].x, points[i].y) for i in land}
         terrain = {i: terrain_at(geo[i], zones) for i in land}
         minerals = deposits(land, points, geo, tree, groups, forward, radius, provinces)
         assert set(minerals.values()) == {'ROHOEL', 'EISENERZ', 'KOHLE', 'LEHM'}
         locations = [location for group in groups for location in OFFSHORE.get(group, ())]
+        if europe:
+            locations = [(2, 57), (4, 60), (13, 44), (30, 44), (33, 32)]
         minerals.update(offshore_oil(grid, land, forward, radius, locations))
         stem = f'{family}-{index+1}-{NAMES[index]}'
         with (OUT / f'{stem}.json').open('w', encoding='utf-8') as file:
@@ -463,6 +528,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--natural-earth', type=Path, help='ne_10m_admin_0_countries.geojson')
     parser.add_argument('--vorschau', type=Path, help='Zielverzeichnis für PNG-Prüfbilder')
+    parser.add_argument('--aufloesung', choices=NAMES, help='Nur diese Größe neu erzeugen')
+    parser.add_argument('--familie', choices=FAMILIES, action='append')
     args = parser.parse_args()
     if args.natural_earth:
         prepare_coasts(args.natural_earth)
@@ -470,9 +537,10 @@ def main():
         args.vorschau.mkdir(parents=True, exist_ok=True)
     coast = json.loads(COAST_FILE.read_text(encoding='utf-8'))
     data = json.loads((SOURCE / 'erdkarten-regionen.json').read_text(encoding='utf-8'))
-    zones = terrain_zones(data['terrain'])
-    for family in FAMILIES:
-        generate(family, coast, zones, data['vorkommen'], args.vorschau)
+    for family in args.familie or FAMILIES:
+        detail = data['europagelaende'] if family in ('globus', 'europa-regional') else None
+        zones = terrain_zones(data['terrain'], detail)
+        generate(family, coast, zones, data['vorkommen'], args.vorschau, args.aufloesung)
 
 
 if __name__ == '__main__':

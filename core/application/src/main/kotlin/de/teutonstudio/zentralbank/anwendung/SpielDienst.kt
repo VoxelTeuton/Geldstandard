@@ -25,7 +25,7 @@ class SpielDienst(
     ): GespeichertesSpiel = mitSpielsperre(id) {
         require(id >= 0) { "Spielstand-ID darf nicht negativ sein." }
         require(spielAblage.spielLaden(id) == null) { "Spielstand $id existiert bereits." }
-        GespeichertesSpiel(id = id, startzustand = de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.aktivieren(startzustand), seed = seed).also {
+        GespeichertesSpiel(id = id, startzustand = if (startzustand.kapitel != null) startzustand else de.teutonstudio.zentralbank.fachlogik.planung.Einzelzug.aktivieren(startzustand), seed = seed).also {
             spielAblage.spielSpeichern(it)
         }
     }

@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.anwendung
 
 import de.teutonstudio.zentralbank.fachlogik.auswertung.radiusFuer
+import de.teutonstudio.zentralbank.fachlogik.auswertung.gitterAbstand
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.KartenAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.WirtschaftsAuswertung
@@ -209,7 +210,10 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             val pflichtAbdeckung = rest.keys.count { typ -> typ.art == BauteilArt.WIRTSCHAFTSREGION && gebiet.any { geeignet(it, typ) } }
             val fehlendeWege = rest.keys.filter { typ -> typ.art == BauteilArt.WIRTSCHAFTSREGION && gebiet.none { geeignet(it, typ) } }
                 .sumOf { typ -> k.landNachPosition.keys.filter { geeignet(it, typ) }.minOfOrNull { feld ->
-                    feld.ecken().minOf { e -> kotlin.math.abs(e.x - a.ecke.x) + kotlin.math.abs(e.y - a.ecke.y) }
+                    feld.ecken().minOf { e ->
+                        if (e.kugel) 2 * a.ecke.gitterAbstand(e).toInt()
+                        else kotlin.math.abs(e.x - a.ecke.x) + kotlin.math.abs(e.y - a.ecke.y)
+                    }
                 } ?: 1000 }
             (50000 + pflichtAbdeckung * 20000 + grund * 3 + versorgung - fehlendeWege * 1000) to "Hauptbahnhof zuerst: erreichbare Startproduktion sowie Nahrung und Kohle bewerten."
         }
@@ -236,6 +240,10 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         val faktor = staerke(a.feld)
         if (faktor == 0) return null
         val typ = (a.anlage as? FeldAnlage.Wirtschaftsregion)?.bauteil
+        // Ein zusätzliches Kohlewerk bindet Baumstämme, obwohl die Mine den Bedarf schon deckt.
+        if (typ == BauteilTyp.SYNTHETIK_KOHLEWERK &&
+            ertrag.getOrDefault(Rohstoff.KOHLE, 0) >= bedarf.getOrDefault(Rohstoff.KOHLE, 0) &&
+            vorhandeneVerarbeitungsStandorte.none { Rohstoff.KOHLE in it.einsatzJeLauf }) return null
         val ausgabe = typ?.rezept?.ertrag ?: (a.anlage as? FeldAnlage.Abbaueinheit)?.let { mapOf(it.rohstoff to 1) }.orEmpty()
         if (ausgabe.isEmpty()) return null
         // Einen einmaligen Vorrat nicht mit einer dauerhaft verlorenen eigenen
@@ -324,11 +332,13 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         if (k.nahrungskette && !nahrungEigenVersorgt) {
             // Auch Vorstufen bewerten, bevor der letzte Betrieb Nahrung liefern kann.
             val fehlen = (bedarf.getOrDefault(Rohstoff.NAHRUNG, 0) - ertrag.getOrDefault(Rohstoff.NAHRUNG, 0)).coerceAtLeast(0)
+            val proBackgang = BauteilTyp.BAECKER.ertrag.getValue(Rohstoff.NAHRUNG)
+            val backgaenge = (fehlen + proBackgang - 1) / proBackgang
             val zusaetzlich = when (typ) {
                 BauteilTyp.VIEHHOF -> fehlen - ertrag.getOrDefault(Rohstoff.FLEISCH, 0)
                 BauteilTyp.ANGLER -> fehlen - nachschub(Rohstoff.FISCH)
-                BauteilTyp.ACKERBAU -> fehlen - ertrag.getOrDefault(Rohstoff.GETREIDE, 0)
-                BauteilTyp.WINDMUEHLE -> fehlen - nachschub(Rohstoff.MEHL)
+                BauteilTyp.ACKERBAU -> backgaenge - ertrag.getOrDefault(Rohstoff.GETREIDE, 0)
+                BauteilTyp.WINDMUEHLE -> backgaenge - nachschub(Rohstoff.MEHL) / BauteilTyp.BAECKER.verbrauch.getValue(Rohstoff.MEHL)
                 else -> 0
             }
             wert += minOf(laeufe, zusaetzlich.coerceAtLeast(0)) * 400
@@ -374,7 +384,7 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
             if (ausgabe.keys.any { r -> ertrag.getOrDefault(r, 0) < bedarf.getOrDefault(r, 0) }) wert += 2200
             val nahrungsLuecke = bedarf.getOrDefault(Rohstoff.NAHRUNG, 0) - ertrag.getOrDefault(Rohstoff.NAHRUNG, 0)
             if (typ == BauteilTyp.VIEHHOF && nahrungsLuecke > 0 && ertrag.getOrDefault(Rohstoff.FLEISCH, 0) == 0) {
-                // Der Viehhof liefert erst im nächsten Zug Fleisch für den Metzger.
+                // Der Viehhof liefert erst im nächsten Zug Fleisch für die Metzgerei.
                 // Vor dem letzten gedeckten Zug muss die Kette bereits anlaufen.
                 wert += if (p.rohstoffe.getOrDefault(Rohstoff.NAHRUNG, 0) < 2 * nahrungsLuecke) 3600 else 1200
             }
@@ -396,8 +406,13 @@ internal class BotBauPlaner(private val s: SpielZustand, private val p: Spieler)
         }
         if (!start && typ != null) {
             val kosten = typ.kosten.entries.sumOf { (r, q) -> gewicht(r) * q }
-            if (wert * 3 <= kosten) return null
-            wert -= kosten / 3
+            // Bei 5 Stahl deckt selbst ein Bohrturm im ersten Ring die Baukosten erst nach sieben Zügen.
+            val zuege = when (typ) {
+                BauteilTyp.BOHRTURM, BauteilTyp.RAFFINERIE, BauteilTyp.SYNTHETIK_RAFFINERIE -> 7
+                else -> 3
+            }
+            if (wert * zuege <= kosten) return null
+            wert -= kosten / zuege
         }
         if (wert <= 0) return null
         // Nur ein Beschaffungsziel: keine fehlenden Baustoffe in einen Spielstand einsetzen.

@@ -11,8 +11,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheZeichnung
 import de.teutonstudio.zentralbank.fachlogik.modell.AnleiheId
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
 import de.teutonstudio.zentralbank.fachlogik.modell.frei
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -394,7 +392,7 @@ fun HandelDialog(
     if (alsDialog) {
         SpielHinweis(
             onDismissRequest = onDismiss,
-            title = { RegelwerkDialogTitel("Handel erfassen", when { handelsgut is HandelsgutAuswahl.AnleiheWert -> RegelwerkAbschnitt.ANLEIHEN; besitzer == Ausland || erwerber == Ausland -> RegelwerkAbschnitt.AUSSENHANDEL; else -> RegelwerkAbschnitt.HANDEL }) },
+            title = { Text("Handel erfassen") },
             text = formular,
             confirmButton = speichern,
             dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
@@ -718,7 +716,7 @@ fun AnleiheDialog(
     if (alsDialog) {
         SpielHinweis(
             onDismissRequest = onDismiss,
-            title = { RegelwerkDialogTitel("Anleihe erfassen", RegelwerkAbschnitt.ANLEIHEN) },
+            title = { Text("Anleihe erfassen") },
             text = formular,
             confirmButton = speichern,
             dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },

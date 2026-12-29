@@ -46,6 +46,11 @@ class MehrspielerLobbyRouter(
                 ).bearbeiten(anfrage)
             }
 
+            if (methode == "GET" && teile == listOf("api", "v1", "angebot") && freigegebeneLobbyId != null) {
+                val id = lobbyDienst.lesen(freigegebeneLobbyId).spielId
+                return NetzwerkAntwort(200, id ?: "null")
+            }
+
             // Ein WLAN-Host stellt genau eine Lobby bereit. Dieser kleine Endpunkt ist
             // absichtlich nur auf dem bereits eingeschränkten Android-Host verfügbar
             // und erlaubt einen manuellen Beitritt, falls mDNS im lokalen Netz nicht

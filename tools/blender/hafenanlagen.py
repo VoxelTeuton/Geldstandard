@@ -30,7 +30,7 @@ class Hafen(Modell):
 
     def speicher(self, maske):
         self.dach(.319, .351, .491, .491, "Stahl")
-        self.dach(.35, .423, .485, .189, "Blech")
+        self.stahldach(.35, .423, .485, .189)
         self.dach(.422, .444, .192, .192, "Spielerfarbe")
         self.dach(.442, .478, .153, .153, "Glas")
         self.dach(.478, .499, .178, .166, "Stahl")
@@ -38,10 +38,9 @@ class Hafen(Modell):
             self.angle = i * STEP
             # Lichtband und Profilblech über den Toren.
             self.quader(.133, 0, .46, .018, .023, .04, "Stahl")
-            self.strebe((.165, 0, .424), (.418, 0, .351), .017, "Stahl")
-            self.quader(.386, 0, .287, .046, .45, .068, "Spielerfarbe")
             self.quader(.384, 0, .323, .052, .45, .018, "Gesims")
             if maske & (1 << i):
+                self.ziegelwand(.386, .432, .253, .319, 2, 5)
                 for seite in (-1, 1):
                     self.quader(.371, seite*.195, .128, .056, .057, .256, "Ziegel")
                     self.quader(.405, seite*.193, .13, .046, .052, .26, "Stahl")
@@ -51,14 +50,9 @@ class Hafen(Modell):
                 self.quader(.45, 0, .297, .092, .436, .028, "Gold")
                 self.quader(.428, 0, .262, .01, .112, .02, "Gesims")
             else:
-                self.quader(.372, 0, .13, .043, .445, .26, "Ziegel")
-                self.quader(.38, 0, .028, .05, .445, .056, "Beton")
-                self.quader(.393, 0, .164, .021, .346, .122, "Stahl")
-                for j in (-1, 0, 1):
-                    self.quader(.405, j*.108, .164, .012, .091, .09, "Glas")
-                self.quader(.404, 0, .103, .031, .361, .016, "Gesims")
+                self.fensterband(.372, .445, .322)
             self.angle += STEP/2
-            self.quader(.423, 0, .161, .063, .054, .322, "Beton")
+            self.quader(.423, 0, .161, .063, .054, .322, "Stahl")
 
     def feuer(self):
         # Der Schaft hebt die Laterne über beide Kranausleger des Großhafens.
@@ -146,7 +140,7 @@ class Hafen(Modell):
             self.vertices = [(x, -y, z) for x, y, z in self.vertices]
 
 
-vorbereiten(Ziegel=(.58, .171, .091), Blech=(.074, .204, .284), Beton=(.52, .56, .55),
+vorbereiten(Beton=(.52, .56, .55),
             Rot=(.82, .044, .026), Licht=(1, .77, .23), Holz=(.49, .26, .113))
 assets = []
 for maske in range(64):

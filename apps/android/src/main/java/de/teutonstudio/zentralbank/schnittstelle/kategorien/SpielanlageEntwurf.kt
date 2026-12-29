@@ -15,6 +15,7 @@ import de.teutonstudio.zentralbank.fachlogik.generierung.KartenKatalog
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
 import de.teutonstudio.zentralbank.protokoll.LobbyKonfigurationDto
+import de.teutonstudio.zentralbank.protokoll.STANDARD_LOBBYNAME
 import java.util.UUID
 
 internal val SPIELERANZAHL = 3..7
@@ -33,7 +34,8 @@ internal class Spielerplatz(index: Int) {
 }
 
 internal class Gastgeber {
-    var lobbyName by mutableStateOf("Fiatstandard WLAN-Spiel")
+    var wlanFreigabe by mutableStateOf(true)
+    var lobbyName by mutableStateOf(STANDARD_LOBBYNAME)
     var name by mutableStateOf("")
     var passwort by mutableStateOf("")
     var farbe by mutableStateOf(SpielerFarbe.ORANGE)
@@ -179,6 +181,7 @@ internal class SpielanlageEntwurf(
 
     val spielerGueltig get() = gastgeber?.gueltig ?: aktivePlaetze.all { namensfehler(it) == null }
 
+    var fairnessModus by mutableStateOf(false)
     var ausstattung by mutableStateOf(Startausstattung())
         private set
     var wirtschaft by mutableStateOf(Gruendungswirtschaft())
@@ -261,6 +264,7 @@ internal class SpielanlageEntwurf(
             normaleAbweichung = politik.normaleAbweichung.wert / 100f,
             starkeAbweichung = politik.starkeAbweichung.wert / 100f,
             inflationsRunden = politik.inflationsRunden,
+            fairnessModus = fairnessModus,
             karte = karte.alsSpielkarte(spielId = "spiel-${UUID.randomUUID()}"),
             startRohstoffe = aktivePlaetze.mapIndexed { index, platz ->
                 platz.name.trim() to ausstattung.rohstoffe[index].filterValues { it > 0 }.mapKeys { it.key.zuRohstoffe() }
@@ -283,6 +287,7 @@ internal class SpielanlageEntwurf(
             leitzinsSchrittBasispunkte = politik.leitzinsSchritt.wert,
             zinsstufen = politik.stufen,
             inflationsRunden = politik.inflationsRunden,
+            fairnessModus = fairnessModus,
             warenkorb = wirtschaft.warenkorb.filterValues { it > 0 }.mapKeys { it.key.name },
             startGuthabenCent = ausstattung.geld.gemeinsam.toString(),
             startRohstoffe = ausstattung.rohstoffe.gemeinsam.filterValues { it > 0 }.mapKeys { it.key.name },

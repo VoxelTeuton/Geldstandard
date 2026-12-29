@@ -1,8 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.eingabe
 
 import de.teutonstudio.zentralbank.daten.zuordnung.zuRohstoffe
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkDialogTitel
-import de.teutonstudio.zentralbank.schnittstelle.ausgabe.RegelwerkAbschnitt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,7 +46,7 @@ fun ProzugDialog(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
         ),
-        title = { RegelwerkDialogTitel("${zustand.spielerName} · Runde ${zustand.runde} · Prozug", RegelwerkAbschnitt.SPIELZUG) },
+        title = { Text("${zustand.spielerName} · Runde ${zustand.runde} · Prozug") },
         text = {
             ProzugInhalt(
                 zustand = zustand,

@@ -35,6 +35,7 @@ class KartenEditorLastTest {
             compose.setContent { CZBOracleRechnerTheme(darkTheme = false) {
                 if (offen) KartenEditorDialog(ausgang, ablage, { offen = false }, { gespeichert = it; offen = false })
             } }
+            compose.waitUntil(30000) { compose.onAllNodesWithText("Werkzeuge ausblenden").fetchSemanticsNodes().isNotEmpty() }
             val canvas = compose.onNode(hasContentDescription("Draufsicht der bearbeitbaren Karte", substring = true))
             compose.onNodeWithText("Werkzeuge ausblenden").performClick()
             canvas.assertIsDisplayed()

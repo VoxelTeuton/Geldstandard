@@ -270,6 +270,7 @@ open class Spiel(
     val karte: Spielkarte? = null,
     val startRohstoffe: Map<String, Map<Rohstoffe, Int>> = emptyMap(),
     val inflationsRunden: Int = 5,
+    val fairnessModus: Boolean = false,
 ) {
     /** Unveränderliche Ansicht für die historischen Fachdiagramme. */
     val rundenListe: List<Runde>
@@ -300,12 +301,13 @@ open class Spiel(
         karte: Spielkarte? = null,
         startRohstoffe: Map<String, Map<Rohstoffe, Int>> = emptyMap(),
         inflationsRunden: Int = 5,
+        fairnessModus: Boolean = false,
     ): this(
         mutableListOf(Runde(0,leitzinssatz)),
         spieler.keys.toList(), warenkorb, (inflationsziel to normaleAbweichung to starkeAbweichung).toTriple(),
         Handelsregister(spieler.map { (spieler,guthaben) ->
             Anleihenhandel(spieler, Geschäftsbank,Anleihe(spieler, Zahlungsmittel(),-guthaben,1),Zahlungsmittel())
-        }.toSet()), Kriegsregister(), karte, startRohstoffe, inflationsRunden,
+        }.toSet()), Kriegsregister(), karte, startRohstoffe, inflationsRunden, fairnessModus,
     )
 
 /*    constructor(daten:SpielDaten): this(

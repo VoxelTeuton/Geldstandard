@@ -41,6 +41,7 @@ class WlanSpielHost private constructor(
         )::bearbeiten,
     )
 
+    val internet = InternetFreigabe(bearbeiter)
     private val aktiv = AtomicBoolean(false)
     private val akzeptor = Executors.newSingleThreadExecutor { aufgabe ->
         Thread(aufgabe, "fiatstandard-wlan-accept").apply { isDaemon = true }
@@ -65,11 +66,11 @@ class WlanSpielHost private constructor(
     val port: Int
         get() = serverSocket?.localPort ?: 0
 
-    fun starten(port: Int = 0) {
+    fun starten(port: Int = 0, wlanFreigabe: Boolean = true) {
         check(aktiv.compareAndSet(false, true)) { "WLAN-Host läuft bereits." }
         val socket = ServerSocket().apply {
             reuseAddress = true
-            bind(InetSocketAddress(port))
+            bind(if (wlanFreigabe) InetSocketAddress(port) else InetSocketAddress("127.0.0.1", port))
         }
         serverSocket = socket
         akzeptor.execute {
@@ -84,9 +85,14 @@ class WlanSpielHost private constructor(
         }
     }
 
+    internal fun direktBearbeiten(anfrage: NetzwerkAnfrage) =
+        if (aktiv.get()) bearbeiter(anfrage) else DirektKanal.nurTest()
+
     override fun close() {
-        bluetoothBeenden()
         aktiv.set(false)
+        DirektNetz.hostBeendet(this)
+        internet.close()
+        bluetoothBeenden()
         runCatching { serverSocket?.close() }
         serverSocket = null
         akzeptor.shutdownNow()

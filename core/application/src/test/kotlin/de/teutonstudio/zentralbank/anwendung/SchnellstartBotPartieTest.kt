@@ -79,11 +79,12 @@ class SchnellstartBotPartieTest(private val seed: Long) {
             println("SCHNELLSTART_AUFBAU seed=$seed spieler=${start.spieler.size} schritte=$schritte")
             assertEquals("Seed $seed", Spielabschnitt.REGULAER, aufbau.spielabschnitt)
             val karte = requireNotNull(aufbau.karte)
-            assertEquals(start.spieler.size * 5, karte.belegung.felder.size)
-            assertEquals(start.spieler.size * 9, karte.belegung.kanten.size)
+            val k = requireNotNull(aufbau.kapitel)
+            assertEquals(start.spieler.size * 6, k.bauten.count { it.feld != null })
+            assertTrue(k.fahrten.isEmpty())
             for (p in start.spieler) {
-                val ertrag = KartenAuswertung.abbauErtrag(karte, p.id)
-                assertTrue("Seed $seed ${p.id}: $ertrag", ertrag.values.sum() > 0)
+                assertEquals(6, p.rohstoffe[Rohstoff.NAHRUNG])
+                assertTrue(k.von(p.id).any { it.typ == BauteilTyp.ACKERBAU })
             }
             while (sitzung.zustand.ergebnis == null && sitzung.zustand.rundenzähler < 21 && schritte < 7500) {
                 val ok = bots.schritt()

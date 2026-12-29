@@ -1,22 +1,22 @@
-# Fiatstandard 3.2.0-mk3
+# Geldstandard 3.3.0-mk3
 
 ## Lokaler Spielstand
 
 Neue Partien verwenden das Regelprofil `fiatstandard-mk3` mit der Regelversion
 `5.5.0-mk3`. In Runde 0 sind standardmäßig fünf Wirtschaftsregionen frei wählbar.
 Auf einer Ebene liefert Ackerbau pro Standortfaktor eine Einheit Getreide.
-Die Windmühle mahlt je Lauf eine Einheit Getreide zu einer Einheit Mehl. Der Bäcker backt
-daraus ein Brot, das als eine Einheit Nahrung zählt. Für die Eigenversorgung
-mahlt die Windmühle nur so viel Getreide, wie der Bäcker am selben Standort
+Die Windmühle mahlt je Lauf 1 Getreide zu 2 Mehl. Die Bäckerei liefert
+für 2 Mehl pro Lauf 3 Nahrung. Für die Eigenversorgung
+mahlt die Windmühle nur so viel Getreide, wie die Bäckerei am selben Standort
 für den offenen Bedarf verarbeiten kann. Beide Betriebe haben je einen
 Grundlauf pro Zug, multipliziert mit ihrem jeweiligen Standortfaktor.
 
 Der Viehhof liefert je Lauf ein Fleisch und eine Wolle. Der Fischer braucht
-eine Wolle für seine Netze und liefert einen Fisch. Der Metzger verarbeitet
+eine Wolle für seine Netze und liefert einen Fisch. Die Metzgerei verarbeitet
 je Lauf ein Fleisch oder einen Fisch zu einer Nahrung. Beide Rezepte teilen
 sich drei Läufe je Zug, multipliziert mit dem Standortfaktor. Bei der
-Eigenversorgung nutzt der Metzger zuerst Fleisch. Bei weiterem Bedarf fängt
-der Fischer mit örtlicher Wolle Fisch für den Metzger. Diese Läufe zählen
+Eigenversorgung nutzt die Metzgerei zuerst Fleisch. Bei weiterem Bedarf fängt
+der Fischer mit örtlicher Wolle Fisch für die Metzgerei. Diese Läufe zählen
 zum jeweiligen Kontingent. Weitere Läufe sind freiwillig.
 
 Die Regelzuordnung steht im Startzustand. Ältere Partien bis `5.0.0-mk3`

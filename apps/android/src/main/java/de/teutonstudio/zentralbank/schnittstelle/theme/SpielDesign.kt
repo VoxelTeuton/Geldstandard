@@ -26,11 +26,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal enum class Zeichen(pfad: String) {
+    Standort("M19 10C19 15 12 22 12 22S5 15 5 10A7 7 0 1 1 19 10M14.4 10A2.4 2.4 0 1 1 9.6 10A2.4 2.4 0 1 1 14.4 10"),
+    Hammer("M3 19L13 9L15 11L5 21H3ZM9 5L13 2L18 4L22 9L18 13L13 7Z"),
+    Transport("M4 16H2V5H14V16H8M14 9H18L22 14V16H20M14 16H16M8 18A2 2 0 1 1 4 18A2 2 0 1 1 8 18M20 18A2 2 0 1 1 16 18A2 2 0 1 1 20 18"),
+    Roboter("M12 4V7M10 3H14M2 12V16M22 12V16M5 7H19V20H5ZM9 12V13M15 12V13M10 17H14"),
+    Waage("M12 3V20M7 21H17M3 6H21M6 6L2 15H10L6 6M2 15Q6 21 10 15M18 6L14 15H22L18 6M14 15Q18 21 22 15"),
+    Diagramm("M3 3V21H21M8 16V10M13 16V5M18 16V8"),
+    Wechsel("M3 8H21L16 3M21 16H3L8 21"),
     Bauen("M3 21V10L12 3L21 10V21H3ZM9 21V14H15V21M2 10L12 2L22 10"),
+    Abriss("M4 7H20M9 7V4H15V7M6 7L7 21H17L18 7M10 10V18M14 10V18"),
+    Schloss("M5 10H19V21H5ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17"),
+    Schienen("M8 3L4 21M16 3L20 21M6 5H18M5 9H19M4 14H20M2 20H22"),
     Neu("M5 12H19M12 5V19"),
+    Pause("M8 5V19M16 5V19"),
+    Start("M6 4L19 12L6 20Z"),
     Weiter("M9 6L15 12L9 18"),
     Pfeil("M4 12H20M13 5L20 12L13 19"),
     Zurueck("M20 12H4M11 5L4 12L11 19"),
+    Rechtsbuendig("M2 4H22V20H2ZM14 4V20M18 8V16"),
+    Linksbuendig("M2 4H22V20H2ZM10 4V20M6 8V16"),
     Minimieren("M4 17H20"),
     Schliessen("M6 6L18 18M6 18L18 6"),
     Spieler("M13 7A4 4 0 1 1 5 7A4 4 0 1 1 13 7M2 21V19Q2 15 6 15H12Q16 15 16 19V21M17 3Q23 7 17 11M19 15Q22 16 22 20V21"),
@@ -39,6 +53,10 @@ internal enum class Zeichen(pfad: String) {
     Brett("M2 10L12 4L22 10L12 16ZM2 10V14L12 20L22 14V10M12 16V20M7 7L17 13M7 13L17 7"),
     LinksDrehen("M3 4V10H9M3 10A9 9 0 1 1 5 18"),
     RechtsDrehen("M21 4V10H15M21 10A9 9 0 1 0 19 18"),
+    Flacher("M3 19H21M6 9L12 15L18 9M12 15V3"),
+    Steiler("M3 19H21M6 9L12 3L18 9M12 3V15"),
+    Vergroessern("M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L22 22M6 10H14M10 6V14"),
+    Verkleinern("M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L22 22M6 10H14"),
     Karte("M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22"),
     Ebenen("M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17"),
     Buch("M2 3H8Q12 3 12 7Q12 3 16 3H22V19H16Q12 19 12 22Q12 19 8 19H2ZM12 7V22"),
@@ -60,6 +78,32 @@ internal fun Symbol(zeichen: Zeichen, groesse: Dp = 21.dp) {
         scale(size.width / 24f, pivot = Offset.Zero) {
             drawPath(zeichen.linien, farbe, style = Stroke(1.75f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+    }
+}
+
+@Composable
+internal fun Nebentaste(
+    titel: String,
+    modifier: Modifier = Modifier,
+    zeichen: Zeichen? = null,
+    farbe: Color = MaterialTheme.colorScheme.primary,
+    beiKlick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = beiKlick,
+        modifier = modifier,
+        border = BorderStroke(1.dp, farbe),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = farbe,
+        ),
+        contentPadding = PaddingValues(horizontal = if (zeichen == null) 16.dp else 12.dp, vertical = 8.dp),
+    ) {
+        if (zeichen != null) {
+            Symbol(zeichen, 19.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(titel, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -88,23 +132,27 @@ internal fun SpielTaste(
     hinweis: String? = null,
     beiKlick: () -> Unit,
 ) {
+    val probe = spielvorschau?.taste(titel)
+    if (probe?.sichtbar == false) return
+    val stil = if (menue) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp)
+        else MaterialTheme.typography.labelLarge
     Surface(
         modifier = modifier.alpha(if (aktiv) 1f else .55f),
         onClick = beiKlick, enabled = aktiv, shape = RoundedCornerShape(9.dp),
         border = rahmen?.let { BorderStroke(1.dp, it) },
-        color = if (betont) Gold else grund, contentColor = if (betont) Tinte else Elfenbein,
+        color = probe?.grund ?: if (betont) Gold else grund,
+        contentColor = probe?.farbe ?: if (betont) Tinte else Elfenbein,
     ) {
         Row(
-            Modifier.heightIn(min = if (menue) 58.dp else 48.dp)
+            Modifier.heightIn(min = probe?.hoehe?.dp ?: if (menue) 58.dp else 48.dp)
                 .padding(horizontal = if (menue) 18.dp else 12.dp, vertical = if (hinweis != null) 14.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (menue) 14.dp else 9.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Symbol(zeichen)
             Column(if (menue) Modifier.weight(1f) else Modifier) {
-                Text(titel, fontWeight = FontWeight.SemiBold,
-                    style = if (menue) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp)
-                    else MaterialTheme.typography.labelLarge)
+                Text(probe?.text ?: titel, fontWeight = FontWeight.SemiBold,
+                    style = probe?.schrift?.let { stil.copy(fontSize = it.sp) } ?: stil)
                 if (hinweis != null) Text(hinweis, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }

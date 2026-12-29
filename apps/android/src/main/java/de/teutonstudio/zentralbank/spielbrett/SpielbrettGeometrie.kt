@@ -5,6 +5,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
+import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
+import de.teutonstudio.zentralbank.fachlogik.modell.enthaelt
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -45,43 +47,57 @@ internal fun zentralbankStandort(
         { (_, dreieck) -> dreieck.mittelpunkt.let { it.x * it.x + it.z * it.z } },
     ))?.second
 
-internal data class SpielbrettGeometrie(
-    val dreiecke: List<GrundDreieck>,
+/** Gemeinsame Grundlage für die ebene Karte und lokale Ausschnitte der Kugel. */
+internal interface LandschaftsGeometrie {
+    fun punkt(ecke: KartenEcke): BrettPunkt?
+    fun dreieck(position: DreieckPosition): GrundDreieck
+}
+
+/** Das reguläre Gitter ist durch Ursprung und Radius vollständig bestimmt.
+ * Nur der kleine, verschiebbare Editorausschnitt hat explizite Feldgrenzen. */
+internal class SpielbrettGeometrie(
+    val hexagon: KartenHexagon?,
     val breite: Float,
     val tiefe: Float,
-    val ursprung: BrettPunkt = BrettPunkt(0f, 0f),
-) {
-    private val nachPosition = dreiecke.associateBy(GrundDreieck::position)
+    val ursprung: BrettPunkt,
+    private val raster: List<GrundDreieck> = emptyList(),
+) : LandschaftsGeometrie {
+    // Vollständige Aufzählung nur für das Bearbeitungsraster und Exporte.
+    val dreiecke by lazy {
+        hexagon?.felder()?.map { grundDreieck(it.zu3DPosition(), ursprung) } ?: raster
+    }
+    private val rasterPositionen = raster.mapTo(hashSetOf()) { it.position }
 
-    fun enthaelt(position: DreieckPosition) = position in nachPosition
+    fun enthaelt(position: DreieckPosition) =
+        hexagon?.enthaelt(position.zuKartenFeld()) ?: (position in rasterPositionen)
 
-    fun dreieck(position: DreieckPosition): GrundDreieck =
-        requireNotNull(nachPosition[position]) { "Unbekannte Dreieckposition: $position" }
-
-    fun treffer(punkt: BrettPunkt): DreieckTreffer? {
-        val dreieck = dreiecke.firstOrNull { kandidat -> kandidat.enthaelt(punkt) } ?: return null
-        return dreieck.treffer(punkt)
+    override fun dreieck(position: DreieckPosition): GrundDreieck {
+        require(enthaelt(position)) { "Unbekannte Dreieckposition: $position" }
+        return grundDreieck(position, ursprung)
     }
 
-    fun unbegrenzterTreffer(punkt: BrettPunkt): DreieckTreffer? {
-        val absolutesX = punkt.x + ursprung.x
-        val absolutesZ = punkt.z + ursprung.z
-        val ungefaehreZeile = floor(absolutesZ / GRUNDDREIECK_HOEHE).toInt()
-        val ungefaehreSpalte = floor(
-            (absolutesX - ungefaehreZeile * GRUNDDREIECK_SEITENLAENGE / 2f) /
-                GRUNDDREIECK_SEITENLAENGE,
-        ).toInt()
-        val kandidaten = buildList {
-            for (zeile in (ungefaehreZeile - 1)..(ungefaehreZeile + 1)) {
-                for (spalte in (ungefaehreSpalte - 1)..(ungefaehreSpalte + 1)) {
-                    DreieckAusrichtung.entries.forEach { ausrichtung ->
-                        add(grundDreieck(DreieckPosition(zeile, spalte, ausrichtung), ursprung))
-                    }
-                }
+    fun treffer(punkt: BrettPunkt) = sucheTreffer(punkt, begrenzt = true)
+
+    fun unbegrenzterTreffer(punkt: BrettPunkt) = sucheTreffer(punkt, begrenzt = false)
+
+    private fun sucheTreffer(punkt: BrettPunkt, begrenzt: Boolean): DreieckTreffer? {
+        val zeile = zeile(punkt.z)
+        val spalte = spalte(punkt.x, punkt.z)
+        // Gleiche Reihenfolge wie KartenHexagon.felder(), auch auf gemeinsamen Kanten.
+        for (z in zeile-1..zeile+1) for (s in spalte-1..spalte+1) {
+            for (richtung in DreieckAusrichtung.entries) {
+                val position = DreieckPosition(z, s, richtung)
+                if (begrenzt && !enthaelt(position)) continue
+                val kandidat = grundDreieck(position, ursprung)
+                if (kandidat.enthaelt(punkt)) return kandidat.treffer(punkt)
             }
         }
-        return kandidaten.firstOrNull { it.enthaelt(punkt) }?.treffer(punkt)
+        return null
     }
+
+    fun zeile(z: Float) = floor((z + ursprung.z) / GRUNDDREIECK_HOEHE).toInt()
+    fun spalte(x: Float, z: Float) = floor((x + ursprung.x) / GRUNDDREIECK_SEITENLAENGE -
+        (z + ursprung.z) / (2f * GRUNDDREIECK_HOEHE)).toInt()
 
     private fun GrundDreieck.treffer(punkt: BrettPunkt): DreieckTreffer {
         val naechsteEcke = ecken.indices.minBy { index ->
@@ -117,24 +133,23 @@ internal data class SpielbrettGeometrie(
     }
 
     fun hexagonUm(treffer: DreieckTreffer): List<DreieckPosition> {
-        val mittelpunkt = dreieck(treffer.position).ecken[treffer.naechsteEcke]
-        return dreiecke
-            .filter { kandidat -> kandidat.ecken.any { ecke -> ecke.fastGleich(mittelpunkt) } }
-            .map(GrundDreieck::position)
-            .sortedWith(
-                compareBy<DreieckPosition>(DreieckPosition::zeile)
-                    .thenBy(DreieckPosition::spalte)
-                    .thenBy { position -> position.ausrichtung.ordinal },
-            )
+        val ecke = treffer.position.zuKartenFeld().ecken()[treffer.naechsteEcke]
+        return angrenzendeFelder(ecke).map { it.zu3DPosition() }.filter(::enthaelt)
     }
 
-    fun punkt(ecke: KartenEcke): BrettPunkt? {
+    override fun punkt(ecke: KartenEcke): BrettPunkt? {
         return ecke.brettPunkt() - ursprung
     }
 }
 
 /** Liefert die konvexe Außenkontur des Bretts ohne Zwischenpunkte auf geraden Kanten. */
 internal fun SpielbrettGeometrie.aussenKontur(): List<BrettPunkt> {
+    if (hexagon != null) {
+        val x = breite / 2f
+        val z = tiefe / 2f
+        return listOf(BrettPunkt(-x,0f), BrettPunkt(-x/2,-z), BrettPunkt(x/2,-z),
+            BrettPunkt(x,0f), BrettPunkt(x/2,z), BrettPunkt(-x/2,z))
+    }
     val punkte = dreiecke
         .flatMap(GrundDreieck::ecken)
         .distinct()
@@ -192,10 +207,6 @@ private fun GrundDreieck.enthaelt(punkt: BrettPunkt): Boolean {
     return !(hatNegativ && hatPositiv)
 }
 
-private fun BrettPunkt.fastGleich(anderer: BrettPunkt): Boolean =
-    kotlin.math.abs(x - anderer.x) < 0.0001f &&
-        kotlin.math.abs(z - anderer.z) < 0.0001f
-
 private fun KartenEcke.brettPunkt() = BrettPunkt(x * GRUNDDREIECK_SEITENLAENGE / 2f, y * GRUNDDREIECK_HOEHE / 2f)
 
 /** Beim Sprung aus der Ortsliste muss nicht das gesamte Brett neu berechnet werden. */
@@ -206,11 +217,8 @@ internal fun KartenOrt.brettPunkt(mitte: KartenEcke): BrettPunkt = when (this) {
 }
 
 internal fun berechneSpielbrettGeometrie(hexagon: KartenHexagon): SpielbrettGeometrie {
-    val ursprung = hexagon.zentrum.brettPunkt()
-    return geometrieAusPositionen(
-        positionen = hexagon.felder().map(KartenFeld::zu3DPosition),
-        ursprung = ursprung,
-    )
+    return SpielbrettGeometrie(hexagon, 2 * hexagon.radius * GRUNDDREIECK_SEITENLAENGE,
+        2 * hexagon.radius * GRUNDDREIECK_HOEHE, hexagon.zentrum.brettPunkt())
 }
 
 internal fun SpielbrettGeometrie.rasterAusschnittUm(
@@ -240,7 +248,8 @@ private fun geometrieAusPositionen(
     val minZ = dreiecke.minOf { it.ecken.minOf(BrettPunkt::z) }
     val maxZ = dreiecke.maxOf { it.ecken.maxOf(BrettPunkt::z) }
     return SpielbrettGeometrie(
-        dreiecke = dreiecke,
+        hexagon = null,
+        raster = dreiecke,
         breite = maxX - minX,
         tiefe = maxZ - minZ,
         ursprung = ursprung,

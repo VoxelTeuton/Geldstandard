@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.spielbrett
 
 import android.graphics.Rect
+import android.graphics.Color as PixelFarbe
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -28,7 +29,18 @@ import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.*
 import de.teutonstudio.zentralbank.fachlogik.ereignis.SpielEreignis
+import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelStart
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelsicht
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Fahrzeug
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Bau
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Goldbilanz
+import de.teutonstudio.zentralbank.fachlogik.kapitel.KapitelRegeln
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Kapitelstand
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Standard
+import de.teutonstudio.zentralbank.fachlogik.kapitel.Reich
 import de.teutonstudio.zentralbank.fachlogik.modell.*
+import de.teutonstudio.zentralbank.spielui.KapitelSpiel
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Spielmenü
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import de.teutonstudio.zentralbank.spielui.SpielUiZustand
@@ -46,6 +58,728 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class WirtschaftsKameraUiTest {
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun erweiterterGlobusWechseltInRundeNullDieKameraUndBehaeltDieAuswahl() {
+        val karte = KartenRessourcen.vorlage("globus-6-kontinental-erweitert.json").alsSpielkarte()
+        pruefeGrosskarte(karte)
+    }
+
+    @Test
+    fun doppelterGlobusMitVierfacherFlaeche() {
+        val vorlage = KartenRessourcen.vorlage("globus-6-kontinental-erweitert.json").alsSpielkarte()
+        val r = vorlage.hexagon.radius
+        val land = listOf(-r,r).flatMap { dx ->
+            vorlage.gelaendefelder.map { it.copy(position=it.position.copy(spalte=it.position.spalte+dx)) }
+        }
+        val vorkommen = listOf(-r,r).flatMap { dx ->
+            vorlage.vorkommen.map { it.copy(position=it.position.copy(spalte=it.position.spalte+dx)) }
+        }
+        val spezial = listOf(-r,r).flatMap { dx ->
+            vorlage.spezialfelder.map { it.copy(mittelpunkt=KartenEcke(it.mittelpunkt.x+2*dx,it.mittelpunkt.y)) }
+        }
+        pruefeGrosskarte(vorlage.copy(id="gross",name="Doppelter Globus",hexagon=vorlage.hexagon.copy(radius=2*r),
+            gelaendefelder=land, vorkommen=vorkommen, spezialfelder=spezial))
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun pruefeGrosskarte(karte: Spielkarte) {
+        val ich = SpielerId("A")
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna"),Spieler(SpielerId("B"),"Bert")),
+            karte=karte).kapitelStart().kapitelsicht(ich))
+        val vorher = Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{})
+                    }
+                }
+            } }
+            val frist = SystemClock.uptimeMillis() + 45000
+            while (Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten()==vorher && SystemClock.uptimeMillis()<frist)
+                SystemClock.sleep(100)
+            val feld = angrenzendeFelder(karte.hexagon.zentrum).first()
+            fun punkt() = requireNotNull(projiziereFeld(scenario,feld))
+            fun wechsle(titel: String) {
+                val start = punkt()
+                tippe(warteAuf(titel,{ it.text?.takeIf { text -> text.toString()==titel } }))
+                val ende = SystemClock.uptimeMillis()+5000
+                while (start==punkt() && SystemClock.uptimeMillis()<ende) SystemClock.sleep(100)
+                assertTrue(start!=punkt())
+            }
+            warteAuf("Runde 0")
+            wechsle("Karte")
+            tippe(warteAuf("Vorschlag"))
+            warteAuf("bauoption:BAHNHOF",{ it.viewIdResourceName })
+            wechsle("Brett")
+            tippe(warteAuf("bauoption:BAHNHOF",{ it.viewIdResourceName }))
+            tippe(warteAuf("Zurück",{ it.text?.takeIf { text -> text.toString()=="Zurück" } }))
+            tippe(warteAuf("Bau zurücknehmen",{ it.text?.takeIf { text -> text.toString()=="Bau zurücknehmen" } }))
+            warteAuf("0/7")
+            scenario.onActivity {
+                assertTrue(z.kapitel!!.bauten.isEmpty())
+                assertTrue(z.kapitel!!.reiche.getValue(ich).zugbuch.isEmpty())
+            }
+            assertEquals(vorher+1,Spielbrett3DInstrumentierung.anzahlGelaendeAufbauten())
+            val r = Runtime.getRuntime()
+            android.util.Log.i("GlobusStart", "${karte.hexagon.anzahlFelder} Felder, ${karte.gelaendefelder.size} Land, Heap ${(r.totalMemory()-r.freeMemory())/1048576} von ${r.maxMemory()/1048576} MiB")
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun eigeneEckgebaeudeOeffnenDenPassendenRing() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=5)
+        val karte = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 6, Rohstoff.BRETTER to 4, Rohstoff.WOLLE to 1)
+        val orte = listOf(BauteilTyp.BAHNHOF,BauteilTyp.GROSSBAHNHOF,BauteilTyp.HAFEN).mapIndexed { i,typ ->
+            Bau(i+1,ich,typ,ecke=KartenEcke(4*(i-1),0),lager=if(i==0) lager else emptyMap())
+        }
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=karte,alleinspiel=true,
+            kapitel=Kapitelstand(reiche=mapOf(ich to Reich()),bauten=orte,nummer=4),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug)))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        var ursprung = Offset.Zero
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()
+                        .onGloballyPositioned { ursprung=it.positionOnScreen() }
+                        .semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{})
+                    }
+                }
+            } }
+            warteAuf("Zug beenden")
+            fun waehle(b: Bau) {
+                automation.waitForIdle(300,3000)
+                var mitte: Offset? = null
+                val frist = SystemClock.uptimeMillis()+5000
+                while (mitte==null && SystemClock.uptimeMillis()<frist) {
+                    scenario.onActivity {
+                        mitte = Spielbrett3DInstrumentierung.bauwerkProjektion?.invoke(KartenOrt.Ecke(b.ecke!!))
+                            ?.plus(ursprung)
+                    }
+                    if (mitte==null) SystemClock.sleep(100)
+                }
+                val punkt = requireNotNull(mitte) { "Keine Projektion für ${b.name}" }
+                tippe(punkt.x,punkt.y)
+            }
+            for (ort in orte) {
+                waehle(ort)
+                element("kutschenring")
+                element("markt-kutschen")
+                element("markt-umzug")
+                element("markt-abriss")
+                element("markt-details")
+                tippe(element("markt-bauen"))
+                element("rekrutieren-PYROMANE")
+                tippe(warteAuf("Schließen"))
+            }
+            waehle(orte.first())
+            tippe(element("markt-umzug"))
+            element("umziehen:-6:0")
+            tippe(element("marsch-abbrechen"))
+            waehle(orte.first())
+            tippe(element("markt-bauen"))
+            tippe(element("kutsche-bauen"))
+            tippe(element("markt-zurueck"))
+            tippe(element("markt-kutschen"))
+            element("kutsche:4")
+            scenario.onActivity { assertEquals(4,z.kapitel!!.reiche.getValue(ich).frei[Fahrzeug.KUTSCHE]) }
+            tippe(warteAuf("Schließen"))
+            schalteEbenen("Wirtschaftlich", "Strategisch", "Wirtschaftlich")
+            waehle(orte.first())
+            tippe(element("markt-kutschen"))
+            tippe(element("kutsche:1"))
+            waehle(orte.last())
+            waehle(orte.last())
+            tippe(element("markt-kutschen"))
+            element("fahrt:1:kutsche")
+            tippe(warteAuf("Schließen"))
+
+            schalteEbenen("Strategisch", "Militärisch", "Strategisch")
+            waehle(orte[1])
+            element("kutschenring")
+            tippe(warteAuf("Schließen"))
+
+            val modern = listOf(BauteilTyp.HAUPTBAHNHOF,BauteilTyp.BAHNHOF,BauteilTyp.GROSSBAHNHOF,
+                BauteilTyp.HAFEN,BauteilTyp.GROSSHAFEN).mapIndexed { i,typ ->
+                Bau(i+1,ich,typ,ecke=KartenEcke(4*(i-2),0),modern=true)
+            }
+            scenario.onActivity {
+                z = z.copy(kapitel=Kapitelstand(Standard.GOLDSTANDARD,reiche=mapOf(ich to Reich()),bauten=modern,nummer=6))
+            }
+            for (ort in modern) {
+                waehle(ort)
+                element("ortsring")
+                warteAuf("Schienenpfad bauen")
+                if (ort.typ!=BauteilTyp.HAUPTBAHNHOF) warteAuf("Abreißen")
+                else assertTrue(suche(automation.rootInActiveWindow,"Abreißen") { it.text }==null)
+                tippe(warteAuf("${ort.name} № ${ort.id} schließen",{ it.contentDescription }))
+            }
+
+            schalteEbenen("Militärisch", "Wirtschaftlich", "Militärisch")
+            val steg = orte.last()
+            val ziel = orte.first().copy(typ=BauteilTyp.HAFEN)
+            val markt = orte[1].copy(ecke=KartenEcke(0,4))
+            val kueste = karte.copy(gelaendefelder=karte.gelaendefelder.filter { it.position.zeile>=0 })
+            scenario.onActivity {
+                z = z.copy(karte=kueste,kapitel=Kapitelstand(bauten=listOf(ziel,markt,steg),nummer=4,
+                    reiche=mapOf(ich to Reich(frei=mapOf(Fahrzeug.KUTSCHE to 2)))))
+            }
+            waehle(steg)
+            tippe(element("markt-bauen"))
+            tippe(element("segelboot-bauen"))
+            tippe(element("markt-zurueck"))
+            tippe(element("markt-segelboote"))
+            tippe(element("segelboot:1"))
+            waehle(markt)
+            warteAuf("Wähle einen anderen eigenen Steg.")
+            warteAuf("Segelboot 1")
+            tippe(warteAuf("Wechseln"))
+            tippe(element("markt-segelboote"))
+            tippe(element("segelboot:1"))
+            waehle(ziel)
+            waehle(steg)
+            tippe(element("markt-kutschen"))
+            tippe(element("kutsche:2"))
+            waehle(ziel)
+            waehle(steg)
+            tippe(element("markt-segelboote"))
+            element("fahrt:1:segelboot")
+            tippe(element("markt-zurueck"))
+            tippe(element("markt-kutschen"))
+            element("fahrt:1:kutsche")
+            element("kutsche:1")
+            scenario.onActivity { assertEquals(2,z.kapitel!!.fahrten.single { it.mittel==Fahrzeug.KUTSCHE }.fahrzeugNr) }
+            tippe(element("markt-zurueck"))
+            foto("Fahrzeugring.png")
+            tippe(warteAuf("Schließen"))
+            tippe(element("kapitel-plan-taste"))
+            element("doppelverbindung:1:3")
+            warteAuf("Doppelverbindung")
+            foto("Doppelverbindung.png")
+            tippe(warteAufKarteninhalt("Zugplan schließen"))
+            waehle(ziel)
+            tippe(element("markt-segelboote"))
+            tippe(element("fahrt:3:segelboot"))
+            tippe(warteAuf("Fahrt beenden"))
+            element("segelboot:1")
+            tippe(element("markt-zurueck"))
+            tippe(element("markt-kutschen"))
+            element("fahrt:3:kutsche")
+            scenario.onActivity { assertEquals(Fahrzeug.KUTSCHE,z.kapitel!!.fahrten.single().mittel) }
+            tippe(warteAuf("Schließen"))
+            val partner = SpielerId("B")
+            val fremd = markt.copy(besitzer=partner)
+            scenario.onActivity {
+                z=z.copy(spieler=z.spieler+Spieler(partner,"Alexander"),alleinspiel=false,
+                    kapitel=Kapitelstand(bauten=listOf(ziel,fremd,steg),nummer=4,
+                        reiche=mapOf(ich to Reich(),partner to Reich())))
+            }
+            waehle(fremd)
+            warteAuf("Großmarktplatz № 2")
+            warteAuf("Alexander")
+            warteAuf("Handel anbieten")
+            foto("FremdesGebaeude.png")
+            tippe(warteAuf("Großmarktplatz № 2"))
+        }
+    }
+
+    private fun foto(datei: String) {
+        if (InstrumentationRegistry.getArguments().getString("fotos")!="1") return
+        automation.waitForIdle(400,3000)
+        SystemClock.sleep(450)
+        val bild = requireNotNull(automation.takeScreenshot())
+        InstrumentationRegistry.getInstrumentation().targetContext.openFileOutput(datei,0).use {
+            bild.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun truppenAmMarktplatzAufstellenUndAufDemBrettBewegen() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=4)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 8, Rohstoff.WOLLE to 1, Rohstoff.EISEN to 1, Rohstoff.BRETTER to 1)
+        val start = KartenEcke(0,0)
+        val markt = Bau(1,ich,BauteilTyp.BAHNHOF,ecke=start,lager=lager)
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=welt,alleinspiel=true,
+            kapitel=Kapitelstand(reiche=mapOf(ich to Reich()),bauten=listOf(markt),nummer=2,gold=Goldbilanz(entdeckt=true)),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug)))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        var ursprung = Offset.Zero
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()
+                        .onGloballyPositioned { ursprung=it.positionOnScreen() }
+                        .semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{})
+                    }
+                }
+            } }
+            // Der einzelne Markt des Tests hat keine eigene Nahrungsproduktion.
+            tippe(warteAuf("Später"))
+            warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            var ort: Offset? = null
+            scenario.onActivity { ort=Spielbrett3DInstrumentierung.bauwerkProjektion?.invoke(KartenOrt.Ecke(start))?.plus(ursprung) }
+            tippe(ort!!.x,ort!!.y)
+            tippe(element("markt-bauen"))
+            element("rekrutieren-PYROMANE")
+            if (InstrumentationRegistry.getArguments().getString("fotos")=="1") SystemClock.sleep(1800)
+            foto("Standort.png")
+            tippe(element("rekrutieren-RITTER"))
+            val aufgestellt=KartenEcke(2,0)
+            val anfang=KartenKante.zwischen(start,aufgestellt)
+            val ziel=KartenEcke(6,0)
+            val ende=KartenKante.zwischen(KartenEcke(4,0),ziel)
+            val platz=element("aufstellen:2:0")
+            foto("Platzierung.png")
+            tippe(platz)
+            automation.waitForIdle(400,3000)
+            scenario.onActivity {
+                assertEquals(anfang,z.kapitel!!.truppen.single().kante)
+                assertEquals(aufgestellt,z.kapitel!!.truppen.single().ecke)
+            }
+            fun figur(ecke: KartenEcke) {
+                automation.waitForIdle(500,5000)
+                var mitte: Offset? = null
+                scenario.onActivity {
+                    mitte=Spielbrett3DInstrumentierung.bauwerkProjektion?.invoke(KartenOrt.Ecke(ecke))?.plus(ursprung)
+                }
+                val punkt=requireNotNull(mitte)
+                tippe(punkt.x,punkt.y)
+            }
+            fun zielkante(kante: KartenKante) {
+                val (a,b)=angrenzendeFelder(kante).map { requireNotNull(projiziereFeld(scenario,it)) }
+                val mitte=(a+b)/2f+ursprung
+                tippe(mitte.x,mitte.y)
+            }
+            figur(aufgestellt)
+            element("truppenring")
+            tippe(element("ritter-kutschen"))
+            element("kutsche:1")
+            tippe(element("kutsche-bauen"))
+            element("kutsche:4")
+            foto("RitterKutschen.png")
+            tippe(warteAuf("Zurück zum Ritter",{ it.contentDescription }))
+            tippe(element("truppe-bewegen"))
+            element("marschleiste")
+            zielkante(ende)
+            warteAuf("2 Kanten")
+            element("marsch-bestaetigen")
+            foto("RitterVorschau.png")
+            tippe(element("marsch-abbrechen"))
+            automation.waitForIdle(300,3000)
+            scenario.onActivity {
+                assertEquals(aufgestellt,z.kapitel!!.truppen.single().ecke)
+                assertEquals(6,z.spieler.first().rohstoffe[Rohstoff.NAHRUNG])
+            }
+            figur(aufgestellt)
+            tippe(element("truppe-bewegen"))
+            zielkante(ende)
+            tippe(element("marsch-bestaetigen"))
+            automation.waitForIdle(400,3000)
+            scenario.onActivity {
+                val k=z.kapitel!!
+                val t=k.truppen.single()
+                assertEquals(ziel,t.ecke)
+                assertEquals(ende,t.kante)
+                assertEquals(4,z.spieler.first().rohstoffe[Rohstoff.NAHRUNG])
+                assertEquals(2,k.reiche.getValue(ich).zugbuch.last().menge)
+            }
+            if (suche(automation.rootInActiveWindow,"Später") { it.text }!=null) tippe(warteAuf("Später"))
+            foto("RitterBrett.png")
+            schalteEbenen("Wirtschaftlich", "Militärisch")
+            warteAuf("2 Ebenen")
+            tippe(warteAuf("Karte",{ it.text?.takeIf { text -> text.toString()=="Karte" } }))
+            automation.waitForIdle(500,5000)
+            element("militaerkarte")
+            foto("RitterKarte.png")
+            scenario.onActivity {
+                val k=z.kapitel!!
+                val t=k.truppen.single()
+                z=z.copy(kapitel=k.copy(truppen=listOf(t,t.copy(id=3)),nummer=4))
+            }
+            figur(ziel)
+            tippe(element("truppe-bewegen"))
+            element("marschleiste")
+            tippe(warteAuf("−"))
+            zielkante(KartenKante.zwischen(KartenEcke(-4,0),KartenEcke(-6,0)))
+            warteAuf("Es fehlen 2 Nahrung")
+            assertFalse(requireNotNull(suche(automation.rootInActiveWindow,"marsch-bestaetigen") {
+                it.viewIdResourceName
+            }).isEnabled)
+            zielkante(anfang)
+            warteAuf("3 Kanten")
+            tippe(element("marsch-bestaetigen"))
+            automation.waitForIdle(400,3000)
+            scenario.onActivity {
+                assertEquals(mapOf(2 to start,3 to ziel),z.kapitel!!.truppen.associate { it.id to it.ecke })
+            }
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun kapitelBauringUndZugplanBleibenGemeinsamBedienbar() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=3)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 6,Rohstoff.BRETTER to 4,Rohstoff.ZIEGEL to 3)
+        val markt = Bau(1,ich,BauteilTyp.BAHNHOF,ecke=KartenEcke(-2,0),lager=lager)
+        val z = SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=welt,alleinspiel=true,
+            kapitel=Kapitelstand(reiche=mapOf(ich to Reich()),bauten=listOf(markt),nummer=2),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        fun fehlt(tag: String) = assertTrue(tag,suche(automation.rootInActiveWindow,tag) { it.viewIdResourceName }==null)
+        fun foto(name: String) {
+            automation.waitForIdle(250,3000)
+            if (InstrumentationRegistry.getArguments().getString("fotos")!="1") return
+            // Die 3D-Oberfläche lädt noch, wenn die ersten Compose-Elemente schon bedienbar sind.
+            if (name=="Zugplan-rechts") SystemClock.sleep(1200)
+            val bild = requireNotNull(automation.takeScreenshot())
+            InstrumentationRegistry.getInstrumentation().targetContext.openFileOutput("$name.png",0).use {
+                bild.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+            bild.recycle()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ error("Kein Bau oder Zugabschluss erwartet") },{ error("Partie verlassen") })
+                    }
+                }
+            } }
+            tippe(warteAuf("Später")) // Nahrungswarnung des einzelnen Markts
+            val taste = element("kapitel-plan-taste")
+            fehlt("spiel-bauen")
+            fehlt("zugplan-karte")
+            warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            val feld = requireNotNull(projiziereFeld(scenario,KartenFeld(0,0,DreieckHaelfte.UNTEN)))
+            tippe(feld.x,feld.y)
+            val gruppe = "bauoption:Landwirtschaft"
+            element(gruppe)
+            tippe(taste)
+            val rechts = element("zugplan-karte")
+            val nachLinks = warteAufKarteninhalt("Zugplan linksbündig")
+            val nachRechts = warteAufKarteninhalt("Zugplan rechtsbündig")
+            val schliessen = warteAufKarteninhalt("Zugplan schließen")
+            assertTrue(nachLinks.right <= nachRechts.left && nachRechts.right <= schliessen.left)
+            assertTrue(element(gruppe).right <= rechts.left || element(gruppe).top >= rechts.bottom)
+            foto("Zugplan-rechts")
+            tippe(element(gruppe))
+            warteAufKarteninhalt("Zurück zu den Baugruppen")
+            tippe(warteAufKarteninhalt("Zugplan linksbündig"))
+            val links = warteAuf("zugplan-karte",{ it.viewIdResourceName }) { it.left < rechts.left }
+            val hof = element("bauoption:VIEHHOF")
+            assertTrue(hof.left >= links.right || hof.top >= links.bottom)
+            foto("Zugplan-links")
+            tippe(warteAufKarteninhalt("Zurück zu den Baugruppen"))
+            element(gruppe)
+            tippe(warteAufKarteninhalt("Bauring schließen"))
+            automation.waitForIdle(250,3000)
+            fehlt("bauring")
+            tippe(warteAufKarteninhalt("Zugplan schließen"))
+            automation.waitForIdle(250,3000)
+            fehlt("zugplan-karte")
+            tippe(taste)
+            assertEquals(links,element("zugplan-karte"))
+            tippe(warteAufKarteninhalt("Zugplan rechtsbündig"))
+            warteAuf("zugplan-karte",{ it.viewIdResourceName }) { it == rechts }
+            tippe(taste)
+            automation.waitForIdle(250,3000)
+            fehlt("zugplan-karte")
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun bauZuruecknehmenGibtBaustoffeImLaufendenZugFrei() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=3)
+        val feld = KartenFeld(0,0,DreieckHaelfte.UNTEN)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 6,Rohstoff.BRETTER to 4,Rohstoff.ZIEGEL to 3)
+        val markt = Bau(1,ich,BauteilTyp.BAHNHOF,ecke=KartenEcke(-2,0),lager=lager)
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=welt,alleinspiel=true,
+            kapitel=Kapitelstand(reiche=mapOf(ich to Reich()),bauten=listOf(markt),nummer=2),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug)))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{ error("Partie verlassen") })
+                    }
+                }
+            } }
+            warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            val pos = requireNotNull(projiziereFeld(scenario,feld))
+            tippe(pos.x,pos.y)
+            tippe(element("bauoption:Landwirtschaft"))
+            tippe(element("bauoption:VIEHHOF"))
+            automation.waitForIdle(300,3000)
+            scenario.onActivity { assertEquals(2,z.kapitel!!.bauten.size) }
+            tippe(pos.x,pos.y)
+            tippe(warteAuf("Abreißen"))
+            warteAuf("Die dafür eingesetzten Rohstoffe")
+            tippe(warteAuf("Bau zurücknehmen",{ it.text?.takeIf { text -> text.toString()=="Bau zurücknehmen" } }))
+            automation.waitForIdle(300,3000)
+            scenario.onActivity {
+                assertEquals(listOf(markt),z.kapitel!!.bauten)
+                assertEquals(lager,z.spieler.first().rohstoffe)
+                assertTrue(z.kapitel!!.reiche.getValue(ich).zugbuch.isEmpty())
+            }
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun abrissImRingErstNachDialogUndErneutBeimFortsetzen() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=3)
+        val feld = KartenFeld(0,0,DreieckHaelfte.UNTEN)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 6)
+        val markt = Bau(1,ich,BauteilTyp.BAHNHOF,ecke=KartenEcke(-2,0),lager=lager)
+        val betrieb = Bau(2,ich,BauteilTyp.SCHREINER,feld=feld)
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=welt,alleinspiel=true,
+            kapitel=Kapitelstand(reiche=mapOf(ich to Reich()),bauten=listOf(markt,betrieb),nummer=3),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug)))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{ error("Partie verlassen") })
+                    }
+                }
+            } }
+            tippe(warteAuf("Später")) // Nahrungswarnung des einzelnen Markts
+            warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            val pos = requireNotNull(projiziereFeld(scenario,feld))
+            tippe(pos.x,pos.y)
+            tippe(warteAuf("Abreißen"))
+            warteAuf("Schreiner № 2 abreißen?")
+            tippe(warteAuf("Abbrechen"))
+            scenario.onActivity {
+                assertEquals(betrieb,z.kapitel!!.bau(2))
+                assertTrue(z.kapitel!!.reiche.getValue(ich).zugbuch.isEmpty())
+            }
+            tippe(warteAuf("Abreißen"))
+            val ok = warteAuf("Abriss bestätigen")
+            if (InstrumentationRegistry.getArguments().getString("fotos")=="1") {
+                automation.waitForIdle(250,3000)
+                val bild = requireNotNull(automation.takeScreenshot())
+                InstrumentationRegistry.getInstrumentation().targetContext.openFileOutput("Abriss.png",0).use {
+                    bild.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+                }
+                bild.recycle()
+            }
+            tippe(ok)
+            automation.waitForIdle(250,3000)
+            scenario.onActivity { assertEquals(listOf(markt),z.kapitel!!.bauten) }
+            tippe(element("kapitel-plan-taste"))
+            tippe(element("plan-Baupläne"))
+            warteAuf("Abriss · Schreiner № 2")
+            fun plantaste(titel: String) = warteAuf(titel,{ it.text ?: it.contentDescription })
+            tippe(plantaste("Pausieren"))
+            tippe(plantaste("Fortsetzen"))
+            warteAuf("Abriss bestätigen")
+            scenario.onActivity { assertEquals(betrieb,z.kapitel!!.bau(2)) }
+            tippe(warteAuf("Abriss bestätigen"))
+            plantaste("Pausieren")
+            scenario.onActivity { assertEquals(listOf(markt),z.kapitel!!.bauten) }
+        }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun stifttasteUndSchienenentwurfMitVerschiebbaremZwischenpunkt() {
+        val ich = SpielerId("A")
+        val hex = KartenHexagon(radius=5)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.BRETTER to 12,Rohstoff.STAHL to 12,Rohstoff.NAHRUNG to 9,Rohstoff.KOHLE to 6)
+        val bahnhof = Bau(1,ich,BauteilTyp.HAUPTBAHNHOF,ecke=KartenEcke(-4,0),modern=true,lager=lager)
+        var z by mutableStateOf(SpielZustand(spieler=listOf(Spieler(ich,"Anna",rohstoffe=lager)),karte=welt,alleinspiel=true,
+            kapitel=Kapitelstand(standard=de.teutonstudio.zentralbank.fachlogik.kapitel.Standard.GOLDSTANDARD,
+                reiche=mapOf(ich to Reich()),bauten=listOf(bahnhof),nummer=2),
+            aktiverSpieler=ich,zugStatus=ZugStatus(1,ich,ZugPhase.Zug)))
+        fun element(tag: String) = warteAuf(tag,{ it.viewIdResourceName })
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true }) {
+                        KapitelSpiel(z,ich,{ z=KapitelRegeln.schritt(z,it).zustand },{ error("Partie verlassen") })
+                    }
+                }
+            } }
+            warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            fun ecke(e: KartenEcke) = angrenzendeFelder(e).map { requireNotNull(projiziereFeld(scenario,it)) }
+                .reduce(Offset::plus)/6f
+            fun stift(pos: Offset,aktion: Int,taste: Boolean=false) {
+                val zeit = SystemClock.uptimeMillis()
+                val stift = MotionEvent.PointerProperties().apply { id=0; toolType=MotionEvent.TOOL_TYPE_STYLUS }
+                val punkt = MotionEvent.PointerCoords().apply { x=pos.x; y=pos.y }
+                val event = MotionEvent.obtain(zeit,zeit,aktion,1,arrayOf(stift),arrayOf(punkt),0,
+                    if (taste) MotionEvent.BUTTON_STYLUS_PRIMARY else 0,1f,1f,0,0,InputDevice.SOURCE_STYLUS,0)
+                try { scenario.onActivity { it.dispatchGenericMotionEvent(event) } }
+                finally { event.recycle() }
+            }
+            val feld = requireNotNull(projiziereFeld(scenario,KartenFeld(0,0,DreieckHaelfte.UNTEN)))
+            stift(feld,MotionEvent.ACTION_HOVER_ENTER)
+            stift(feld,MotionEvent.ACTION_HOVER_MOVE)
+            automation.waitForIdle(150,1500)
+            assertTrue(suche(automation.rootInActiveWindow,"bauring") { it.viewIdResourceName }==null)
+            stift(feld,MotionEvent.ACTION_BUTTON_PRESS,true)
+            element("bauoption:Landwirtschaft")
+            stift(feld,MotionEvent.ACTION_BUTTON_RELEASE)
+            stift(feld,MotionEvent.ACTION_HOVER_EXIT)
+            tippe(warteAufKarteninhalt("Bauring schließen"))
+            automation.waitForIdle(250,3000)
+            val von = ecke(bahnhof.ecke!!)
+            val nach = ecke(KartenEcke(4,0))
+            val griff = ecke(KartenEcke(0,0))
+            val umweg = ecke(KartenEcke(1,-2))
+            stift(von,MotionEvent.ACTION_HOVER_ENTER)
+            stift(von+Offset(1f,0f),MotionEvent.ACTION_HOVER_MOVE,true)
+            stift(von+Offset(2f,0f),MotionEvent.ACTION_HOVER_MOVE,true)
+            stift(von,MotionEvent.ACTION_HOVER_EXIT)
+            tippe(warteAuf("Schienenpfad bauen"))
+            element("streckenplan")
+            tippe(nach.x,nach.y)
+            warteAuf("4 neue Abschnitte")
+            tippe(element("strecke-abbrechen"))
+            scenario.onActivity { assertTrue(z.kapitel!!.reiche.getValue(ich).zugbuch.isEmpty()) }
+            tippe(von.x,von.y)
+            tippe(warteAuf("Schienenpfad bauen"))
+            element("streckenplan")
+            tippe(nach.x,nach.y)
+            warteAuf("4 neue Abschnitte")
+            automation.waitForIdle(250,3000)
+            val start = SystemClock.uptimeMillis()
+            for (i in 0..6) {
+                val punkt = griff + (umweg-griff)*(i/6f)
+                val aktion = when(i) { 0 -> MotionEvent.ACTION_DOWN; 6 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+                val event = MotionEvent.obtain(start,SystemClock.uptimeMillis(),aktion,punkt.x,punkt.y,0)
+                    .apply { source=InputDevice.SOURCE_TOUCHSCREEN }
+                try { assertTrue(automation.injectInputEvent(event,true)) } finally { event.recycle() }
+                SystemClock.sleep(24)
+            }
+            warteAuf("5 neue Abschnitte")
+            scenario.onActivity { assertTrue(z.kapitel!!.reiche.getValue(ich).zugbuch.isEmpty()) }
+            if (InstrumentationRegistry.getArguments().getString("fotos")=="1") {
+                val bild = requireNotNull(automation.takeScreenshot())
+                InstrumentationRegistry.getInstrumentation().targetContext.openFileOutput("Schienenpfad.png",0).use {
+                    bild.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+                }
+                bild.recycle()
+            }
+            tippe(element("strecke-bestaetigen"))
+            automation.waitForIdle(250,3000)
+            scenario.onActivity {
+                val k = z.kapitel!!
+                assertEquals(5,k.offeneGleise.single().weg.size)
+                assertEquals(listOf(KartenEcke(1,-2)),k.reiche.getValue(ich).zugbuch.single().via)
+            }
+            tippe(element("kapitel-plan-taste"))
+            tippe(element("plan-Baupläne"))
+            warteAuf("Schienen · Hauptbahnhof")
+            tippe(warteAufKarteninhalt("Zugplan schließen"))
+            automation.waitForIdle(250,3000)
+            val kante = z.kapitel!!.offeneGleise.single().weg[2]
+            val mitte = (ecke(kante.anfang)+ecke(kante.ende))/2f
+            tippe(mitte.x,mitte.y)
+            tippe(warteAuf("Abreißen"))
+            warteAuf("Gesamten Schienenpfad abreißen?")
+            warteAuf("Entfernte Abschnitte · 5 von 5")
+            scenario.onActivity { assertEquals(1,z.kapitel!!.offeneGleise.size) }
+            tippe(warteAuf("Abriss bestätigen"))
+            automation.waitForIdle(250,3000)
+            scenario.onActivity {
+                val k = z.kapitel!!
+                assertTrue(k.offeneGleise.isEmpty())
+                assertEquals(1,k.bauten.size)
+                assertEquals(2,k.reiche.getValue(ich).zugbuch.size)
+            }
+        }
+    }
+
+    @Test
+    fun zugBeendenZeigtErstNachBestaetigungDasNaechsteReich() {
+        val a = SpielerId("A")
+        val b = SpielerId("B")
+        val hex = KartenHexagon(radius=5)
+        val welt = Spielkarte(id="test",name="Land",hexagon=hex,
+            gelaendefelder=hex.felder().map { GelaendeFeld(it,GelaendeTyp.EBENE) })
+        val lager = mapOf(Rohstoff.NAHRUNG to 6)
+        val markt = Bau(1,a,BauteilTyp.BAHNHOF,ecke=KartenEcke(-4,0),lager=lager)
+        var z by mutableStateOf(SpielZustand(
+            spieler=listOf(Spieler(a,"Anna",rohstoffe=lager),Spieler(b,"Bert",rohstoffe=lager)),karte=welt,
+            kapitel=Kapitelstand(reiche=mapOf(a to Reich(),b to Reich()),nummer=3,
+                bauten=listOf(markt,markt.copy(id=2,besitzer=b,ecke=KartenEcke(4,0)))),
+            aktiverSpieler=a,zugStatus=ZugStatus(1,a,ZugPhase.Zug)))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                CZBOracleRechnerTheme(darkTheme=false) {
+                    KapitelSpiel(z,requireNotNull(z.aktiverSpieler),{ z=KapitelRegeln.schritt(z,it).zustand },
+                        { error("Partie verlassen") })
+                }
+            } }
+            val mitte = KartenFeld(0,0,DreieckHaelfte.UNTEN)
+            fun feldX() = requireNotNull(projiziereFeld(scenario,mitte)).x
+            val ende = warteAuf("Zug beenden")
+            automation.waitForIdle(500,5000)
+            val vorher = feldX()
+            // Ein neuer Plan bei geschlossenem Zugplan darf die Warnung nicht vom Knopf abkoppeln.
+            scenario.onActivity {
+                val k = z.kapitel!!
+                val neu = markt.copy(lager=mapOf(Rohstoff.NAHRUNG to 3))
+                z=z.copy(kapitel=k.copy(bauten=listOf(neu,k.bau(2))),
+                    spieler=listOf(z.spieler.first().copy(rohstoffe=neu.lager),z.spieler.last()))
+            }
+            automation.waitForIdle(400,3000)
+            tippe(ende)
+            warteAuf("Lager nach diesem Zug · 2")
+            tippe(warteAuf("Weiterplanen"))
+            warteAuf("Zug beenden")
+            assertEquals(vorher,feldX(),1f)
+            tippe(ende)
+            tippe(warteAuf("Trotzdem beenden"))
+            warteAuf("Bert")
+            val frist = SystemClock.uptimeMillis()+5000
+            while (feldX() > vorher-100f) {
+                check(SystemClock.uptimeMillis()<frist) { "Die Kamera ist bei Anna geblieben." }
+                SystemClock.sleep(50)
+            }
+            scenario.onActivity { assertEquals(b,z.aktiverSpieler) }
+            tippe(warteAuf("Zugplan"))
+            tippe(warteAuf("Zug beenden"))
+            warteAuf("Lager nach diesem Zug · 5")
+            tippe(warteAuf("Trotzdem beenden"))
+            warteAuf("Anna")
+            scenario.onActivity { assertEquals(a,z.aktiverSpieler) }
+        }
+    }
+
     @Test
     fun frachterUndBohrinselUeberDieOrtslisteVerbinden() {
         val stand = Kuestenprobe.mitWasseroel(schiff = false)
@@ -146,30 +880,56 @@ class WirtschaftsKameraUiTest {
                 val mitte = (a + b) / 2f
                 tippe(ursprung[0] + mitte.x, ursprung[1] + mitte.y)
             }
-            fun pruefeFarben(vararg farben: Int) {
-                val ende = SystemClock.uptimeMillis() + 8000
+            fun pruefeFahrspuren(hafenGewaehlt: Boolean) {
+                // Das Pfadmaterial korrigiert die Farben vor der Tonwertkorrektur der 3D-Szene.
+                // Nur auf dem Wasser zwischen den projizierten Zielen zählen, fern von Küste und HUD.
+                val ende = SystemClock.uptimeMillis() + 15_000
+                var gold = 0
+                var tuerkis = 0
                 do {
                     SystemClock.sleep(300)
+                    var links = Offset.Zero
+                    var rechts = Offset.Zero
+                    var insel = Offset.Zero
+                    scenario.onActivity {
+                        val hafen = Spielbrett3DInstrumentierung.bauwerkProjektion ?: return@onActivity
+                        links = hafen(KartenOrt.Ecke(west)) ?: return@onActivity
+                        rechts = hafen(KartenOrt.Ecke(ost)) ?: return@onActivity
+                        insel = Spielbrett3DInstrumentierung.feldProjektion?.invoke(Kuestenprobe.wasserOel)
+                            ?: return@onActivity
+                    }
+                    if (insel.y <= rechts.y || links.x >= rechts.x || rechts.x >= insel.x) continue
                     val bild = requireNotNull(automation.takeScreenshot())
-                    val pixel = IntArray(bild.width * bild.height)
-                    bild.getPixels(pixel, 0, bild.width, 0, 0, bild.width, bild.height)
+                    fun anzahl(von: Offset, bis: Offset, rot: IntRange, gruen: IntRange, blau: IntRange): Int {
+                        val wasser = Rect(von.x.toInt(), (rechts.y + (insel.y - rechts.y) * .22f).toInt(),
+                            bis.x.toInt(), insel.y.toInt())
+                        wasser.offset(ursprung[0], ursprung[1])
+                        if (!wasser.intersect(0, 0, bild.width, bild.height)) return 0
+                        val pixel = IntArray(wasser.width() * wasser.height())
+                        bild.getPixels(pixel, 0, wasser.width(), wasser.left, wasser.top, wasser.width(), wasser.height())
+                        return pixel.count {
+                            PixelFarbe.red(it) in rot && PixelFarbe.green(it) in gruen && PixelFarbe.blue(it) in blau
+                        }
+                    }
+                    gold = anzahl(rechts, insel, 220..255, 180..220, 70..115)
+                    tuerkis = anzahl(links, rechts, 80..160, 200..240, 200..245)
                     bild.recycle()
-                    if (farben.all { farbe -> pixel.count { it == farbe } > 100 }) return
+                    if (gold > 100 && (tuerkis > 100) == hafenGewaehlt) return
                 } while (SystemClock.uptimeMillis() < ende)
-                error("Fahrspuren fehlen auf der Karte.")
+                error("Fahrspuren am Hafen (gewählt=$hafenGewaehlt): $gold goldene und $tuerkis türkise Pixel.")
             }
-            val gold = 0xFFFFC45B.toInt()
-            val tuerkis = 0xFF63DDE1.toInt()
-            pruefeFarben(gold)
+            pruefeFahrspuren(hafenGewaehlt = false)
             tippeHafen()
-            pruefeFarben(gold, tuerkis)
+            pruefeFahrspuren(hafenGewaehlt = true)
             tippe(warteAuf("Wirtschaftlich"))
             tippe(warteAuf("Handelsweginfo"))
             warteAuf("Handelsweg wählen")
             tippeHafen()
             warteAuf("2 Frachtrouten am Hafen")
-            tippe(warteAuf("Handelsweginfo"))
-            tippe(warteAuf("Militärisch"))
+            schalteEbenen("Handelsweginfo", "Militärisch")
+            warteAuf("2 Ebenen")
+            warteAuf("2 Frachtrouten am Hafen")
+            schalteEbenen("2 Ebenen", "Wirtschaftlich")
             warteAuf("Militärisch")
             automation.waitForIdle(300, 5000)
             tippeKante(start)
@@ -212,33 +972,33 @@ class WirtschaftsKameraUiTest {
         )
         val empfangen = java.util.concurrent.LinkedBlockingQueue<SpielEreignis>()
         var kamera: BetrachtungsTransformationsStatus? = null
+        var ursprung=Offset.Zero
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {
                 CZBOracleRechnerTheme(darkTheme = false) {
                     Spielmenü(spiel, "", null, {}, {}, {}, modifier = Modifier.fillMaxSize().safeDrawingPadding()) { freiraum ->
                         kamera = LocalPartieKamera.current
                         KartenSpielBildschirm(spiel, { empfangen.add(it) }, {}, {},
+                            modifier=Modifier.onGloballyPositioned { ursprung=it.positionOnScreen() },
                             kompakteZentrale = true, spielrandFreiraum = freiraum)
                     }
                 }
             } }
-            tippe(warteAuf("Wirtschaftlich"))
-            tippe(warteAuf("Militärisch"))
-            warteAuf("Militärisch")
+            schalteEbenen("Wirtschaftlich", "Militärisch")
+            warteAuf("2 Ebenen")
             tippe(warteAuf("Karte", { it.text?.takeIf { text -> text.toString() == "Karte" } }))
             automation.waitForIdle(300, 5000)
-            val ursprung = IntArray(2)
             scenario.onActivity {
-                it.findViewById<View>(android.R.id.content).getLocationOnScreen(ursprung)
                 requireNotNull(kamera).setze(BetrachtungsTransformation(zoom = 2.13f, neigungGrad = 90f, fokusZ = -2f))
             }
             automation.waitForIdle(500, 5000)
             fun tippeKante(kante: KartenKante) {
                 val (a, b) = angrenzendeFelder(kante).map { requireNotNull(projiziereFeld(scenario, it)) }
                 val mitte = (a + b) / 2f
-                tippe(ursprung[0] + mitte.x, ursprung[1] + mitte.y)
+                tippe(ursprung.x + mitte.x, ursprung.y + mitte.y)
             }
             tippeKante(route.weg.last())
+            foto("Panzerauswahl.png")
             tippe(warteAuf("2 Truppen bewegen"))
             warteAuf("Zielkante wählen")
             tippeKante(route.start)
@@ -318,8 +1078,7 @@ class WirtschaftsKameraUiTest {
                 } while (SystemClock.uptimeMillis() < ende)
                 error("Die beiden Spielerfarben und der erwartete Kartenausschnitt sind nicht gemeinsam sichtbar.")
             }
-            tippe(warteAuf("Wirtschaftlich"))
-            tippe(warteAuf("Militärisch"))
+            schalteEbenen("Wirtschaftlich", "Militärisch", "Wirtschaftlich")
             warteAuf("Militärisch")
             foto("Brett.png", BetrachtungsTransformation(zoom = 1.78f, neigungGrad = 48f, azimutGrad = 7f, fokusZ = -2f))
             if (!wlan) {
@@ -333,10 +1092,8 @@ class WirtschaftsKameraUiTest {
             tippe(warteAuf("Karte", { it.text?.takeIf { text -> text.toString() == "Karte" } }))
             automation.waitForIdle(250, 5000)
             foto("Karte.png", BetrachtungsTransformation(zoom = 2.13f, neigungGrad = 90f, fokusZ = -2f))
-            tippe(warteAuf("Militärisch"))
-            tippe(warteAuf("Strategisch"))
-            tippe(warteAuf("Strategisch"))
-            tippe(warteAuf("Wirtschaftlich"))
+            schalteEbenen("Militärisch", "Strategisch", "Wirtschaftlich")
+            schalteEbenen("3 Ebenen", "Strategisch", "Militärisch")
             tippe(warteAuf("Wirtschaftlich"))
             tippe(warteAuf("Handelsweginfo"))
             warteAuf("Handelsweg wählen")
@@ -499,11 +1256,14 @@ class WirtschaftsKameraUiTest {
             pruefeLeiste("Brett")
             tippe(ansichtsTaste)
             tippe(taste("Strategisch"))
+            tippe(taste("Militärisch"))
+            if (!wlan) foto("Kartenebenen.png")
+            tippe(warteAufKarteninhalt("Kartenebenen schließen"))
             taste("Aktionen")
-            val neueTaste = taste("Strategisch")
+            val neueTaste = taste("3 Ebenen")
             assertEquals(ansichtsTaste.centerY(), neueTaste.centerY())
-            tippe(neueTaste)
-            tippe(taste("Wirtschaftlich"))
+            schalteEbenen("3 Ebenen", "Wirtschaftlich", "Strategisch", "Militärisch")
+            schalteEbenen("Grundkarte", "Wirtschaftlich")
             pruefeLeiste("Brett")
             automation.waitForIdle(150, 5000)
             val vorher = feld(-2)
@@ -556,14 +1316,19 @@ class WirtschaftsKameraUiTest {
             assertEquals(-60f, verschiebung.y, 2f)
             zweiFinger(szene, drehung = 21f) { pruefeWinkel(36f) }
             pruefeWinkel(30f)
+            val karteNachGeste = listOf(feld(-2), feld(2))
             tippe(brett)
             taste("345°")
             automation.waitForIdle(250, 5000)
-            assertTrue((feld(-2) - gedreht).getDistance() < 1f)
+            assertTrue((feld(-2) - gedreht).getDistance() > 1f)
             tippe(warteAufKarteninhalt("Brett um 15° nach rechts drehen"))
             taste("0°")
             automation.waitForIdle(250, 5000)
-            assertTrue((feld(-2) - vorher).getDistance() < 1f)
+            assertTrue((feld(-2) - vorher).getDistance() > 1f)
+            tippe(karte)
+            pruefeWinkel(30f)
+            assertTrue((feld(-2) - karteNachGeste[0]).getDistance() < 1f)
+            assertTrue((feld(2) - karteNachGeste[1]).getDistance() < 1f)
         }
     }
 
@@ -732,8 +1497,7 @@ class WirtschaftsKameraUiTest {
             automation.waitForIdle(400, 5000)
             assertEquals(2, uebernommen.get())
             scenario.onActivity { assertTrue(bau.auftraege.isEmpty() && !bau.offen) }
-            tippe(taste("Wirtschaftlich"))
-            tippe(taste("Strategisch"))
+            schalteEbenen("Wirtschaftlich", "Strategisch", "Wirtschaftlich")
             warteAuf("Strategisch")
             foto("Strategisch")
         }
@@ -847,7 +1611,7 @@ class WirtschaftsKameraUiTest {
                     }
                 }
             } }
-            warteAufKarteninhalt("1 Anleihe")
+            requireNotNull(projiziereFeld(scenario, feld))
             val ort = KartenOrt.Feld(feld)
             val spielfeld = IntArray(2)
             val ansicht = Rect()
@@ -860,6 +1624,9 @@ class WirtschaftsKameraUiTest {
             }
             val mitte = requireNotNull(bankPixel)
             fun tippeBank() = tippe(spielfeld[0] + mitte.x, spielfeld[1] + mitte.y)
+            assertTrue(suche(automation.rootInActiveWindow, "1 Anleihe") { it.contentDescription } == null)
+            tippeBank()
+            warteAufKarteninhalt("1 Anleihe")
             de.teutonstudio.zentralbank.bankTestbild(if (wlan) "bank-draufsicht" else "bank-mit-tafel")
             tippeBank()
             warteBisKarteAusAnsicht(scenario, ort, ansicht, spielfeld)
@@ -881,6 +1648,11 @@ class WirtschaftsKameraUiTest {
                 warteAuf("Sondervermögen in Mark")
                 warteAuf("Unvermögen")
                 warteAuf("Tilgung")
+                if (suche(automation.rootInActiveWindow, "Neuverschuldung") { it.text } == null) {
+                    var bereich = suche(automation.rootInActiveWindow, "Tilgung") { it.text }
+                    while (bereich != null && !bereich.isScrollable) bereich = bereich.parent
+                    bereich?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                }
                 warteAuf("Neuverschuldung")
                 de.teutonstudio.zentralbank.bankTestbild("bankregeln")
             }
@@ -910,11 +1682,9 @@ class WirtschaftsKameraUiTest {
                         beiAnleihenregisterOeffnen = { registerAufrufe.incrementAndGet() })
                 }
             } }
-            val bestand = warteAufKarteninhalt("8 Anleihen")
-            val rundenzinsen = warteAufKarteninhalt("Rundenzinsen: 12,34 ℳ")
-            assertEquals(bestand, rundenzinsen)
-            tippe(rundenzinsen)
-
+            warteAuf("Wirtschaftlich")
+            requireNotNull(projiziereFeld(scenario, feld))
+            assertTrue(suche(automation.rootInActiveWindow, "8 Anleihen") { it.contentDescription } == null)
             val spielfeld = IntArray(2)
             val ansicht = Rect()
             scenario.onActivity {
@@ -922,21 +1692,18 @@ class WirtschaftsKameraUiTest {
                 inhalt.getLocationOnScreen(spielfeld)
                 ansicht.set(spielfeld[0], spielfeld[1], spielfeld[0] + inhalt.width, spielfeld[1] + inhalt.height)
             }
-            fun bankKarte(passt: (Rect) -> Boolean = { true }) =
-                warteAuf("bank-anleihen", { it.viewIdResourceName }, passt)
-            fun pruefeAnker(karte: Rect, anker: Offset) {
-                assertEquals(spielfeld[0] + anker.x, karte.exactCenterX(), 2f)
-                assertEquals(spielfeld[1] + anker.y, karte.bottom.toFloat(), 2f)
+            fun tippeBank() {
+                var bankMitte = Offset.Zero
+                scenario.onActivity {
+                    val punkt = requireNotNull(Spielbrett3DInstrumentierung.bauwerkProjektion?.invoke(ort))
+                    bankMitte = punkt
+                }
+                tippe(spielfeld[0] + bankMitte.x, spielfeld[1] + bankMitte.y)
             }
-            fun bankKarteAmAnker(anker: Offset) = bankKarte { karte ->
-                abs(spielfeld[0] + anker.x - karte.exactCenterX()) <= 2f &&
-                    abs(spielfeld[1] + anker.y - karte.bottom) <= 2f
-            }
-
-            val anker = warteAufProjektion(scenario, ort)
-            pruefeAnker(bankKarte(), anker)
-            val vorZug = warteAufWeltkarte(scenario, ort)
-
+            tippeBank()
+            val bestand = warteAufKarteninhalt("8 Anleihen")
+            assertEquals(bestand, warteAufKarteninhalt("Rundenzinsen: 12,34 ℳ"))
+            tippe(bestand)
             scenario.onActivity {
                 val bank = modell.feldObjekte.single()
                 modell = modell.copy(feldObjekte = listOf(bank.copy(typ = bank.typ.copy(
@@ -944,73 +1711,26 @@ class WirtschaftsKameraUiTest {
                     modellAsset = SpielbrettModellAsset.GESCHAEFTSBANK_VIELE_ANLEIHEN,
                 ))))
             }
-            warteAufKarteninhalt("80 Anleihen")
-            val weltkarte = warteAufWeltkarte(scenario, ort)
-            assertEquals(vorZug.breite, weltkarte.breite, 0.0001f)
-            assertEquals(vorZug.hoehe, weltkarte.hoehe, 0.0001f)
-            val ankerNachZug = warteAufProjektion(scenario, ort)
-            val karteNachZug = bankKarteAmAnker(ankerNachZug)
-
-            val blickVorZoom = kamera.transformation
-            pinchMitDrift(ansicht, auseinanderziehen = true)
-            scenario.onActivity {
-                assertTrue("Die Spreizgeste vergrößert die Brettansicht", kamera.zoom > blickVorZoom.zoom * 1.15f)
-                assertTrue("Die versetzte Spreizgeste dreht auch die Kamera",
-                    abs(kamera.azimutGrad - blickVorZoom.azimutGrad) > 1f ||
-                        abs(kamera.neigungGrad - blickVorZoom.neigungGrad) > 1f)
-            }
-            val ankerNachZoom = warteAufProjektion(scenario, ort) { (it - ankerNachZug).getDistance() > 5f }
-            val karteNachZoom = bankKarteAmAnker(ankerNachZoom)
-            assertTrue("Die nähere Tafel erscheint breiter", karteNachZoom.width() > karteNachZug.width())
-            assertTrue("Die nähere Tafel erscheint höher", karteNachZoom.height() > karteNachZug.height())
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
-
-            val zoomVorVerkleinern = kamera.zoom
-            pinchMitDrift(ansicht, auseinanderziehen = false)
-            scenario.onActivity { assertTrue(kamera.zoom < zoomVorVerkleinern * 0.9f) }
-            val ankerNachVerkleinern = warteAufProjektion(scenario, ort) { (it - ankerNachZoom).getDistance() > 5f }
-            val karteNachVerkleinern = bankKarteAmAnker(ankerNachVerkleinern)
-            assertTrue("Die entferntere Tafel erscheint schmaler", karteNachVerkleinern.width() < karteNachZoom.width())
-            assertTrue("Die entferntere Tafel erscheint niedriger", karteNachVerkleinern.height() < karteNachZoom.height())
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
-
-            scenario.onActivity { kamera.verschiebeInEbene(0.65f, 0.3f) }
-            val ankerNachVerschieben = warteAufProjektion(scenario, ort) { (it - ankerNachVerkleinern).getDistance() > 5f }
-            pruefeAnker(bankKarteAmAnker(ankerNachVerschieben), ankerNachVerschieben)
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
-
-            scenario.onActivity { kamera.dreheUmFokus(36f, 0f) }
-            val ankerNachDrehung = warteAufProjektion(scenario, ort) { (it - ankerNachVerschieben).getDistance() > 2f }
-            pruefeAnker(bankKarteAmAnker(ankerNachDrehung), ankerNachDrehung)
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
-
+            val aktualisiert = warteAufKarteninhalt("80 Anleihen")
+            val anker = warteAufProjektion(scenario, ort)
             val blick = kamera.transformation
+            scenario.onActivity {
+                kamera.setze(blick.copy(zoom = 1.65f, azimutGrad = 100f, neigungGrad = 48f, fokusX = 0.6f))
+            }
+            warteAufProjektion(scenario, ort) { (it - anker).getDistance() > 5f }
+            val versetzt = warteAufKarteninhalt("80 Anleihen") { it != aktualisiert }
+            assertEquals(bestand.width(), versetzt.width())
+            assertEquals(bestand.height(), versetzt.height())
             scenario.onActivity { kamera.verschiebeInEbene(30f, 0f) }
             warteBisKarteAusAnsicht(scenario, ort, ansicht, spielfeld)
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
             scenario.onActivity { kamera.setze(blick) }
-            bankKarteAmAnker(ankerNachDrehung)
-
-            var letzterAnker = ankerNachDrehung
-            repeat(10) { index ->
-                scenario.onActivity {
-                    kamera.setze(blick.copy(
-                        zoom = if (index % 2 == 0) 4.5f else 0.6f,
-                        fokusX = if (index % 2 == 0) dreieck.mittelpunkt.x else dreieck.mittelpunkt.x + 1.6f,
-                    ))
-                }
-                letzterAnker = warteAufProjektion(scenario, ort) { (it - letzterAnker).getDistance() > 5f }
-                pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
-            }
-            scenario.onActivity { kamera.setze(blick) }
-
-            tippe(warteAuf("Wirtschaftlich"))
-            tippe(warteAuf("Militärisch"))
             warteAufKarteninhalt("80 Anleihen")
-            val punkt = requireNotNull(projiziereFeld(scenario, feld))
-            tippe(spielfeld[0] + punkt.x, spielfeld[1] + punkt.y)
+
+            schalteEbenen("Wirtschaftlich", "Militärisch", "Wirtschaftlich")
+            warteAufKarteninhalt("80 Anleihen")
+            tippeBank()
             warteBisKarteAusAnsicht(scenario, ort, ansicht, spielfeld)
-            tippe(spielfeld[0] + punkt.x, spielfeld[1] + punkt.y)
+            tippeBank()
             warteAufKarteninhalt("80 Anleihen")
             assertEquals(1, registerAufrufe.get())
             assertTrue(suche(automation.rootInActiveWindow, "Rohstoffkosten") { it.contentDescription } == null)
@@ -1035,10 +1755,10 @@ class WirtschaftsKameraUiTest {
         val ebene = DreieckTyp("Ebene", Color.Green, modellAsset = SpielbrettModellAsset.SPIEL_GELAENDE_EBENE)
         val modell = Spielbrett3DModell(hexagon, auflagen = felder.map { DreieckAuflage(it.position, ebene) },
             feldObjekte = vorkommen, zeigeWasserFlaeche = true)
-        val bild = AtomicReference<Pair<KartenAnsicht, Int>>()
-        fun warteAufBild(ansicht: KartenAnsicht, schritt: Int) {
+        val bild = AtomicReference<Pair<KartenEbenen, Int>>()
+        fun warteAufBild(ebenen: KartenEbenen, schritt: Int) {
             // Öl wird als gemeinsame Fläche gezeichnet. Die übrigen 36 Vorkommen sind GLBs.
-            val erwartet = ansicht to (if (ansicht == KartenAnsicht.STRATEGISCH) 36 else 0)
+            val erwartet = ebenen to (if (KartenAnsicht.STRATEGISCH in ebenen.aktiv) 36 else 0)
             val ende = SystemClock.uptimeMillis() + 20_000
             while (bild.get() != erwartet && SystemClock.uptimeMillis() < ende) SystemClock.sleep(30)
             assertEquals("Kartenbild nach Wechsel $schritt", erwartet, bild.get())
@@ -1054,16 +1774,21 @@ class WirtschaftsKameraUiTest {
                         }
                     }
                 }
-                val folge = listOf(KartenAnsicht.STRATEGISCH, KartenAnsicht.MILITAERISCH, KartenAnsicht.WIRTSCHAFTLICH)
-                var aktuell = KartenAnsicht.WIRTSCHAFTLICH
+                // Alle acht Kombinationen in einer geöffneten Leiste, einschließlich der Grundkarte.
+                val folge = listOf(KartenAnsicht.STRATEGISCH, KartenAnsicht.MILITAERISCH,
+                    KartenAnsicht.STRATEGISCH, KartenAnsicht.WIRTSCHAFTLICH)
+                var aktuell = KartenEbenen()
                 warteAufBild(aktuell, 0)
+                tippe(warteAuf(aktuell.titel))
+                warteAufKarteninhalt("Kartenebenen schließen")
                 repeat(50) { index ->
                     val ziel = folge[index % folge.size]
-                    tippe(warteAuf(aktuell.titel))
                     tippe(warteAuf(ziel.titel))
-                    warteAufBild(ziel, index + 1)
-                    aktuell = ziel
+                    aktuell = aktuell.umschalten(ziel)
+                    warteAufBild(aktuell, index + 1)
                 }
+                tippe(warteAufKarteninhalt("Kartenebenen schließen"))
+                warteAuf(aktuell.titel)
                 scenario.onActivity { assertFalse(it.isFinishing) }
             } finally {
                 scenario.onActivity { Spielbrett3DInstrumentierung.beiKartenbild = null }
@@ -1084,8 +1809,9 @@ class WirtschaftsKameraUiTest {
             station, SpielObjektTyp("Hauptbahnhof", Color.Green, SpielObjektForm.HAUPTBAHNHOF, spieler = spieler),
         )), feldObjekte = listOf(FeldObjektAuflage(
             dreieck.position,
-            SpielObjektTyp("Stahlfabrik", Color.Green, SpielObjektForm.ABBAUEINHEIT, infos = listOf(
-                SpielObjektInfoEintrag("Gebäude", "Stahlfabrik"),
+            SpielObjektTyp("Stahlwerk", Color.Green, SpielObjektForm.ABBAUEINHEIT, infos = listOf(
+                SpielObjektInfoEintrag("Gebäude", "Stahlwerk"),
+                SpielObjektInfoEintrag("Produktion", "2 Läufe"),
                 SpielObjektInfoEintrag("Kosten", "3 × Bretter", mapOf(Rohstoff.BRETTER to 3)),
             ), spieler = spieler),
         )))
@@ -1117,7 +1843,7 @@ class WirtschaftsKameraUiTest {
             val stationsmitte = requireNotNull(stationPixel)
             tippe(spielfeld[0] + stationsmitte.x, spielfeld[1] + stationsmitte.y)
             warteAufKarteninhalt("Hauptbahnhof")
-            scenario.onActivity { assertEquals(null, Spielbrett3DInstrumentierung.weltkartenGeometrie?.invoke(ort)) }
+            scenario.onActivity { assertEquals(null, Spielbrett3DInstrumentierung.wirtschaftsProjektion?.invoke(ort)) }
             val ziel = requireNotNull(projiziereFeld(scenario, feld))
             tippe(spielfeld[0] + ziel.x, spielfeld[1] + ziel.y)
             val kosten = "Rohstoffkosten: 3 × Bretter"
@@ -1130,31 +1856,29 @@ class WirtschaftsKameraUiTest {
             warteAuf("Ausgangspunkt des Aufbaus")
             tippe(warteAuf("Schließen"))
             val anker = warteAufProjektion(scenario, ort)
-            assertEquals(spielfeld[1] + anker.y, vorher.bottom.toFloat(), 2f)
-            val weltkarte = warteAufWeltkarte(scenario, ort)
             scenario.onActivity {
                 kamera.setze(kamera.transformation.copy(zoom = 2.15f, fokusX = dreieck.mittelpunkt.x + 1.2f, azimutGrad = 39f))
             }
-            val danach = warteAufProjektion(scenario, ort) { (it - anker).getDistance() > 5f }
+            warteAufProjektion(scenario, ort) { (it - anker).getDistance() > 5f }
             val versetzt = warteAufKarteninhalt(kosten) { it != vorher }
-            assertEquals(spielfeld[1] + danach.y, versetzt.bottom.toFloat(), 2f)
-            pruefeWeltgeometrie(weltkarte, warteAufWeltkarte(scenario, ort))
+            assertEquals(vorher.width(), versetzt.width())
+            assertEquals(vorher.height(), versetzt.height())
             scenario.onActivity {
                 val mehrErtrag = Rohstoff.entries.associateWith { 9876 }
                 wirtschaft = WirtschaftsBeobachtung(WirtschaftsStand(listOf(zone.copy(
                     gebaeude = zone.gebaeude.map { it.copy(plus = mehrErtrag) },
                 )), emptyMap()))
             }
-            warteAufKarteninhalt("Ertrag · 9876")
-            val mehrZeilen = warteAufWeltkarte(scenario, ort)
-            assertEquals(weltkarte.breite, mehrZeilen.breite, 0.0001f)
-            assertTrue(mehrZeilen.hoehe > weltkarte.hoehe)
-            tippe(warteAuf("Wirtschaftlich"))
-            tippe(warteAuf("Strategisch"))
-            warteAuf("Stahlfabrik")
+            val mehrZeilen = warteAufKarteninhalt("Ertrag · 9876")
+            assertEquals(versetzt.width(), mehrZeilen.width())
+            assertEquals(versetzt.height(), mehrZeilen.height())
+            schalteEbenen("Wirtschaftlich", "Strategisch")
+            warteAuf("Produktion")
+            warteAufKarteninhalt(kosten)
+            schalteEbenen("2 Ebenen", "Wirtschaftlich")
+            warteAuf("Produktion")
             assertTrue(suche(automation.rootInActiveWindow, kosten) { it.contentDescription } == null)
-            tippe(warteAuf("Strategisch"))
-            tippe(warteAuf("Militärisch"))
+            schalteEbenen("Strategisch", "Militärisch", "Strategisch")
             warteAuf("Militärisch")
         }
     }
@@ -1195,7 +1919,7 @@ class WirtschaftsKameraUiTest {
                 kamera.setze(kamera.transformation.copy(zoom = 1.65f, azimutGrad = 100f, neigungGrad = 48f))
             }
             warteAufProjektion(scenario, ort) { (it - vorher).getDistance() > 2f }
-            tippe(warteAufKarteninhalt("Hauptbahnhof"))
+            tippe(warteAufKarteninhalt("Hauptbahnhof\n"))
             warteAuf("Hauptbahnhof · Abrechnung")
             warteAuf("Zonensaldo")
             warteAufKarteninhalt("Zonensaldo · Ertrag · 6 Kohle")
@@ -1233,25 +1957,6 @@ class WirtschaftsKameraUiTest {
         throw AssertionError("Die Kamera liefert keine passende Kartenprojektion. Letzte Position $position")
     }
 
-    private fun warteAufWeltkarte(scenario: ActivityScenario<MainActivity>, ort: KartenOrt): WeltkartenGeometrie {
-        val ende = SystemClock.uptimeMillis() + 10_000
-        while (SystemClock.uptimeMillis() < ende) {
-            var geometrie: WeltkartenGeometrie? = null
-            scenario.onActivity { geometrie = Spielbrett3DInstrumentierung.weltkartenGeometrie?.invoke(ort) }
-            geometrie?.let { return it }
-            SystemClock.sleep(100)
-        }
-        throw AssertionError("Für $ort fehlt eine Tafel in der 3D-Szene.")
-    }
-
-    private fun pruefeWeltgeometrie(erwartet: WeltkartenGeometrie, aktuell: WeltkartenGeometrie) {
-        assertEquals(erwartet.position.x, aktuell.position.x, 0.0001f)
-        assertEquals(erwartet.position.y, aktuell.position.y, 0.0001f)
-        assertEquals(erwartet.position.z, aktuell.position.z, 0.0001f)
-        assertEquals(erwartet.breite, aktuell.breite, 0.0001f)
-        assertEquals(erwartet.hoehe, aktuell.hoehe, 0.0001f)
-    }
-
     private fun warteBisKarteAusAnsicht(
         scenario: ActivityScenario<MainActivity>,
         ort: KartenOrt,
@@ -1265,11 +1970,18 @@ class WirtschaftsKameraUiTest {
             val liegtImBild = anker?.let {
                 ansicht.contains((spielfeld[0] + it.x).toInt(), (spielfeld[1] + it.y).toInt())
             } == true
-            val karteSichtbar = suche(automation.rootInActiveWindow, "bank-anleihen") { it.viewIdResourceName } != null
+            val karteSichtbar = suche(automation.rootInActiveWindow, "Rundenzinsen:") { it.contentDescription } != null
             if (!liegtImBild && !karteSichtbar) return
             SystemClock.sleep(100)
         }
         throw AssertionError("Die Banktafel ist weiterhin sichtbar.")
+    }
+
+    private fun schalteEbenen(titel: String, vararg ebenen: String) {
+        tippe(warteAuf(titel, { it.text?.takeIf { text -> text.toString() == titel } }))
+        warteAufKarteninhalt("Kartenebenen schließen")
+        for (ebene in ebenen) tippe(warteAuf(ebene))
+        tippe(warteAufKarteninhalt("Kartenebenen schließen"))
     }
 
     private fun warteAuf(text: String): Rect = warteAuf(text, { it.text })

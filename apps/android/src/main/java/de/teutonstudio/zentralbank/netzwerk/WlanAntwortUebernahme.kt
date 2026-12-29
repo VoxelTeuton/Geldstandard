@@ -20,10 +20,11 @@ internal fun WlanMehrspielerZustand.antwortenUebernehmen(
     val aktionen = erlaubteAktionen?.takeIf { it.revision >= neueAktionen.revision } ?: neueAktionen
     val bereich = arbeitsbereich?.takeIf { it.revision >= neuerArbeitsbereich.revision } ?: neuerArbeitsbereich
     if (sicht === beobachtung && aktionen === erlaubteAktionen && bereich === arbeitsbereich) {
-        return if (fehler != null && neueBeobachtung.revision == sicht.revision && neueAktionen.revision == aktionen.revision)
-            copy(fehler = null) else this
+        return if ((fehler != null || zugVeraltet) && neueBeobachtung.revision == sicht.revision && neueAktionen.revision == aktionen.revision)
+            copy(fehler = null, zugVeraltet = false) else this
     }
-    return copy(beobachtung = sicht, erlaubteAktionen = aktionen, arbeitsbereich = bereich, fehler = null)
+    return copy(beobachtung = sicht, erlaubteAktionen = aktionen, arbeitsbereich = bereich, fehler = null,
+        zugVeraltet = zugVeraltet && neueBeobachtung.revision < sicht.revision)
 }
 
 internal fun WlanMehrspielerZustand.arbeitsbereichUebernehmen(

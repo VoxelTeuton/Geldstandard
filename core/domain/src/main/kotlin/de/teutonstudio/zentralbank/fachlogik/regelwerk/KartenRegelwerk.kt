@@ -15,6 +15,7 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.ErreichbarkeitsAuswertun
 import de.teutonstudio.zentralbank.fachlogik.modell.AnlagenZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauwerkZustand
 import de.teutonstudio.zentralbank.fachlogik.modell.BauteilTyp
+import de.teutonstudio.zentralbank.fachlogik.start.VorlagenKarten
 import de.teutonstudio.zentralbank.fachlogik.modell.EckBelegung
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.fachlogik.modell.FeldAnlage
@@ -1056,7 +1057,7 @@ internal object KartenRegelwerk {
         val freieWirtschaft = bauteil.art == de.teutonstudio.zentralbank.fachlogik.modell.BauteilArt.WIRTSCHAFTSREGION &&
             zustand.rundeNullFreieWirtschaftseinheiten.getOrDefault(spieler, 0) > 0
         require(freieWirtschaft || (restbestand[spieler]?.getOrDefault(bauteil, 0) ?: 0) > 0) {
-            "Für ${bauteil.name.lowercase().replace('_', ' ')} ist keine weitere Startplatzierung vorgesehen."
+            "Für ${VorlagenKarten.fuer(bauteil).titel} ist keine weitere Startplatzierung vorgesehen."
         }
     }
 
@@ -1144,7 +1145,7 @@ internal object KartenRegelwerk {
             val bisher = bestand.bauteile.getOrDefault(bauteil, 0)
             val neu = bisher + delta
             require(neu >= 0) {
-                "Der Bauteilbestand ${bauteil.name.lowercase().replace('_', ' ')} darf nicht negativ werden."
+                "Der Bauteilbestand ${VorlagenKarten.fuer(bauteil).titel} darf nicht negativ werden."
             }
             val bauteile = bestand.bauteile.toMutableMap()
             if (neu == 0) bauteile.remove(bauteil) else bauteile[bauteil] = neu

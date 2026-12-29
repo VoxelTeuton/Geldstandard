@@ -12,9 +12,11 @@ object SpielRegelwerk {
         ausgang: SpielZustand,
         ereignis: SpielEreignis,
     ): Result<SpielZustand> = runCatching {
+        if (ausgang.kapitel != null) return@runCatching de.teutonstudio.zentralbank.fachlogik.kapitel.KapitelRegeln.anwenden(ausgang, ereignis)
         val zustand = LagerRegelwerk.initialisiere(ausgang)
         ZugRegelwerk.pruefeFreigabe(zustand, ereignis)
         val neu = when (ereignis) {
+            is SpielEreignis.KapitelGebucht -> error("Keine Kapitelpartie.")
             is SpielEreignis.AlleinspielBegonnen -> PartieRegelwerk.alleinWeiterspielen(zustand, ereignis.gleitendeInflation)
             SpielEreignis.SeewegeAktualisiert -> zustand.aktualisiereFrachtrouten()
             SpielEreignis.EinzelzugAktiviert -> Einzelzug.aktivieren(zustand)

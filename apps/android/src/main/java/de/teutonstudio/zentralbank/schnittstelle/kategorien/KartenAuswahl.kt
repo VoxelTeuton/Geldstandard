@@ -13,26 +13,39 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.daten.karten.KartenAblage
 import de.teutonstudio.zentralbank.daten.karten.KartenEintrag
 import de.teutonstudio.zentralbank.daten.karten.KartenQuelle
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelvorschau
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import de.teutonstudio.zentralbank.spielbrett.KartenEditorDialog
-import de.teutonstudio.zentralbank.spielbrett.Spielbrett3D
+import de.teutonstudio.zentralbank.spielbrett.KartenNeuanlage
+import de.teutonstudio.zentralbank.spielbrett.BetrachtungsTransformation
+import de.teutonstudio.zentralbank.spielbrett.Spielbrett3DModell
+import de.teutonstudio.zentralbank.spielbrett.SpielbrettVorschau
 import de.teutonstudio.zentralbank.spielbrett.zu3DModell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun KartenAuswahl(
@@ -45,6 +58,7 @@ fun KartenAuswahl(
     var eintraege by remember { mutableStateOf<List<KartenEintrag>>(emptyList()) }
     var wirdGeladen by remember { mutableStateOf(true) }
     var fehlermeldung by remember { mutableStateOf<String?>(null) }
+    var neuanlage by remember { mutableStateOf(false) }
     var editorEintrag by remember { mutableStateOf<KartenEintrag?>(null) }
 
     LaunchedEffect(ablage, wirdGeladen) {
@@ -81,13 +95,7 @@ fun KartenAuswahl(
             }
             Button(
                 onClick = {
-                    editorEintrag = KartenEintrag(
-                        vorlage = KartenVorlage(
-                            id = "neuer-entwurf",
-                            name = "Neue Karte",
-                        ),
-                        quelle = KartenQuelle.EIGENE_KARTE,
-                    )
+                    neuanlage = true
                 },
             ) {
                 Text("Neue Karte bauen")
@@ -142,6 +150,10 @@ fun KartenAuswahl(
         }
     }
 
+    if (neuanlage) KartenNeuanlage("Neue Karte", { neuanlage = false }) {
+        neuanlage = false
+        editorEintrag = KartenEintrag(it, KartenQuelle.EIGENE_KARTE)
+    }
     editorEintrag?.let { eintrag ->
         KartenEditorDialog(
             ausgangsvorlage = eintrag.vorlage,
@@ -170,6 +182,7 @@ private fun KartenListe(
         ausgewaehlteId = ausgewaehlteKarte?.id,
         beiAuswahl = { beiAuswahl(it.vorlage) },
         modifier = modifier,
+        mitKategorien = true,
     )
 }
 
@@ -204,11 +217,49 @@ private fun KartenVorschau(
                     Text("Kopie bearbeiten")
                 }
             }
-            Spielbrett3D(
-                modell = remember(karte) { karte.zu3DModell() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                statischeVorschau = true,
-            )
+            Startvorschau(karte, Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+internal fun Startvorschau(karte: KartenVorlage, modifier: Modifier = Modifier) = key(karte.id) {
+    val modell by produceState<Spielbrett3DModell?>(null, karte) {
+        value = withContext(Dispatchers.Default) { karte.kapitelvorschau().zu3DModell() }
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val brett = modell
+        if (brett == null) {
+            CircularProgressIndicator()
+        } else if (!karte.hexagon.kugel) {
+            SpielbrettVorschau(brett, BetrachtungsTransformation(), Modifier.fillMaxSize())
+        } else {
+            var ansicht by rememberSaveable { mutableIntStateOf(0) }
+            var sued by rememberSaveable { mutableStateOf(false) }
+            val haelfte = if (sued) "Südhalbkugel" else "Nordhalbkugel"
+            val blick = BetrachtungsTransformation(fokusX = ansicht * 60f, fokusZ = if (sued) -59f else 15f)
+            SpielbrettVorschau(brett, blick, Modifier.fillMaxSize().semantics {
+                contentDescription = "Planetenvorschau ${karte.name}, $haelfte, Ansicht ${ansicht + 1} von 6"
+            })
+            for (west in listOf(true, false)) {
+                FilledTonalIconButton(
+                    onClick = { ansicht = (ansicht + if (west) -1 else 1).mod(6) },
+                    modifier = Modifier.align(if (west) Alignment.CenterStart else Alignment.CenterEnd)
+                        .semantics {
+                            contentDescription = if (west) "Blick nach Westen" else "Blick nach Osten"
+                        },
+                ) {
+                    Text(if (west) "‹" else "›", style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+            FilledTonalIconButton(
+                onClick = { sued = !sued },
+                modifier = Modifier.align(Alignment.BottomEnd).semantics {
+                    contentDescription = if (sued) "Nordhalbkugel zeigen" else "Südhalbkugel zeigen"
+                },
+            ) {
+                Text(if (sued) "N ↑" else "S ↓")
+            }
         }
     }
 }

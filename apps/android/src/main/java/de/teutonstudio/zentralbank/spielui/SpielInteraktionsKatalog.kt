@@ -30,6 +30,7 @@ object SpielInteraktionsKatalog {
      * einen Compilerfehler, bis seine Benutzerinteraktion bewusst entschieden ist.
      */
     fun zuordnen(aktion: SpielAktion): SpielInteraktion = when (aktion) {
+        is SpielAktion.Kapitel -> global(aktion, aktion.auftrag.vorgang.name.lowercase())
         is SpielAktion.LagerAktion.Verlagern -> ort(aktion, aktion.von, "Lagerbestand verlagern")
         is SpielAktion.LagerAktion.UeberschussBehandeln -> global(aktion, "Lagerüberschuss zuordnen")
         is SpielAktion.LagerAktion.Pluendern -> ort(aktion, aktion.lager, "Lager plündern")

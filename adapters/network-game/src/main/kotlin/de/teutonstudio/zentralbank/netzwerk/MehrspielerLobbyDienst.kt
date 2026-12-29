@@ -1,5 +1,7 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelStart
+import de.teutonstudio.zentralbank.fachlogik.kapitel.kapitelvorschau
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielDienst
 import de.teutonstudio.zentralbank.fachlogik.modell.Basispunkte
@@ -24,6 +26,8 @@ import de.teutonstudio.zentralbank.protokoll.LobbySitzungDto
 import de.teutonstudio.zentralbank.protokoll.LobbySpielerAendernDto
 import de.teutonstudio.zentralbank.protokoll.LobbySpielerDto
 import de.teutonstudio.zentralbank.protokoll.LobbySpielerRegistrierenDto
+import de.teutonstudio.zentralbank.fachlogik.modell.BotProfil
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
@@ -52,6 +56,7 @@ class MehrspielerLobbyDienst(
         val passwortHash: String,
         var bereit: Boolean = false,
         var verbunden: Boolean = true,
+        val botProfil: BotProfil? = null,
     )
 
     private data class Lobby(
@@ -63,6 +68,7 @@ class MehrspielerLobbyDienst(
         var status: Status = Status.OFFEN,
         var spielId: Long? = null,
         val sperre: Mutex = Mutex(),
+        @Volatile var ansicht: LobbyDto? = null,
     )
 
     private data class LobbySitzung(val lobbyId: String, val spielerId: SpielerId)
@@ -81,15 +87,46 @@ class MehrspielerLobbyDienst(
             hostToken = neuesToken(),
             konfiguration = anfrage.konfiguration.normalisiert(),
         )
+        lobby.aktualisieren()
         lobbys[lobby.id] = lobby
         return LobbyErstelltDto(
             lobbyId = lobby.id,
             hostToken = lobby.hostToken,
-            lobby = lobby.zuDto(),
+            lobby = lesen(lobby.id),
         )
     }
 
-    fun lesen(lobbyId: String): LobbyDto = lobby(lobbyId).zuDto()
+    fun lesen(lobbyId: String): LobbyDto = requireNotNull(lobby(lobbyId).ansicht)
+
+    suspend fun botHinzufuegen(lobbyId: String, hostToken: String, profil: BotProfil): LobbyDto =
+        botsAendern(lobbyId, hostToken) { lobby ->
+            require(lobby.spieler.size < lobby.konfiguration.maximaleSpieler) { "Die Lobby ist voll." }
+            val farbe = SpielerFarbe.entries.last { farbe -> lobby.spieler.none { it.farbe == farbe } }
+            val name = (1..MAXIMALE_SPIELER).map { "Bot $it" }
+                .first { name -> lobby.spieler.none { it.name.equals(name, ignoreCase = true) } }
+            lobby.spieler += LobbySpieler(
+                SpielerId(UUID.randomUUID().toString()), name, farbe, passwortHash = "",
+                bereit = true, verbunden = false, botProfil = profil,
+            )
+        }
+
+    suspend fun botEntfernen(lobbyId: String, hostToken: String, id: String): LobbyDto =
+        botsAendern(lobbyId, hostToken) { lobby ->
+            require(lobby.spieler.removeAll { it.id.wert == id && it.botProfil != null }) {
+                "Nur ein Bot kann entfernt werden."
+            }
+        }
+
+    private suspend fun botsAendern(lobbyId: String, hostToken: String, aendern: (Lobby) -> Unit): LobbyDto {
+        pruefeHost(lobbyId, hostToken)
+        val lobby = lobby(lobbyId)
+        return lobby.sperre.withLock {
+            check(lobby.status == Status.OFFEN) { "Die Lobby wurde bereits gestartet." }
+            aendern(lobby)
+            lobby.revision++
+            lobby.aktualisieren()
+        }
+    }
 
     suspend fun spielerRegistrieren(
         lobbyId: String,
@@ -111,6 +148,7 @@ class MehrspielerLobbyDienst(
                 it.name.equals(name, ignoreCase = true)
             }
             if (vorhandenerSpieler != null) {
+                require(vorhandenerSpieler.botProfil == null) { "Dieser Name gehört einem Bot." }
                 val eingabeHash = hasheSpielerPasswort(anfrage.passwort)
                 if (!MessageDigestHelper.gleich(vorhandenerSpieler.passwortHash, eingabeHash)) {
                     throw UngueltigeSpielerAnmeldung()
@@ -167,7 +205,7 @@ class MehrspielerLobbyDienst(
             }
             anfrage.bereit?.let { spieler.bereit = it }
             lobby.revision++
-            lobby.zuDto()
+            lobby.aktualisieren()
         }
     }
 
@@ -185,9 +223,9 @@ class MehrspielerLobbyDienst(
                 "Die maximale Spielerzahl liegt unter der Zahl bereits beigetretener Spieler."
             }
             lobby.konfiguration = konfiguration.normalisiert()
-            lobby.spieler.forEach { it.bereit = false }
+            lobby.spieler.forEach { it.bereit = it.botProfil != null }
             lobby.revision++
-            lobby.zuDto()
+            lobby.aktualisieren()
         }
     }
 
@@ -199,6 +237,7 @@ class MehrspielerLobbyDienst(
             require(lobby.spieler.size >= MINDEST_SPIELER) {
                 "Mindestens $MINDEST_SPIELER Spieler müssen der Lobby beigetreten sein."
             }
+            require(lobby.spieler.any { it.botProfil == null }) { "Ein menschlicher Spieler ist erforderlich." }
             require(lobby.spieler.all { it.bereit }) { "Alle Spieler müssen bereit sein." }
 
             val spielId = freieSpielId()
@@ -217,6 +256,8 @@ class MehrspielerLobbyDienst(
                         geldkonto = Geld.cent(konfiguration.startGuthabenCent),
                         bauteile = startBauteile,
                         spielstil = SpielerStil.VORSICHTIG,
+                        steuerung = if (lobbySpieler.botProfil == null) SpielerSteuerung.MENSCH else SpielerSteuerung.BOT,
+                        botProfil = lobbySpieler.botProfil ?: BotProfil.VORSICHTIG,
                     )
                 },
                 karte = konfiguration.karte.alsSpielkarte("spiel-$spielId"),
@@ -240,15 +281,16 @@ class MehrspielerLobbyDienst(
                     inflationsRunden = konfiguration.inflationsRunden,
                 ),
             )
-            spielDienst.spielErstellen(spielId, startzustand.neuesRegelprofil().copy(
-                geldpolitik = startzustand.geldpolitik, bankUndOffshoreRegelnAktiv = true), konfiguration.seed)
+            spielDienst.spielErstellen(spielId, startzustand.kapitelStart(
+                seed = konfiguration.seed ?: spielId, fairnessModus = konfiguration.fairnessModus,
+            ), konfiguration.seed)
             lobby.status = Status.GESTARTET
             lobby.spielId = spielId
             lobby.revision++
             LobbyGestartetDto(
                 lobbyId = lobby.id,
                 spielId = spielId.toString(),
-                lobby = lobby.zuDto(),
+                lobby = lobby.aktualisieren(),
             )
         }
     }
@@ -260,7 +302,7 @@ class MehrspielerLobbyDienst(
             lobbyId = lobby.id,
             spielerId = spieler.id.wert,
             sessionToken = token,
-            lobby = lobby.zuDto(),
+            lobby = lobby.aktualisieren(),
         )
     }
 
@@ -325,11 +367,16 @@ class MehrspielerLobbyDienst(
         return sitzung
     }
 
-    private fun Lobby.zuDto(): LobbyDto = LobbyDto(
+    private fun Lobby.aktualisieren(): LobbyDto = LobbyDto(
         lobbyId = id,
         revision = revision,
         status = status.name,
-        konfiguration = konfiguration,
+        konfiguration = konfiguration.copy(
+            karte=konfiguration.karte.kapitelvorschau(),
+            startGuthabenCent="0", freieStartWirtschaftseinheiten=0,
+            startRohstoffe=mapOf("NAHRUNG" to 6),
+            startBauteile=de.teutonstudio.zentralbank.fachlogik.kapitel.gruendung.associate { it.name to 1 } + ("BAHNHOF" to 1),
+        ),
         spieler = spieler.map {
             LobbySpielerDto(
                 id = it.id.wert,
@@ -337,10 +384,11 @@ class MehrspielerLobbyDienst(
                 farbe = it.farbe.name,
                 bereit = it.bereit,
                 verbunden = it.verbunden,
+                botProfil = it.botProfil?.name,
             )
         },
         spielId = spielId?.toString(),
-    )
+    ).also { ansicht = it }
 
     private fun neuesToken(): String {
         val bytes = ByteArray(32)

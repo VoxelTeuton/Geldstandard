@@ -18,6 +18,8 @@ class SpielAblauf(
     private var rundenSnapshot: List<SpielZustand>? = null
     var phasenStartZustand: SpielZustand = startzustand
         private set
+    private var rueckblick = Zugverlauf()
+    fun rueckblickFuer(spieler: SpielerId) = rueckblick.fuer(zustand, spieler, angewandteEreignisse)
     private var aktuellerZustand = rekonstruiere(angewandteEreignisse, merkeVerlauf = true)
 
     /** Letzter autoritativer Stand jeder Runde, ohne erneutes Abspielen der Historie. */
@@ -30,6 +32,7 @@ class SpielAblauf(
     }
 
     private fun merkeZugverlauf(vorher: SpielZustand, folge: SpielZustand, ereignis: SpielEreignis) {
+        rueckblick.erfasse(vorher, folge)
         val zug = folge.zugStatus
         // Einzelzug und ältere Einzelbuchungen enden beide mit den tatsächlich
         // beglichenen Forderungen. Weder Planreservierungen noch Tilgungen zählen.
@@ -82,6 +85,7 @@ class SpielAblauf(
 
     private fun verlaufNeuAufbauen(): SpielZustand {
         gezahlteBankzinsen.clear()
+        rueckblick = Zugverlauf()
         staendeJeRunde.clear()
         staendeJeRunde[startzustand.rundenzähler] = startzustand
         phasenStartZustand = startzustand

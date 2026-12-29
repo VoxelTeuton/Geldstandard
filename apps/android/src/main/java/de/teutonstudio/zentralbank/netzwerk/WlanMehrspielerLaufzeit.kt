@@ -4,6 +4,10 @@ import de.teutonstudio.zentralbank.fachlogik.auswertung.BewegungsKosten
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import android.content.Context
+import de.teutonstudio.zentralbank.anwendung.SpielDienst
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
+import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
+import kotlinx.coroutines.flow.first
 import de.teutonstudio.zentralbank.anwendung.SpielAblage
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.daten.RoomSpielPersistenz
@@ -18,6 +22,10 @@ import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import java.util.UUID
+import de.teutonstudio.zentralbank.protokoll.StandAbgleichDto
+import de.teutonstudio.zentralbank.protokoll.StandMeldungDto
+import de.teutonstudio.zentralbank.protokoll.NetzwerkStandDto
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -31,6 +39,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+data class NetzwerkPlatz(val id: SpielerId, val name: String, val bot: Boolean, val geschuetzt: Boolean)
 
 data class WlanHostStatus(
     val spielId: Long,
@@ -50,6 +60,12 @@ data class WlanMehrspielerZustand(
     val arbeitsbereich: ArbeitsbereichAntwortDto? = null,
     val meldung: String? = null,
     val fehler: String? = null,
+    val zugVeraltet: Boolean = false,
+    val abgleich: StandAbgleichDto? = null,
+    val gespeichert: NetzwerkStandDto? = null,
+    val teilnehmer: List<String> = emptyList(),
+    val gast: Boolean = false,
+    val gemeinsam: Boolean = false,
 )
 
 /** Prozessweite Laufzeit, damit ein Android-Tablet weiter hosten kann, während es zur Spielansicht zurückkehrt. */
@@ -60,6 +76,7 @@ object WlanMehrspielerLaufzeit {
     private var appContext: Context? = null
     private var ablage: SpielAblage? = null
     private var host: WlanSpielHost? = null
+    internal val spielHost get() = host
     private var hostEntdeckung: WlanSpielEntdeckung? = null
     private var suchEntdeckung: WlanSpielEntdeckung? = null
     @Volatile private var client: WlanSpielClient? = null
@@ -78,34 +95,60 @@ object WlanMehrspielerLaufzeit {
         return requireNotNull(ablage).spielstaendeBeobachten()
     }
 
-    suspend fun hosten(spielId: Long) {
+    suspend fun plaetze(id: Long): List<NetzwerkPlatz> = withContext(Dispatchers.Default) {
+        val stand = requireNotNull(SpielDienst(requireNotNull(ablage)).zustandLaden(id)) { "Spielstand fehlt." }
+        stand.spieler.map {
+            NetzwerkPlatz(it.id, it.name, it.steuerung == SpielerSteuerung.BOT, it.passwortHash.isNotBlank())
+        }
+    }
+
+    private val hostSperre = Mutex()
+    private val abgleichSperre = Mutex()
+    private val speicher by lazy { NetzwerkSpeicher(requireNotNull(appContext).netzwerkOrdner) }
+    private val trennScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
+    suspend fun hosten(
+        quelle: Long, zugaenge: Map<SpielerId, String> = emptyMap(), wlanFreigabe: Boolean = true,
+    ) = hostSperre.withLock {
         val app = requireNotNull(appContext) { "WLAN-Laufzeit wurde nicht initialisiert." }
         val speicher = requireNotNull(ablage)
         runCatching {
-            val gespeichert = withContext(Dispatchers.IO) {
-                speicher.spielLaden(spielId) ?: error("Spielstand $spielId wurde nicht gefunden.")
+            check(zugaenge.isEmpty() || !app.istNetzwerkspiel(quelle)) {
+                "Die Spielerplätze einer gemeinsamen Partie bleiben unverändert."
             }
-            val aktuellerZustand = withContext(Dispatchers.Default) {
-                gespeichert.aktuellerZustand()
-            }
-
+            WlanLobbyLaufzeit.verlassen()
             stoppeHost()
-            val neuerHost = WlanSpielHost(SpielNetzwerkDienst(speicher), spielId)
-            withContext(Dispatchers.IO) { neuerHost.starten() }
+            _zustand.update { it.copy(meldung = "Spiel $quelle wird vorbereitet …", fehler = null) }
+            val (spielId, namen) = withContext(Dispatchers.Default) {
+                val original = requireNotNull(SpielDienst(speicher).spielLaden(quelle)) { "Spielstand fehlt." }
+                val spiel = if (zugaenge.isEmpty()) original else {
+                    val letzte = speicher.spielstaendeBeobachten().first().maxOfOrNull { it.id } ?: quelle
+                    original.netzwerkKopie(Math.addExact(letzte, 1L), zugaenge)
+                }
+                val menschen = spiel.aktuellerZustand().spieler.filter { it.steuerung == SpielerSteuerung.MENSCH }
+                require(menschen.isNotEmpty()) { "Bitte mindestens einen Platz für einen Menschen auswählen." }
+                if (spiel !== original) {
+                    require(speicher.spielLaden(spiel.id) == null) { "Spiel-ID ist bereits belegt." }
+                    speicher.spielSpeichern(spiel)
+                }
+                spiel.id to menschen.map { it.name }
+            }
+            val neuerHost = WlanSpielHost(SpielNetzwerkDienst(speicher, abgleich = PartieAbgleich(app.netzwerkOrdner)), spielId)
+            withContext(Dispatchers.IO) { neuerHost.starten(wlanFreigabe = wlanFreigabe) }
             host = neuerHost
-            val adresse = WlanSpielHost.lokaleIpv4Adresse() ?: "lokale WLAN-Adresse"
+            val adresse = if (wlanFreigabe) WlanSpielHost.lokaleIpv4Adresse() ?: "WLAN" else "127.0.0.1"
             val status = WlanHostStatus(
                 spielId = spielId,
                 adresse = adresse,
                 port = neuerHost.port,
-                spieler = aktuellerZustand.spieler.map { it.name },
+                spieler = namen,
             )
             _zustand.value = _zustand.value.copy(
                 host = status,
-                meldung = "Spiel $spielId wird im lokalen WLAN angeboten.",
+                meldung = "Spiel $spielId ist geöffnet. Wähle deinen Platz oder lade Mitspieler ein.",
                 fehler = null,
             )
-            hostEntdeckung = WlanSpielEntdeckung(app).also { entdeckung ->
+            if (wlanFreigabe) hostEntdeckung = WlanSpielEntdeckung(app).also { entdeckung ->
                 entdeckung.hostVeroeffentlichen(
                     spielId = spielId,
                     port = neuerHost.port,
@@ -156,14 +199,15 @@ object WlanMehrspielerLaufzeit {
         _zustand.value = _zustand.value.copy(sucheAktiv = false)
     }
 
-    suspend fun beitreten(endpunkt: WlanEndpunkt, spielerName: String, passwort: String = ""): Boolean {
-        return beitreten(endpunkt, listOf(SpielerAnmeldungDto(spielerName, passwort)), spielerName)
+    suspend fun beitreten(endpunkt: WlanEndpunkt, spielerName: String, passwort: String = "", auswahl: String? = null): Boolean {
+        return beitreten(endpunkt, listOf(SpielerAnmeldungDto(spielerName, passwort)), spielerName, auswahl)
     }
 
     suspend fun beitreten(
         endpunkt: WlanEndpunkt,
         anmeldungen: List<SpielerAnmeldungDto>,
         betrachteterSpieler: String = anmeldungen.firstOrNull()?.spielerName.orEmpty(),
+        auswahl: String? = null,
     ): Boolean {
         client = null
         _zustand.value = _zustand.value.copy(
@@ -178,11 +222,22 @@ object WlanMehrspielerLaufzeit {
         return runCatching {
             require(anmeldungen.isNotEmpty()) { "Bitte mindestens einen Spieler zuordnen." }
             val neuerClient = WlanSpielClient(endpunkt)
-            val neueSitzung = neuerClient.beitreten(anmeldungen, betrachteterSpieler)
+            val stand = neuerClient.stand()
+            val namen = anmeldungen.map { it.spielerName.trim() }
+            require(stand != null || auswahl == null) { "Der Gastgeber unterstützt keinen Spielstandabgleich." }
+            val zugang = stand?.let {
+                require(it.spielId == endpunkt.spielId) { "Falscher Spielstand." }
+                withContext(Dispatchers.IO) { speicher.anmelden(it, namen, auswahl) }
+            }
+            val neueSitzung = neuerClient.beitreten(anmeldungen, betrachteterSpieler, zugang)
             client = neuerClient
             _zustand.value = _zustand.value.copy(
                 verbundenMit = endpunkt,
                 sitzung = neueSitzung,
+                gemeinsam = stand != null,
+                teilnehmer = namen,
+                gast = endpunkt.host != "127.0.0.1",
+                abgleich = null, gespeichert = null, zugVeraltet = false,
                 meldung = "Als ${neueSitzung.spielerId} beigetreten.",
                 fehler = null,
             )
@@ -218,10 +273,24 @@ object WlanMehrspielerLaufzeit {
         passwort,
     )
 
-    suspend fun aktualisieren() {
+    suspend fun aktualisieren(fortsetzen: Boolean = false) = abgleichSperre.withLock {
+        synchronisieren(fortsetzen)
+    }
+
+    private suspend fun synchronisieren(fortsetzen: Boolean) {
         val aktuellerClient = client ?: return
         val sitzung = _zustand.value.sitzung ?: return
         runCatching {
+            val vorher = _zustand.value
+            val status = if (vorher.gemeinsam) aktuellerClient.melden(sitzung.sessionToken,
+                StandMeldungDto(vorher.gespeichert, fortsetzen)) else null
+            if (client !== aktuellerClient || !_zustand.value.passtZu(sitzung)) return
+            if (status != null && vorher.gespeichert == status.stand &&
+                vorher.beobachtung?.spieler == sitzung.spielerId && vorher.beobachtung.revision == status.stand.revision &&
+                vorher.erlaubteAktionen?.revision == status.stand.revision) {
+                _zustand.update { it.copy(abgleich = status, fehler = null, zugVeraltet = false) }
+                return
+            }
             val (beobachtung, aktionen, arbeitsbereich) = coroutineScope {
                 val beobachtung = async {
                     aktuellerClient.beobachten(sitzung.sessionToken, sitzung.spielerId)
@@ -236,13 +305,27 @@ object WlanMehrspielerLaufzeit {
                 }
                 Triple(beobachtung.await(), aktionen.await(), arbeitsbereich.await())
             }
+            if (client !== aktuellerClient || !_zustand.value.passtZu(sitzung)) return
+            val antwort = if (status == null) null else {
+                if (status.stand.revision != beobachtung.revision || aktionen.revision != beobachtung.revision) {
+                    _zustand.update { it.copy(abgleich = status, zugVeraltet = true) }
+                    return
+                }
+                val beitritt = Beitritt(status.stand, vorher.teilnehmer, vorher.gast, status.menschen)
+                withContext(Dispatchers.IO) { speicher.sichern(beitritt, beobachtung, arbeitsbereich) }
+                aktuellerClient.melden(sitzung.sessionToken, StandMeldungDto(status.stand))
+            }
             _zustand.update { aktuell ->
-                if (client !== aktuellerClient) aktuell
+                if (client !== aktuellerClient || !aktuell.passtZu(sitzung)) aktuell
                 else aktuell.antwortenUebernehmen(sitzung, beobachtung, aktionen, arbeitsbereich)
+                    .copy(abgleich = antwort, gespeichert = status?.stand)
             }
         }.onFailure {
             if (it is CancellationException) throw it
-            meldeClientFehler(aktuellerClient, sitzung, it.message ?: "WLAN-Spiel konnte nicht aktualisiert werden.")
+            _zustand.update { aktuell ->
+                if (client !== aktuellerClient || !aktuell.passtZu(sitzung)) aktuell
+                else aktuell.copy(fehler = it.message ?: "Spiel konnte nicht aktualisiert werden.", meldung = null, zugVeraltet = true)
+            }
         }
     }
 
@@ -285,6 +368,11 @@ object WlanMehrspielerLaufzeit {
 
     /** Trennt nur den lokalen Client; ein eventuell auf diesem Gerät laufender Host bleibt aktiv. */
     fun verbindungVerlassen() {
+        val bisher = client
+        val alt = _zustand.value
+        if (bisher != null && alt.gemeinsam && alt.sitzung != null) {
+            trennScope.launch { runCatching { bisher.melden(alt.sitzung.sessionToken, StandMeldungDto(verlassen = true)) } }
+        }
         client = null
         _zustand.value = _zustand.value.copy(
             verbundenMit = null,
@@ -292,6 +380,7 @@ object WlanMehrspielerLaufzeit {
             beobachtung = null,
             erlaubteAktionen = null,
             arbeitsbereich = null,
+            abgleich = null, gespeichert = null, gemeinsam = false, teilnehmer = emptyList(), gast = false,
             meldung = "WLAN-Verbindung verlassen.",
             fehler = null,
         )
@@ -377,6 +466,16 @@ object WlanMehrspielerLaufzeit {
             }
             _zustand.update { aktuell ->
                 if (client !== aktuellerClient) aktuell else aktuell.arbeitsbereichUebernehmen(sitzung, gespeichert)
+            }
+            abgleichSperre.withLock {
+                val aktuell = _zustand.value
+                val stand = aktuell.gespeichert ?: return@withLock
+                val sicht = aktuell.beobachtung ?: return@withLock
+                val bereich = aktuell.arbeitsbereich ?: return@withLock
+                if (client === aktuellerClient && aktuell.passtZu(sitzung) && stand.revision == sicht.revision) {
+                    val eintrag = Beitritt(stand, aktuell.teilnehmer, aktuell.gast, aktuell.abgleich?.menschen.orEmpty())
+                    withContext(Dispatchers.IO) { speicher.sichern(eintrag, sicht, bereich) }
+                }
             }
         }.onFailure {
             if (it is CancellationException) throw it

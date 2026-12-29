@@ -19,11 +19,22 @@ import kotlin.math.PI
 import kotlin.math.sqrt
 
 /** Meer, Binnengewässer und Brandung teilen dieselbe, von der Spieluhr unabhängige Phase. */
-internal class WasserAnimation(loader: MaterialLoader) {
+internal class WasserAnimation(loader: MaterialLoader, kugel: Boolean = false) {
     private val material = loader.createMaterial("licht/wasser.filamat")
-    val meer = loader.createInstance(material).apply { setParameter("binnen", 0f) }
+    val meer = if (kugel) {
+        loader.createInstance(loader.createMaterial("licht/kugelmeer.filamat"))
+    } else {
+        loader.createInstance(material).apply {
+            setParameter("binnen", 0f)
+            setParameter("kugel", 0f)
+        }
+    }
     val binnen = loader.createInstance(material).apply { setParameter("binnen", 1f) }
     val brandung = loader.createInstance(loader.createMaterial("licht/brandung.filamat"))
+
+    init {
+        for (instanz in listOf(binnen, brandung)) instanz.setParameter("kugel", if (kugel) 1f else 0f)
+    }
 
     fun aktualisieren(nanos: Long) {
         val phase = (nanos % 48_000_000_000L * (2 * PI / 48_000_000_000L)).toFloat()
@@ -42,13 +53,15 @@ internal class WasserAnimation(loader: MaterialLoader) {
 @SuppressLint("RestrictedApi")
 @Composable
 internal fun SceneScope.Brandung(kueste: Kueste, material: MaterialInstance,
-    position: Position = Position(0f, 0f, 0f), kurs: Float = 0f) {
-    val node = remember(engine, kueste, material) {
+    position: Position = Position(0f, 0f, 0f), kurs: Float = 0f, kugel: Kugelausschnitt? = null) {
+    val node = remember(engine, kueste, material, kugel) {
+        fun ort(p: BrettPunkt) = kugel?.brandung(p)?.let { Position(it.x, it.y, it.z) }
+            ?: Position(p.x, BRANDUNG_HOEHE, p.z)
         val ecken = buildList {
             for ((ufer, see, fels) in kueste.brandung) {
-                add(Geometry.Vertex(position = Position(ufer.x, BRANDUNG_HOEHE, ufer.z),
+                add(Geometry.Vertex(position = ort(ufer),
                     uvCoordinate = UvCoordinate(0f, fels)))
-                add(Geometry.Vertex(position = Position(see.x, BRANDUNG_HOEHE, see.z),
+                add(Geometry.Vertex(position = ort(see),
                     uvCoordinate = UvCoordinate(1f, fels)))
             }
         }

@@ -5,6 +5,27 @@ import java.nio.file.Path
 import kotlinx.serialization.encodeToString
 
 fun main(args: Array<String>) {
+    if (args.firstOrNull() in listOf("--goldstandard","--kapitel-duell")) {
+        val runden=args.getOrNull(1)?.toInt() ?: 120
+        val seeds=args.drop(2).map { it.toLong() }.ifEmpty { listOf(1L,2L,3L,4L,5L,42L) }
+        val dauer=seeds.mapNotNull { seed ->
+            val schaeden=Schadensstatistik()
+            val spiel=kapitelSimulation(seed,runden,statistik=schaeden,duell=args.first()=="--kapitel-duell") {}
+            val wechsel=spiel.kapitel!!.wechsel
+            val gold=wechsel.firstOrNull()?.abRunde
+            val fiat=wechsel.getOrNull(1)?.abRunde
+            val n=if (gold!=null && fiat!=null) fiat-gold else null
+            println("Seed=$seed Gold=$gold Fiat=$fiat Dauer=$n Ende=${spiel.rundenzähler} Sieg=${spiel.ergebnis!=null} $schaeden")
+            n
+        }.sorted()
+        if (dauer.isNotEmpty()) println("Fiat ${dauer.size}/${seeds.size} · Median ${(dauer[(dauer.size-1)/2]+dauer[dauer.size/2])/2.0} · ${dauer.first()} bis ${dauer.last()}")
+        return
+    }
+    if(args.firstOrNull() in listOf("--kapitel","--kapitel-bank")) {
+        require(args.size in 1..3) { "Aufruf mit --kapitel oder --kapitel-bank [Seed] [Runden]" }
+        kapitelSimulation(args.getOrNull(1)?.toLong() ?: 42L, args.getOrNull(2)?.toInt() ?: 120, banktest=args.first()=="--kapitel-bank")
+        return
+    }
     val argumente = SimulationsArgumente.lesen(args)
     val ergebnis = SimulationsLaeufer().ausfuehren(
         SimulationsKonfiguration(

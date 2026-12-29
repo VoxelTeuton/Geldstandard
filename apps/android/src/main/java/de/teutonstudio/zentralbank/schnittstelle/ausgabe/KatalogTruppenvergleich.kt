@@ -15,7 +15,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.auswertung.MilitaerAuswertung
 import de.teutonstudio.zentralbank.fachlogik.auswertung.Truppenbilanz
-import de.teutonstudio.zentralbank.fachlogik.modell.KriegsEinheitTyp
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.schnittstelle.theme.blattFarben
 import kotlin.math.roundToInt
 
@@ -24,7 +28,7 @@ private const val MAX_BEISPIELGROESSE = 20
 
 @Composable
 internal fun KatalogTruppenvergleich(
-    typ: KriegsEinheitTyp,
+    typ: KatalogTruppe,
     breit: Boolean,
     angriff: Int,
     verteidigung: Int,
@@ -58,6 +62,15 @@ internal fun KatalogTruppenvergleich(
                 Text(ergebnis, fontWeight = FontWeight.Bold)
             }
         }
+        val minimum = MilitaerAuswertung.verlustlosAb(verteidigung)
+        val name = when (typ) {
+            KatalogTruppe.RITTER -> "Ritter"
+            KatalogTruppe.PANZER -> "Panzer"
+            KatalogTruppe.KRIEGSSCHIFF -> "Kriegsschiffe"
+        }
+        Spieltext("Verlustloser Sieg ab $minimum gegen $verteidigung · ${minimum-verteidigung} $name Vorsprung" +
+            if (angriff < minimum) " · Noch ${minimum-angriff} nötig" else " · erreicht",
+            Modifier.testTag("verlustlos-ab"), style=MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text("Beispiele", style = MaterialTheme.typography.labelLarge)
             for (anzahl in 3..6) {
@@ -73,7 +86,7 @@ internal fun KatalogTruppenvergleich(
 @Composable
 private fun Truppengruppe(
     rolle: String,
-    typ: KriegsEinheitTyp,
+    typ: KatalogTruppe,
     bilanz: Truppenbilanz,
     modifier: Modifier,
     spiegeln: Boolean = false,
@@ -81,15 +94,16 @@ private fun Truppengruppe(
 ) {
     val anzahl = bilanz.vorher
     val einheit = when (typ) {
-        KriegsEinheitTyp.PANZER -> "Panzer"
-        KriegsEinheitTyp.KRIEGSSCHIFF -> if (anzahl == 1) "Kriegsschiff" else "Kriegsschiffe"
+        KatalogTruppe.RITTER -> "Ritter"
+        KatalogTruppe.PANZER -> "Panzer"
+        KatalogTruppe.KRIEGSSCHIFF -> if (anzahl == 1) "Kriegsschiff" else "Kriegsschiffe"
     }
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(12.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(rolle, style = MaterialTheme.typography.titleMedium)
-                Text("$anzahl $einheit", fontWeight = FontWeight.Bold)
+                Spieltext("$anzahl $einheit", style=LocalTextStyle.current.copy(fontWeight=FontWeight.Bold))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { aendern(anzahl - 1) }, enabled = anzahl > 1,
@@ -119,10 +133,12 @@ private fun Truppengruppe(
 }
 
 @Composable
-private fun Gruppenbild(typ: KriegsEinheitTyp, bilanz: Truppenbilanz, spiegeln: Boolean) {
+private fun Gruppenbild(typ: KatalogTruppe, bilanz: Truppenbilanz, spiegeln: Boolean) {
+    val ritter = if (typ == KatalogTruppe.RITTER) ImageBitmap.imageResource(R.drawable.katalog_ritter) else null
     val symbol = when (typ) {
-        KriegsEinheitTyp.PANZER -> KatalogPiktogramm.PANZER
-        KriegsEinheitTyp.KRIEGSSCHIFF -> KatalogPiktogramm.KRIEGSSCHIFF
+        KatalogTruppe.RITTER -> null
+        KatalogTruppe.PANZER -> KatalogPiktogramm.PANZER
+        KatalogTruppe.KRIEGSSCHIFF -> KatalogPiktogramm.KRIEGSSCHIFF
     }
     val intakt = MaterialTheme.colorScheme.primary
     val verloren = blattFarben.warnung
@@ -136,7 +152,11 @@ private fun Gruppenbild(typ: KriegsEinheitTyp, bilanz: Truppenbilanz, spiegeln: 
             val mitte = center + Offset((i % spalten - (breite - 1) / 2f) * abstand, (zeile - (zeilen - 1) / 2f) * abstand)
             val ausfall = i >= bilanz.uebrig
             scale(if (spiegeln) -1f else 1f, 1f, pivot = mitte) {
-                zeichneKatalogSymbol(symbol, if (ausfall) verloren.copy(alpha = .45f) else intakt, mitte, abstand * .9f)
+                if (ritter != null) {
+                    val d = (abstand * .94f).roundToInt().coerceAtLeast(1)
+                    drawImage(ritter, dstOffset=IntOffset((mitte.x-d/2f).roundToInt(),(mitte.y-d/2f).roundToInt()),
+                        dstSize=IntSize(d,d),alpha=if (ausfall) .35f else 1f)
+                } else zeichneKatalogSymbol(requireNotNull(symbol), if (ausfall) verloren.copy(alpha = .45f) else intakt, mitte, abstand * .9f)
             }
             if (ausfall) {
                 val delta = Offset(abstand * .33f, -abstand * .33f)

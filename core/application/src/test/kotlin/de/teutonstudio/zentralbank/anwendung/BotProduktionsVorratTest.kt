@@ -20,7 +20,7 @@ class BotProduktionsVorratTest {
             if(raffinerie) listOf(BauteilTyp.RAFFINERIE) else emptyList()
         val gesetzt=gebiet.zip(typen).toMap(); val platz=gebiet[typen.size]
         val s=SpielZustand(spieler=listOf(Spieler(bot,"Bot",steuerung=SpielerSteuerung.BOT,
-            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
+            rohstoffe=mapOf(Rohstoff.BRETTER to 3,Rohstoff.ZIEGEL to 2,Rohstoff.STAHL to 5,Rohstoff.NAHRUNG to 30,Rohstoff.KOHLE to 30,
                 Rohstoff.ROHOEL to 20,Rohstoff.SCHWEROEL to schweroel,Rohstoff.DIESEL to 6)),Spieler(mensch,"Mensch")),
             rundenzähler=1,aktiverSpieler=bot,zugStatus=ZugStatus(1,bot,ZugPhase.Epizug,ProzugStatus(begonnen=true,erfolgreichAbgeschlossen=true)),
             karte=leer.copy(gelaendefelder=hex.felder().map { GelaendeFeld(it,if(gesetzt[it]==BauteilTyp.FOERSTER) GelaendeTyp.WALD else GelaendeTyp.EBENE) },
@@ -122,7 +122,7 @@ class BotProduktionsVorratTest {
         val (basis,feld)=start(schweroel=0); val k=basis.karte!!
         val kohlePlatz=k.belegung.felder.first { it.anlage==FeldAnlage.Geschaeftsbank && it.position!=feld &&
             (KartenAuswertung.transportWeg(k,it.position,bot)?.anschlussStaerke ?: 0)>0 }.position
-        val s=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.EISEN to 6,Rohstoff.KOHLE to 3)) else it },
+        val s=basis.copy(spieler=basis.spieler.map { if(it.id==bot) it.copy(rohstoffe=it.rohstoffe+mapOf(Rohstoff.EISEN to 6,Rohstoff.KOHLE to 3,Rohstoff.STAHL to 0)) else it },
             karte=k.copy(belegung=k.belegung.copy(felder=k.belegung.felder.filter { it.position!=feld && it.position!=kohlePlatz }.map {
                 when(it.anlage) {
                     FeldAnlage.Wirtschaftsregion(BauteilTyp.KOHLEMINE) -> it.copy(zustand=AnlagenZustand.ZERSTOERT)

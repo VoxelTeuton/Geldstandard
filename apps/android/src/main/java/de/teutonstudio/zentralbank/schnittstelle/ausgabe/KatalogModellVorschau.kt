@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LocalPinnableContainer
@@ -29,6 +30,7 @@ import com.google.android.filament.MaterialInstance
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModellNode
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModelle
 import de.teutonstudio.zentralbank.spielbrett.rememberSpielbrettEngine
+import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
 import io.github.sceneview.RenderQuality
 import io.github.sceneview.SceneScope
 import io.github.sceneview.SceneView
@@ -127,7 +129,7 @@ internal fun KatalogModellVorschau(
         }
         if (geladen) Box(Modifier.matchParentSize().semantics {
             contentDescription = if (mitte != null) "3D-Modell von ${mitte.eintrag.titel}"
-                else "3D-Modelle der Wirtschaftsübersicht"
+                else "3D-Modelle des Wirtschaftsgraphen"
         })
     })
 }
@@ -141,6 +143,9 @@ internal fun ModellSzene(
     modifier: Modifier,
     schrittweise: Boolean = false,
     vorschau: KatalogVorschau? = null,
+    blickVon: Position? = null,
+    blickOben: Position = Position(y = 1f),
+    ausschnitt: Rect = Rect(0f, 0f, 1f, 1f),
     darstellung: @Composable SceneScope.(SpielbrettModelle) -> Unit,
     vordergrund: @Composable BoxScope.(SpielbrettModelle, Boolean) -> Unit,
 ) {
@@ -159,20 +164,31 @@ internal fun ModellSzene(
 
     val umgebungsLoader = rememberEnvironmentLoader(engine)
     val umgebung = rememberEnvironment(umgebungsLoader, isOpaque = false)
-    val seitenverhaeltnis = (breite.value / hoehe.value).toDouble()
-    val aktuelleProjektion = rememberUpdatedState(seitenverhaeltnis)
+    val seitenverhaeltnis = (breite.value / hoehe.value).toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+    val aktuelleBreite = rememberUpdatedState(seitenverhaeltnis)
+    val aktuellerAusschnitt = rememberUpdatedState(ausschnitt)
     val kamera = remember(engine) {
         object : CameraNode(engine) {
+            fun projektionSetzen() {
+                // Normierte Bildkoordinaten, oben links (0,0), in Kamerakoordinaten umrechnen.
+                val r = aktuellerAusschnitt.value
+                val halbbreite = aktuelleBreite.value
+                camera.setProjection(Camera.Projection.ORTHO,
+                    (2.0 * r.left - 1) * halbbreite, (2.0 * r.right - 1) * halbbreite,
+                    1 - 2.0 * r.bottom, 1 - 2.0 * r.top, 0.1, 25.0)
+            }
+
             override fun updateProjection(focalLength: Double, near: Float, far: Float, aspect: Double) {
-                val graphAspect = aktuelleProjektion.value
-                camera.setProjection(Camera.Projection.ORTHO, -graphAspect, graphAspect, -1.0, 1.0, 0.1, 25.0)
+                projektionSetzen()
             }
         }.apply { position = Position(0f, 0f, 8f) }
     }
-    LaunchedEffect(kamera, seitenverhaeltnis) {
-        kamera.camera.setProjection(
-            Camera.Projection.ORTHO, -seitenverhaeltnis, seitenverhaeltnis, -1.0, 1.0, 0.1, 25.0,
-        )
+    if (blickVon != null) SideEffect {
+        kamera.position = blickVon
+        kamera.lookAt(targetWorldPosition = Position(0f), upDirection = blickOben, smooth = false)
+    }
+    LaunchedEffect(kamera, seitenverhaeltnis, ausschnitt) {
+        kamera.projektionSetzen()
     }
     DisposableEffect(kamera) { onDispose { kamera.destroy() } }
     val bereit = schrittweise || assets.all(modelle::verarbeitet)
@@ -181,7 +197,7 @@ internal fun ModellSzene(
         if (bereit) SceneView(
             modifier = Modifier.fillMaxSize(),
             surfaceType = SurfaceType.TextureSurface,
-            isRendering = vorschau?.aktiv?.value ?: true,
+            isRendering = spielebeneSichtbar() && vorschau?.aktiv?.value != false,
             onFrame = {
                 if (anlauf != null && anlauf.intValue > 0 && assets.all(modelle::verarbeitet)) anlauf.intValue--
             },

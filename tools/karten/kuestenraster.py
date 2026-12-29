@@ -5,17 +5,19 @@ from collections import deque
 from itertools import combinations
 
 
-def valid_corner(mask):
+def valid_corner(mask, degree=6):
     """Land und Wasser bilden an einer Küstenecke je einen Sektor von 2–4 Feldern."""
     count = mask.bit_count()
-    if count in (0, 6):
+    if count in (0, degree):
         return True
-    previous = ((mask << 1) & 63) | (mask >> 5)
-    return 2 <= count <= 4 and (mask ^ previous).bit_count() == 2
+    previous = ((mask << 1) & ((1 << degree) - 1)) | (mask >> (degree - 1))
+    return 2 <= count <= degree - 2 and (mask ^ previous).bit_count() == 2
 
 
-VALID_CORNERS = tuple(mask for mask in range(64) if valid_corner(mask))
-CORNER_COST = tuple(min((mask ^ target).bit_count() for target in VALID_CORNERS) for mask in range(64))
+# Die zwölf ursprünglichen Ikosaederecken besitzen nur fünf Nachbardreiecke.
+VALID_CORNERS = {n: tuple(m for m in range(1 << n) if valid_corner(m, n)) for n in (5, 6)}
+CORNER_COST = {n: tuple(min((m ^ t).bit_count() for t in valid) for m in range(1 << n))
+               for n, valid in VALID_CORNERS.items()}
 
 
 def corner_rings(grid):
@@ -118,6 +120,7 @@ class CoastRaster:
         self.tag_at = tag_at
         self.change_cost = change_cost
         self.rings, self.addresses = topology
+        self.costs = [CORNER_COST[len(ring)] for ring in self.rings]
         self.masks = [
             sum(1 << slot for slot, i in enumerate(ring) if i in self.land)
             for ring in self.rings
@@ -158,7 +161,7 @@ class CoastRaster:
         while True:
             # Die letzten Ecken brauchen manchmal mehrere benachbarte Änderungen zusammen.
             for vertex, mask in enumerate(self.masks):
-                if not CORNER_COST[mask]:
+                if not self.costs[vertex][mask]:
                     continue
                 band = set(self.rings[vertex]) - {-1}
                 for depth in range(1, 9):
@@ -170,7 +173,7 @@ class CoastRaster:
                         self.apply(fix, self.corner_changes(fix))
                         break
 
-            remaining = [vertex for vertex, mask in enumerate(self.masks) if CORNER_COST[mask]]
+            remaining = [vertex for vertex, mask in enumerate(self.masks) if self.costs[vertex][mask]]
             if not remaining:
                 break
             if not self.remove_tiny_island(remaining):
@@ -194,16 +197,16 @@ class CoastRaster:
     def sweep(self, max_size):
         changed = False
         for vertex, mask in enumerate(self.masks):
-            if not CORNER_COST[mask]:
+            if not self.costs[vertex][mask]:
                 continue
             candidates = [i for i in self.rings[vertex] if i != -1 and i not in self.fixed]
             best = None
             for size in range(1, max_size+1):
                 for fields in combinations(candidates, size):
                     edits = self.corner_changes(fields)
-                    if CORNER_COST[edits[vertex]]:
+                    if self.costs[vertex][edits[vertex]]:
                         continue
-                    gain = sum(CORNER_COST[self.masks[v]] - CORNER_COST[new] for v, new in edits.items())
+                    gain = sum(self.costs[v][self.masks[v]] - self.costs[v][new] for v, new in edits.items())
                     if gain <= 0 or not self.preserves_channels(fields):
                         continue
                     score = (gain, -self.edit_cost(fields))
@@ -217,19 +220,21 @@ class CoastRaster:
     def local_solution(self, goal, allowed_fields, max_edits):
         """Sucht einige Änderungen, ohne neue mehrdeutige Ecken zu hinterlassen."""
         available = {
-            vertex: VALID_CORNERS + (self.masks[vertex],) if vertex != goal and CORNER_COST[self.masks[vertex]]
-            else VALID_CORNERS
+            vertex: VALID_CORNERS[len(self.rings[vertex])] + (
+                (self.masks[vertex],) if vertex != goal and self.costs[vertex][self.masks[vertex]] else ())
             for i in sorted(allowed_fields) for vertex, _ in self.addresses[i]
         }
         seen = set()
         flipped = set()
+        if goal not in available:
+            return None
 
         def options(vertex):
             ring = self.rings[vertex]
             mutable = sum(1 << j for j, i in enumerate(ring) if i in allowed_fields and i not in flipped)
             current = self.masks[vertex]
             return [
-                tuple(ring[j] for j in range(6) if delta & (1 << j))
+                tuple(ring[j] for j in range(len(ring)) if delta & (1 << j))
                 for target in available[vertex]
                 if not (delta := target ^ current) & ~mutable and delta.bit_count() <= max_edits - len(flipped)
             ]

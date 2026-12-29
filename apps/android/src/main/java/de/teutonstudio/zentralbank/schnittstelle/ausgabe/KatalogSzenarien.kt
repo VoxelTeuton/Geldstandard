@@ -131,7 +131,7 @@ private val schienentrennung = listOf(
     ),
     KatalogSzenarioSchritt(
         "Die Zone versorgt sich örtlich",
-        "Der Metzger verarbeitet 1 Fleisch vom Viehhof zu 1 Nahrung. Zwei Kohleminen liefern 2 Kohle. Nach der Versorgung des Bahnhofs bleiben 1 Wolle und 1 Kohle im örtlichen Lager.",
+        "Die Metzgerei verarbeitet 1 Fleisch aus der Viehzucht zu 1 Nahrung. Zwei Kohleminen liefern 2 Kohle. Nach der Versorgung des Bahnhofs bleiben 1 Wolle und 1 Kohle im örtlichen Lager.",
         beideSperren, KatalogStandortStatus.ABGETRENNT, "Örtliches Lager · 1 Kohle und 1 Wolle",
     ),
     KatalogSzenarioSchritt(

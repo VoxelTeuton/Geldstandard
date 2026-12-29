@@ -360,7 +360,7 @@ class TabletFolgeTest {
                     betrachteterSpieler = "Bruno", beiSpielerwechsel = { wahl = it })
             }
         }
-        compose.onNodeWithText("Mehr").performClick()
+        compose.onNodeWithText(if (compose.onAllNodesWithText("Mehr").fetchSemanticsNodes().isEmpty()) "Partie" else "Mehr").performClick()
         compose.onNodeWithText("An Clara übergeben").performClick()
         compose.onNodeWithText("Ansicht: Bruno").assertDoesNotExist()
         compose.onNodeWithText("Bestand").assertDoesNotExist()

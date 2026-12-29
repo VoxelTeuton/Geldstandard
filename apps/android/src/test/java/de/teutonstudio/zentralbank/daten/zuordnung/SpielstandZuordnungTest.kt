@@ -70,8 +70,7 @@ class SpielstandZuordnungTest {
         }
 
         assertEquals(
-            "Spielstand 42 verwendet das alte Zugformat 1. " +
-                "Es enthält keine nachweisbaren Prozug-Buchungen und kann deshalb nicht sicher geladen werden.",
+            "Archiv · Spielstand vor dem Kapitelsystem. Keine Fortsetzung oder Neustart möglich.",
             fehler.message,
         )
     }

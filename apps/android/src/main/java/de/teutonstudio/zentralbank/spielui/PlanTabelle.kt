@@ -98,7 +98,11 @@ internal fun BauteilTyp.planName() = when (this) {
     BauteilTyp.FOERSTER -> "Förster"
     BauteilTyp.ANGLER -> "Fischer"
     BauteilTyp.WINDMUEHLE -> "Windmühle"
-    BauteilTyp.BAECKER -> "Bäcker"
+    BauteilTyp.ZIEGELBRENNER -> "Ziegelwerk"
+    BauteilTyp.STAHLFABRIK -> "Stahlwerk"
+    BauteilTyp.SYNTHETIK_KOHLEWERK -> "Synthetik-Kohlewerk"
+    BauteilTyp.BAECKER -> "Bäckerei"
+    BauteilTyp.METZGER -> "Metzgerei"
     BauteilTyp.GROSSHAFEN -> "Großhafen"
     BauteilTyp.GROSSBAHNHOF -> "Großbahnhof"
     BauteilTyp.LEHMINE -> "Lehmmine"
@@ -141,6 +145,7 @@ internal fun PlanTabelle(
     beiPruefen: (() -> Unit)? = null,
     beiBereichsauftrag: (Bereichsauftrag) -> Unit = {},
     wlan: Boolean = false,
+    lkwLand: () -> Map<KartenFeld, GelaendeTyp> = { emptyMap() },
 ) {
     val zeilen = remember(plan, verlauf) { planZeilen(plan, verlauf) }
     val gruppen = remember(zeilen) { planGruppen(zeilen) }
@@ -181,7 +186,11 @@ internal fun PlanTabelle(
             Rohstoff.entries.filter { it in arten }
         }
     }
-    if (bereich != null) kostenOrt?.let { FixkostenDialog(bereich, it, it.id.ecke !in plan.unversorgt) { kostenOrt = null } }
+    if (bereich != null) kostenOrt?.let { ort ->
+        FixkostenDialog(bereich, ort, ort.id.ecke !in plan.unversorgt, plan, verlauf, lkwLand, beiBereichsauftrag) {
+            kostenOrt = null
+        }
+    }
     trennen?.let { id ->
         SpielHinweis(onDismissRequest = { trennen = null }, title = { Text("Verbindung entfernen?") },
             text = { Text("Alle freien Schritte des vereinten Bereichs werden verworfen. Andere Bereiche, Fixkosten und unterzeichnete Verträge bleiben erhalten.") },

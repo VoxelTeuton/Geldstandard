@@ -12,7 +12,7 @@ private const val HALBE_ANLEGESTRECKE = .08f
 private const val BOGENRADIUS = .18f
 private const val SPURABSTAND = HALBE_ANLEGESTRECKE + BOGENRADIUS
 private const val LIEGEZEIT_MS = 1_200
-private const val MS_PRO_BRETTEINHEIT = 720f
+internal const val SEE_MS_PRO_EINHEIT = 720f
 private const val RAMPE_MS = 800f
 
 internal fun List<KartenKante>.routenEnde(start: KartenEcke): KartenEcke {
@@ -45,7 +45,7 @@ internal fun zeitversetzteFrachter(kanten: List<KantenObjektAuflage>): Set<Strin
     return versetzt
 }
 
-internal data class Schiffsposition(val ort: BrettPunkt, val drehung: Float)
+internal data class Schiffsposition(val ort: BrettPunkt, val drehung: Float, val tangente: BrettPunkt)
 
 internal class Fahrabschnitt(
     val kante: KartenKante,
@@ -54,14 +54,14 @@ internal class Fahrabschnitt(
 )
 
 /** Die zurückgelegte Strecke bestimmt den Ort. Die Tangente zeigt immer zum Bug. */
-internal class Fahrspur(val punkte: List<Gleispunkt>) {
+internal class Fahrspur(val punkte: List<Gleispunkt>) : Zugspur {
     private val strecke = FloatArray(punkte.size).apply {
         for (i in 1 until size) {
             val delta = punkte[i].ort - punkte[i - 1].ort
             this[i] = this[i - 1] + hypot(delta.x, delta.z)
         }
     }
-    val laenge = strecke.last()
+    override val laenge = strecke.last()
 
     fun punkt(abstand: Float): Gleispunkt {
         val weg = abstand.coerceIn(0f, laenge)
@@ -78,11 +78,13 @@ internal class Fahrspur(val punkte: List<Gleispunkt>) {
     fun position(anteil: Float): Schiffsposition {
         val punkt = punkt(anteil * laenge)
         val kurs = atan2(-punkt.tangente.z, punkt.tangente.x)
-        return Schiffsposition(punkt.ort, Math.toDegrees(kurs.toDouble()).toFloat())
+        return Schiffsposition(punkt.ort, Math.toDegrees(kurs.toDouble()).toFloat(), punkt.tangente.einheit())
     }
 }
 
-internal class Frachtschifffahrt(val abschnitte: List<Fahrabschnitt>, val pendelt: Boolean) {
+internal class Frachtschifffahrt(val abschnitte: List<Fahrabschnitt>, val pendelt: Boolean, durchgehend: Boolean = false) {
+    private val liegezeit = if (durchgehend) 0 else LIEGEZEIT_MS
+    private val anfahrt = if (durchgehend) 0f else RAMPE_MS
     val hin = Fahrspur(abschnitte.flatMapIndexed { i, teil -> if (i == 0) teil.hin else teil.hin.drop(1) })
     val zurueck = Fahrspur(abschnitte.asReversed().flatMapIndexed { i, teil ->
         if (i == 0) teil.zurueck else teil.zurueck.drop(1)
@@ -92,18 +94,18 @@ internal class Frachtschifffahrt(val abschnitte: List<Fahrabschnitt>, val pendel
 
     // Anfahren und Bremsen bei im Mittel halber Fahrt kosten zusammen eine Rampenzeit.
     private fun Fahrspur.dauerMitHalt(): Int {
-        val marschzeit = laenge * MS_PRO_BRETTEINHEIT
-        return LIEGEZEIT_MS + ceil(marschzeit + min(RAMPE_MS, marschzeit)).toInt()
+        val marschzeit = laenge * SEE_MS_PRO_EINHEIT
+        return liegezeit + ceil(marschzeit + min(anfahrt, marschzeit)).toInt()
     }
 
     fun position(zeitMillis: Float, zeitversetzt: Boolean = false): Schiffsposition {
         if (!pendelt) return hin.position(0f)
         val zeit = (zeitMillis + if (zeitversetzt) hinMillis else 0) % dauerMillis
         val spur = if (zeit < hinMillis) hin else zurueck
-        val t = zeit - (if (zeit < hinMillis) 0 else hinMillis) - LIEGEZEIT_MS
+        val t = zeit - (if (zeit < hinMillis) 0 else hinMillis) - liegezeit
         if (t <= 0f) return spur.position(0f)
-        val marschzeit = spur.laenge * MS_PRO_BRETTEINHEIT
-        val rampe = min(RAMPE_MS, marschzeit)
+        val marschzeit = spur.laenge * SEE_MS_PRO_EINHEIT
+        val rampe = min(anfahrt, marschzeit)
         val rest = marschzeit + rampe - t
         val wegzeit = when {
             rest <= 0f -> return spur.position(1f)
@@ -135,6 +137,7 @@ internal fun KantenObjektAuflage.frachtschifffahrt(
     geometrie: SpielbrettGeometrie,
     plan: Gleisplan,
     gesamteRoute: Boolean = false,
+    durchgehend: Boolean = false,
 ): Frachtschifffahrt? {
     fun kai(ecke: KartenEcke, kante: KartenKante) =
         plan.stationen[ecke]?.kais?.firstOrNull { it.kante == kante }
@@ -147,7 +150,8 @@ internal fun KantenObjektAuflage.frachtschifffahrt(
     }
     val pendelt = bewegungsRoute.isNotEmpty() && typ.zustand != ObjektDarstellungsZustand.VERLASSEN
     if (!pendelt && !gesamteRoute && kai(start, route.first()) == null) return null
-    return seeweg(geometrie, plan, route, start, pendelt)
+    return seeweg(geometrie, plan, route, start, pendelt, amSteg = typ.modellAsset == SpielbrettModellAsset.SEGELBOOT,
+        durchgehend = durchgehend)
 }
 
 internal fun seeweg(
@@ -156,19 +160,27 @@ internal fun seeweg(
     route: List<KartenKante>,
     start: KartenEcke,
     pendelt: Boolean = true,
+    amSteg: Boolean = false,
+    durchgehend: Boolean = false,
 ): Frachtschifffahrt? {
     if (route.isEmpty()) return null
     var ecke = start
     val orte = mutableListOf(geometrie.punkt(start) ?: return null)
-    for (kante in route) {
+    for ((index, kante) in route.withIndex()) {
         ecke = when (ecke) {
             kante.anfang -> kante.ende
             kante.ende -> kante.anfang
             else -> return null
         }
-        orte += geometrie.punkt(ecke) ?: return null
+        val innen = if (index == route.lastIndex) null else plan.seepunkte[ecke]
+        orte += innen ?: geometrie.punkt(ecke) ?: return null
     }
     fun anleger(ecke: KartenEcke, kante: KartenKante, punkt: BrettPunkt): BrettPunkt {
+        // Am einfachen Steg fehlt ein Kai. Das Boot wendet noch auf der Wasserkante.
+        if (amSteg) {
+            val richtpunkt = if (ecke == start) orte[1] else orte[orte.lastIndex - 1]
+            return punkt + (richtpunkt - punkt).einheit() * .9f
+        }
         val kai = plan.stationen[ecke]?.kais?.firstOrNull { it.kante == kante } ?: return punkt
         return punkt + kai.richtung * kai.liegeabstand
     }
@@ -182,7 +194,14 @@ internal fun seeweg(
         var anfang = abfahrt(p.first(), (p[1] - p.first()).einheit(), 1f, mittig)
         for (i in 1 until p.lastIndex) {
             val richtung = (p[i] - p[i - 1]).einheit()
-            val bogen = bezierBogen(p[i - 1], p[i], p[i + 1], if (mittig) .32f else .68f)
+            fun platz(j: Int): Float {
+                if (j != 0 && j != p.lastIndex) return bogenPlatz(p[i], p[j])
+                // Am Anleger beansprucht nur das Wendemanöver den restlichen Abschnitt.
+                val d = p[i] - p[j]
+                return hypot(d.x, d.z) - BOGENRADIUS - (if (mittig) .32f else 0f) - .01f
+            }
+            val abstand = minOf(if (mittig) .32f else .68f, platz(i - 1), platz(i + 1))
+            val bogen = bezierBogen(p[i - 1], p[i], p[i + 1], abstand)
                 .ifEmpty { listOf(Gleispunkt(p[i], richtung)) }
             val kurve = if (mittig) bogen else bogen.map { it.copy(ort = it.versetzt(0f, SPURABSTAND)) }
             val halb = kurve.size / 2
@@ -195,5 +214,5 @@ internal fun seeweg(
     }
     val hin = spur(orte)
     val zurueck = spur(orte.asReversed()).asReversed()
-    return Frachtschifffahrt(route.mapIndexed { i, k -> Fahrabschnitt(k, hin[i], zurueck[i]) }, pendelt)
+    return Frachtschifffahrt(route.mapIndexed { i, k -> Fahrabschnitt(k, hin[i], zurueck[i]) }, pendelt, durchgehend)
 }

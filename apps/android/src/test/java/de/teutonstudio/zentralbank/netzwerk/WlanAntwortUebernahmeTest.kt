@@ -76,10 +76,13 @@ class WlanAntwortUebernahmeTest {
 
     @Test fun erfolgreicheGleicheAbfrageLoeschtFehlerAberEineAlteAbfrageNicht() {
         val aktuell = WlanMehrspielerZustand(sitzung = sitzung).antwortenUebernehmen(sitzung,
-            beobachtung(100), aktionen(100), bereich(20)).copy(fehler = "Zeitweilig nicht erreichbar")
+            beobachtung(100), aktionen(100), bereich(20)).copy(fehler = "Zeitweilig nicht erreichbar", zugVeraltet = true)
         assertSame(aktuell, aktuell.antwortenUebernehmen(sitzung, beobachtung(99), aktionen(99), bereich(19)))
         val erholt = aktuell.antwortenUebernehmen(sitzung, beobachtung(100), aktionen(100), bereich(20))
         assertNull(erholt.fehler)
+        assertFalse(erholt.zugVeraltet)
+        assertTrue(aktuell.arbeitsbereichUebernehmen(sitzung, bereich(21)).zugVeraltet)
+        assertTrue(aktuell.antwortenUebernehmen(sitzung, beobachtung(99), aktionen(99), bereich(21)).zugVeraltet)
         assertSame(aktuell.beobachtung, erholt.beobachtung)
         assertSame(aktuell.arbeitsbereich, erholt.arbeitsbereich)
     }

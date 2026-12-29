@@ -45,42 +45,64 @@ private data class HoverFeld(
     val rand: List<GelaendeMeshVektor>,
     val dreiecke: List<List<GelaendeMeshVektor>>,
     val oberflaeche: List<List<GelaendeMeshVektor>>,
-) {
-    val minimum = GelaendeMeshVektor(dreiecke.minOf { d -> d.minOf { it.x } },
-        dreiecke.minOf { d -> d.minOf { it.y } }, dreiecke.minOf { d -> d.minOf { it.z } })
-    val maximum = GelaendeMeshVektor(dreiecke.maxOf { d -> d.maxOf { it.x } },
-        dreiecke.maxOf { d -> d.maxOf { it.y } }, dreiecke.maxOf { d -> d.maxOf { it.z } })
-}
+)
 
-/** Dieselben Höhen, Bevels und Außenkonturen wie die Spielböden, einmal je Karte berechnet. */
+/** Nur die Felder im Schnitt des Kamerastrahls mit der Geländeschicht prüfen.
+ * Der gleiche Ersteller wie beim Rendern erhält dabei die exakten Schrägen. */
 internal class KartenHoverGeometrie(
-    geometrie: SpielbrettGeometrie,
+    private val geometrie: SpielbrettGeometrie,
     auflagen: List<DreieckAuflage>,
     private val wasserSichtbar: Boolean = true,
 ) {
-    private val felder: List<HoverFeld>
+    private val land = auflagen.asSequence().filter { it.ebene == AuflagenEbene.LAND }.map { it.position }.toHashSet()
+    private val hoehe = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE
 
-    init {
-        val land = auflagen.filter { it.ebene == AuflagenEbene.LAND }.map { it.position }.toSet()
-        felder = geometrie.dreiecke.mapNotNull { dreieck ->
-            if (dreieck.position !in land) {
-                if (!wasserSichtbar) return@mapNotNull null
-                val wasserEcken = dreieck.ecken.map { GelaendeMeshVektor(it.x, WASSER_DREIECK_HOEHE, it.z) }
-                val flaeche = listOf(wasserEcken)
-                return@mapNotNull HoverFeld(dreieck, wasserEcken, flaeche, flaeche)
+    private fun feld(dreieck: GrundDreieck): HoverFeld {
+        if (dreieck.position !in land) {
+            val rand = dreieck.ecken.map { GelaendeMeshVektor(it.x, WASSER_DREIECK_HOEHE, it.z) }
+            return HoverFeld(dreieck, rand, listOf(rand), listOf(rand))
+        }
+        val mesh = GelaendeMeshErsteller(OBERFLAECHEN_ABSTAND, hoehe, GELAENDE_BEVEL_BREITE, GELAENDE_BEVEL_HOEHE)
+            .apply { fuegeDreieckHinzu(dreieck) }.baue()
+        val dreiecke = mesh.indizes.chunked(3) { indizes -> indizes.map { mesh.ecken[it].position } }
+        return HoverFeld(dreieck, dreieck.ecken.map { GelaendeMeshVektor(it.x, hoehe - GELAENDE_BEVEL_HOEHE, it.z) },
+            dreiecke, dreiecke.filterIndexed { i,_ -> mesh.ecken[mesh.indizes[i * 3]].normale.y > 0f })
+    }
+
+    private fun kandidaten(strahl: KartenHoverStrahl): Sequence<HoverFeld> = sequence {
+        val o = strahl.ursprung
+        val r = strahl.richtung
+        var nah = 0f
+        var fern = Float.POSITIVE_INFINITY
+        fun schneide(start: Float, delta: Float, min: Float, max: Float): Boolean {
+            if (abs(delta) < .000001f) return start in min-.00001f..max+.00001f
+            val a = (min - start) / delta
+            val b = (max - start) / delta
+            nah = maxOf(nah, minOf(a,b))
+            fern = minOf(fern, maxOf(a,b))
+            return nah <= fern + .00001f
+        }
+        val x = geometrie.breite / 2
+        val z = geometrie.tiefe / 2
+        if (!schneide(o.y,r.y,OBERFLAECHEN_ABSTAND,hoehe) ||
+            !schneide(o.x,r.x,-x,x) || !schneide(o.z,r.z,-z,z) || !fern.isFinite()) return@sequence
+        val za = o.z + nah*r.z
+        val zb = o.z + fern*r.z
+        // Zeilen einzeln schneiden, damit selbst fast waagerechte Strahlen nur einen Streifen besuchen.
+        val anfang = nah
+        val ende = fern
+        for (zeile in geometrie.zeile(minOf(za,zb))-1..geometrie.zeile(maxOf(za,zb))) {
+            nah = anfang
+            fern = ende
+            val oben = zeile * GRUNDDREIECK_HOEHE - geometrie.ursprung.z
+            if (!schneide(o.z,r.z,oben,oben+GRUNDDREIECK_HOEHE)) continue
+            val a = geometrie.spalte(o.x+nah*r.x,o.z+nah*r.z)
+            val b = geometrie.spalte(o.x+fern*r.x,o.z+fern*r.z)
+            for (spalte in minOf(a,b)-1..maxOf(a,b)+1) for (richtung in DreieckAusrichtung.entries) {
+                val position = DreieckPosition(zeile,spalte,richtung)
+                if ((!wasserSichtbar && position !in land) || !geometrie.enthaelt(position)) continue
+                yield(feld(grundDreieck(position,geometrie.ursprung)))
             }
-            val hoehe = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE
-            val mesh = GelaendeMeshErsteller(
-                basisY = OBERFLAECHEN_ABSTAND,
-                obenY = hoehe,
-                bevelBreite = GELAENDE_BEVEL_BREITE,
-                bevelHoehe = GELAENDE_BEVEL_HOEHE,
-            ).apply { fuegeDreieckHinzu(dreieck) }.baue()
-            val dreiecke = mesh.indizes.chunked(3).map { indizes -> indizes.map { mesh.ecken[it].position } }
-            val oberflaeche = mesh.indizes.chunked(3).filter { mesh.ecken[it.first()].normale.y > 0f }
-                .map { indizes -> indizes.map { mesh.ecken[it].position } }
-            HoverFeld(dreieck, dreieck.ecken.map { GelaendeMeshVektor(it.x, hoehe - GELAENDE_BEVEL_HOEHE, it.z) },
-                dreiecke, oberflaeche)
         }
     }
 
@@ -92,8 +114,7 @@ internal class KartenHoverGeometrie(
     ): KartenHoverBild? {
         var naechstesFeld: HoverFeld? = null
         var naechsterAbstand = Float.POSITIVE_INFINITY
-        for (kandidat in felder) {
-            if (!trifftBegrenzung(strahl, kandidat.minimum, kandidat.maximum)) continue
+        for (kandidat in kandidaten(strahl)) {
             for (dreieck in kandidat.dreiecke) {
                 val abstand = schneideDreieck(strahl, dreieck) ?: continue
                 if (abstand < naechsterAbstand) {
@@ -157,27 +178,6 @@ private fun schneideDreieck(strahl: KartenHoverStrahl, dreieck: List<GelaendeMes
     val v = strahl.richtung.punkt(q) / det
     if (v < -0.00001f || u + v > 1.00001f) return null
     return (kante2.punkt(q) / det).takeIf { it >= 0f }
-}
-
-private fun trifftBegrenzung(strahl: KartenHoverStrahl, min: GelaendeMeshVektor, max: GelaendeMeshVektor): Boolean {
-    var nah = 0f
-    var fern = Float.POSITIVE_INFINITY
-    for (achse in 0..2) {
-        val ursprung = when (achse) { 0 -> strahl.ursprung.x; 1 -> strahl.ursprung.y; else -> strahl.ursprung.z }
-        val richtung = when (achse) { 0 -> strahl.richtung.x; 1 -> strahl.richtung.y; else -> strahl.richtung.z }
-        val unten = when (achse) { 0 -> min.x; 1 -> min.y; else -> min.z }
-        val oben = when (achse) { 0 -> max.x; 1 -> max.y; else -> max.z }
-        if (abs(richtung) < 0.000001f) {
-            if (ursprung < unten - 0.00001f || ursprung > oben + 0.00001f) return false
-            continue
-        }
-        val a = (unten - ursprung) / richtung
-        val b = (oben - ursprung) / richtung
-        nah = maxOf(nah, minOf(a, b))
-        fern = minOf(fern, maxOf(a, b))
-        if (nah > fern + 0.00001f) return false
-    }
-    return true
 }
 
 private operator fun GelaendeMeshVektor.minus(b: GelaendeMeshVektor) = GelaendeMeshVektor(x - b.x, y - b.y, z - b.z)

@@ -96,7 +96,7 @@ internal fun SpielVollbildDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (leisten == null && !standard && !kompakt) MarkSiegel(klein = true)
+                        if (leisten == null && !standard && !kompakt && reiter==null) MarkSiegel(klein = true)
                         if (reiter != null) {
                             Box(Modifier.weight(1f)) { reiter() }
                         } else {
@@ -144,7 +144,8 @@ internal enum class DialogReiter(val titel: String) {
     SALDO(EventDatenseite.SALDO.titel), SCHULDEN(EventDatenseite.SCHULDEN.titel),
     WAEHRUNGSPOLITIK(EventDatenseite.WAEHRUNGSPOLITIK.titel),
     VORRAETE("Vorräte nach Lagerort"), LAGER_3D("3D-Lageransicht"),
-    PARTIE("Partie"), ENTWUERFE("Entwürfe"), REGELBUCH("Regelbuch"), PDF("Regelwerk als PDF"),
+    PARTIE("Partie"), ENTWUERFE("Entwürfe"), BUECHER("Bücher"),
+    REGELBUCH("Regelbuch"), EREIGNISBUCH("Ereignisbuch"), STRATEGIEBUCH("Strategiebuch"),
 }
 
 @Composable
@@ -154,16 +155,19 @@ internal fun DialogReiterLeiste(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val breite = maxWidth / LocalDensity.current.fontScale
         val finanzen = DialogReiter.WAEHRUNGSPOLITIK in seiten
+        val kleineBuecher = DialogReiter.STRATEGIEBUCH in seiten && breite < 420.dp
         val breit = breite >= (if (finanzen) 980.dp else 820.dp)
         val eng = breite < 560.dp || (seiten.size == 4 && breite < 660.dp) || (finanzen && breite < 860.dp)
         val rand = when {
             breit -> 42.dp
+            kleineBuecher -> 4.dp
             finanzen && eng -> 5.dp
             eng -> 8.dp
             else -> 16.dp
         }
         val stil = when {
             breit -> MaterialTheme.typography.headlineSmall
+            kleineBuecher -> if (breite < 300.dp) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
             finanzen && breite < 610.dp -> MaterialTheme.typography.titleLarge.copy(fontSize = 14.sp, lineHeight = 20.sp)
             eng -> MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp)
             else -> MaterialTheme.typography.titleLarge
@@ -215,7 +219,11 @@ internal fun BlattBereich(
     inhalt: @Composable BoxScope.(BlattMass) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val mass = blattMass(maxWidth, maxHeight, LocalDensity.current.fontScale)
+        // Die Tastatur verkleinert die Scrollfläche. Ein Wechsel der Spalten würde
+        // dabei das gerade fokussierte Kürzelfeld aus der Komposition entfernen.
+        val dichte = LocalDensity.current
+        val tastatur = with(dichte) { WindowInsets.ime.getBottom(this).toDp() }
+        val mass = blattMass(maxWidth, maxHeight + tastatur, dichte.fontScale)
         Box(Modifier.widthIn(max = 1440.dp).fillMaxSize().padding(horizontal = mass.rand,
             vertical = if (maxHeight < 420.dp) 6.dp else mass.rand)) { inhalt(mass) }
     }

@@ -11,6 +11,10 @@ import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeobachtungAntwortDto
 import de.teutonstudio.zentralbank.protokoll.SpielSitzungDto
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
+import de.teutonstudio.zentralbank.protokoll.NetzwerkBeitrittDto
+import de.teutonstudio.zentralbank.protokoll.NetzwerkStandDto
+import de.teutonstudio.zentralbank.protokoll.StandAbgleichDto
+import de.teutonstudio.zentralbank.protokoll.StandMeldungDto
 import java.net.URLEncoder
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -42,12 +46,21 @@ class WlanSpielClient(
         ignoreUnknownKeys = false
     }
 
+    suspend fun stand(): NetzwerkStandDto? = withContext(Dispatchers.IO) {
+        sende("GET", "/api/v1/games/${endpunkt.spielId}/stand")
+    }
+
+    suspend fun melden(token: String, meldung: StandMeldungDto): StandAbgleichDto = withContext(Dispatchers.IO) {
+        post("/api/v1/games/${endpunkt.spielId}/abgleich", json.encodeToString(meldung), token)
+    }
+
     suspend fun beitreten(spielerName: String, passwort: String = ""): SpielSitzungDto =
         beitreten(listOf(SpielerAnmeldungDto(spielerName, passwort)), spielerName)
 
     suspend fun beitreten(
         anmeldungen: List<SpielerAnmeldungDto>,
         betrachteterSpieler: String = anmeldungen.firstOrNull()?.spielerName.orEmpty(),
+        beitritt: NetzwerkBeitrittDto? = null,
     ): SpielSitzungDto =
         withContext(Dispatchers.IO) {
             post(
@@ -55,6 +68,7 @@ class WlanSpielClient(
                 inhalt = json.encodeToString(
                     SpielBeitretenAnfrageDto(
                         anmeldungen = anmeldungen,
+                        beitritt = beitritt,
                         betrachteterSpieler = betrachteterSpieler,
                     ),
                 ),
@@ -124,7 +138,7 @@ class WlanSpielClient(
         .orEmpty()
 
     private fun beobachtungsQuery(spieler: String?): String =
-        spielerQuery(spieler).let { if (it.isEmpty()) "?" else "$it&" } + "rohstoffPlan=1&planVerlauf=1&rundenwerte=1&zwischenpreise=1&bankdetails=1&militaer=1&kapital=1&lagerplan=1"
+        spielerQuery(spieler).let { if (it.isEmpty()) "?" else "$it&" } + "rohstoffPlan=1&planVerlauf=1&rundenwerte=1&zwischenpreise=1&bankdetails=1&militaer=1&kapital=1&lagerplan=1&rueckblick=1"
 
     suspend fun aktionAusfuehren(
         token: String,
@@ -152,19 +166,25 @@ class WlanSpielClient(
         inhalt: String = "",
         token: String? = null,
     ): T {
-        if (endpunkt.host.startsWith("bt:")) {
+        val internet = endpunkt.host.contains("#partie=")
+        val direkt = endpunkt.host.startsWith("direkt:")
+        if (internet || direkt || endpunkt.host.startsWith("bt:")) {
             val kopf = token?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
-            val antwort = BluetoothSpiel.anfragen(endpunkt.host, NetzwerkAnfrage(methode, pfad, kopf, inhalt))
+            val anfrage = NetzwerkAnfrage(methode, pfad, kopf, inhalt)
+            val antwort = if (internet) InternetGast.anfragen(endpunkt.host, anfrage)
+                else if (direkt) DirektNetz.anfragen(endpunkt.host, anfrage)
+                else BluetoothSpiel.anfragen(endpunkt.host, anfrage)
             if (antwort.status !in 200..299) {
                 val grund = runCatching { json.decodeFromString<FehlerAntwortDto>(antwort.inhalt).meldung }.getOrNull()
-                throw IOException(grund ?: "Bluetooth-Anfrage abgelehnt (${antwort.status}).")
+                throw IOException(grund ?: "Netzwerkanfrage abgelehnt (${antwort.status}).")
             }
             return json.decodeFromString(antwort.inhalt)
         }
         val verbindung = (URL(endpunkt.basisUrl + pfad).openConnection() as HttpURLConnection).apply {
             requestMethod = methode
             connectTimeout = 5_000
-            readTimeout = 8_000
+            readTimeout = 45_000
+            instanceFollowRedirects = false
             useCaches = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Accept-Encoding", "gzip")

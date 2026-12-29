@@ -7,15 +7,19 @@ import org.junit.Test
 
 class BauteilKostenTest {
     @Test
-    fun wirtschaftsstandorteKostenDreiBretterUndZweiZiegel() {
-        val erwarteteKosten = mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
+    fun wirtschaftsstandorteVerwendenDieFestgelegtenKosten() {
+        val standardkosten = mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2)
         val wirtschaftsstandorte = BauteilTyp.entries.filter {
             it.art == BauteilArt.WIRTSCHAFTSREGION
         }
 
-        assertEquals(18, wirtschaftsstandorte.size)
-        assertTrue(wirtschaftsstandorte.all { it.kosten == erwarteteKosten })
-        assertEquals(listOf(BauteilTyp.METZGER, BauteilTyp.BAECKER), wirtschaftsstandorte.filter { Rohstoff.NAHRUNG in it.ertrag })
+        assertEquals(21, wirtschaftsstandorte.size)
+        assertEquals(mapOf(Rohstoff.GOLD to 1), BauteilTyp.GOLDMINE.ertrag)
+        val oelanlagen = setOf(BauteilTyp.BOHRTURM, BauteilTyp.RAFFINERIE, BauteilTyp.SYNTHETIK_RAFFINERIE)
+        for (typ in wirtschaftsstandorte) {
+            assertEquals(typ.name, if (typ in oelanlagen) mapOf(Rohstoff.STAHL to 5) else standardkosten, typ.kosten)
+        }
+        assertEquals(listOf(BauteilTyp.METZGER, BauteilTyp.BAECKER, BauteilTyp.BRAUEREI), wirtschaftsstandorte.filter { Rohstoff.NAHRUNG in it.ertrag })
         assertEquals(mapOf(Rohstoff.FLEISCH to 1, Rohstoff.WOLLE to 1), BauteilTyp.VIEHHOF.ertrag)
         assertEquals(mapOf(Rohstoff.WOLLE to 1), BauteilTyp.ANGLER.verbrauch)
         assertEquals(mapOf(Rohstoff.FISCH to 1), BauteilTyp.ANGLER.ertrag)

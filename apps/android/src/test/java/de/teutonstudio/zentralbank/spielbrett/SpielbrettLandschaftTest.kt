@@ -19,6 +19,33 @@ class SpielbrettLandschaftTest {
     private val details = geometrie.landschaftsdetails(wald.auflagen)
     private val baeume = setOf(Motiv.TANNE, Motiv.LAUBBAUM)
 
+    @Test fun kleineVorschauenVerwendenDasGleicheReliefUndDenGleichenWald() {
+        for (abgeschraegt in listOf(true, false)) {
+            assertNull(GelaendeDarstellung.getValue(GelaendeTyp.WALD).landmodell(abgeschraegt))
+            assertNull(GelaendeDarstellung.getValue(GelaendeTyp.GEBIRGE).landmodell(abgeschraegt))
+            assertNotNull(GelaendeDarstellung.getValue(GelaendeTyp.EBENE).landmodell(abgeschraegt))
+        }
+    }
+
+    @Test fun nahansichtErgaenztDenWaldOhneDoppelteBaeume() {
+        val gruppen = details.vegetationsGruppen()
+        fun sichtbar(x: Float, abstand: Float) = gruppen.filter { it.sichtbar(x,0f,abstand) }.flatMap { it.motive }
+        val fern = sichtbar(0f,500f)
+        val gruppiert = fern.groupBy { it.feld }
+        assertEquals(wald.auflagen.size, gruppiert.size)
+        for (gruppe in gruppiert.values) {
+            assertEquals(7, gruppe.count { it.absenkung == 0f && it.motiv in baeume })
+        }
+        assertTrue(fern.size < details.size)
+        val rueckwaerts = details.reversed().vegetationsGruppen()
+            .filter { it.sichtbar(0f, 0f, 500f) }.flatMap { it.motive }
+        assertEquals(fern.toSet(), rueckwaerts.toSet())
+        assertEquals(fern,sichtbar(500f,20f))
+        val nah = sichtbar(0f,20f)
+        assertEquals(details.size,nah.size)
+        assertEquals(details.toSet(),nah.toSet())
+    }
+
     @Test fun gebaeudeVariierenStabilImEigenenDreieckUndLassenVorkommenFrei() {
         val haus = SpielObjektTyp("Haus", Color.Red, SpielObjektForm.ABBAUEINHEIT)
         val kohle = SpielObjektTyp("Kohle", Color.Gray, SpielObjektForm.MARKIERUNG,
@@ -78,6 +105,7 @@ class SpielbrettLandschaftTest {
             val paar = geometrie.landschaftsdetails(listOf(einzelwald, nachbar))
             val rand = paar.filter { it.absenkung > 0f }
             assertEquals(5, rand.size)
+            assertEquals(1, rand.count { it.fernSichtbar })
             assertTrue(rand.all { it.motiv in baeume && it in details })
             assertEquals(setOf(einzelwald.position, daneben), rand.map { it.feld }.toSet())
             val a = requireNotNull(geometrie.punkt(kante.anfang))
@@ -120,16 +148,36 @@ class SpielbrettLandschaftTest {
         val bebaut = wald.copy(feldObjekte = listOf(foerster))
         val frei = sichtbar(bebaut)
         val mitte = geometrie.dreieck(ort).platz(foerster.typ).ort
-        val haus = SpielbrettModellAsset.FOERSTER
-        val lichtung = Bauflaeche(mitte, .32f * hypot(haus.breite, haus.tiefe) / haus.breite)
+        // Beim schmalen Förster ist der Mindestabstand größer als der Modellumriss.
+        assertEquals(.384f, foerster.typ.lichtungsRadius(), .00001f)
+        val lichtung = Bauflaeche(mitte, .384f)
         assertTrue(details.any { it.feld != ort && lichtung.belegt(it) })
         assertEquals(details.filterNot(lichtung::belegt), frei)
         val rand = frei.filter { it.feld == ort }
-        assertTrue(rand.any { it.motiv in baeume })
+        assertTrue(rand.count { it.motiv in baeume && it.fernSichtbar } >= 3)
         assertTrue(rand.size < details.count { it.feld == ort })
         assertTrue(rand.all { hypot(it.ort.x - mitte.x, it.ort.z - mitte.z) > .384f + it.radius })
         assertEquals(details, sichtbar(bebaut.copy(feldObjekte = emptyList())))
         assertEquals(details, sichtbar(wald.mitKartenAuswahl(KartenOrt.Feld(feld))))
+    }
+
+    @Test
+    fun `Auch ein einzelnes Waldfeld behaelt nach dem Bau in jeder Richtung einen Randbaum`() {
+        val typ = SpielObjektTyp("Förster", Color.Red, SpielObjektForm.ABBAUEINHEIT,
+            modellAsset = SpielbrettModellAsset.FOERSTER)
+        for (auflage in wald.auflagen) {
+            val ort = auflage.position
+            val dreieck = geometrie.dreieck(ort)
+            val haus = dreieck.platz(typ).ort
+            val flaeche = Bauflaeche(haus, typ.lichtungsRadius())
+            val fern = geometrie.landschaftsdetails(listOf(auflage)).vegetationsGruppen()
+                .filter { it.sichtbar(0f, 0f, 500f) }.flatMap { it.motive }
+                .ausserhalbVon(mapOf(ort to listOf(flaeche)))
+            for (ecke in dreieck.ecken) {
+                assertTrue(fern.any { it.motiv in baeume && hypot(it.ort.x - ecke.x, it.ort.z - ecke.z) < .56f })
+            }
+            assertTrue(fern.all { hypot(it.ort.x - haus.x, it.ort.z - haus.z) > flaeche.radius + it.radius })
+        }
     }
 
     @Test
@@ -179,11 +227,13 @@ class SpielbrettLandschaftTest {
         val land = hexagon.felder().zip(GelaendeTyp.entries, ::GelaendeFeld)
         val modell = Spielkarte(id = "land", name = "Land", hexagon = hexagon, gelaendefelder = land).zu3DModell()
         val motive = geometrie.landschaftsdetails(modell.auflagen)
-        assertTrue(motive.map { it.motiv }.containsAll(listOf(Motiv.GRAS, Motiv.SCHILF, Motiv.TUEMPEL, Motiv.DUENE)))
+        assertTrue(motive.map { it.motiv }.containsAll(listOf(Motiv.GRAS, Motiv.SCHILF, Motiv.TUEMPEL, Motiv.DUENE, Motiv.EISSCHOLLE)))
         val bewachseneFelder = land.filterNot { it.gelaende == GelaendeTyp.GEBIRGE }.map { it.position.zu3DPosition() }
         assertEquals(bewachseneFelder.toSet(), motive.map { it.feld }.toSet())
         val meshes = (motive + details).vegetationsMeshes()
-        assertTrue(meshes.size in 1..12)
+        val ohneEis = (motive + details).filterNot { it.motiv == Motiv.EISSCHOLLE }.vegetationsMeshes()
+        assertTrue(ohneEis.size in 1..12)
+        assertEquals(ohneEis.size + 1, meshes.size)
         for (mesh in meshes.values) {
             for ((_, n) in mesh.ecken) assertEquals(1f, n.x * n.x + n.y * n.y + n.z * n.z, .0001f)
             assertTrue(mesh.ecken.size < mesh.indizes.size)

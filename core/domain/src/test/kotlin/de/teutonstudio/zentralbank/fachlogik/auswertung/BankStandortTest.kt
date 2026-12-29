@@ -50,6 +50,44 @@ class BankStandortTest {
         })))
     }
 
+    @Test fun zugplanErhoehtDenMarktwertAberErstImNaechstenZugDieBankgrenze() {
+        val stand = start(listOf(0))
+        val basis = stand.copy(zugStatus = ZugStatus(1, anna, ZugPhase.Zug),
+            spieler = stand.spieler.map { it.copy(rohstoffe = Rohstoff.entries.associateWith { 6 }) }).neuesRegelprofil()
+        val anfang = MarktAuswertung.spielerMarktwert(basis, anna)
+        val grenze = anfang.geteiltDurch(10)
+        val zuViel = grenze + Geld.cent(1)
+        val zeichnung = AnleiheZeichnung("Anna", AnleiheUnterschriften("Anna", AnleiheUnterschriften.BANK))
+        fun ausgabe(wert: Geld) = SpielAktion.AnleiheEmittieren(anna, wert, 500, 2, zeichnung = zeichnung)
+        val bau = SpielAktion.SchieneBauen(anna, KartenKante.zwischen(ecke(-1), ecke(0)))
+        val plan = PhasenPlan(anna, 1, ZugPhase.Zug, 0, listOf(PlanEintrag("bau", bau)))
+        val gebaut = Einzelzug.auswerten(basis, plan, engine)
+        assertTrue(gebaut.konflikte.toString(), gebaut.konflikte.isEmpty())
+        val vorschau = gebaut.vorschau
+        val ende = MarktAuswertung.spielerMarktwert(vorschau, anna)
+        assertTrue(ende.geteiltDurch(10) >= zuViel)
+        val sicht = BeobachtungsAuswertung.fuerSpieler(vorschau, anna, mitBankdetails = true)
+        val rahmen = Bankrahmen(Json.decodeFromString(Json.encodeToString(sicht)))
+        assertEquals(anfang, rahmen.spieler.marktwertZuZugbeginn)
+        assertEquals(ende, rahmen.spieler.marktwert)
+        assertEquals(grenze, rahmen.grenze)
+        assertNull(rahmen.pruefe(null, grenze, 500, AnleihenAuswertung.zinsAufCent(grenze, 500), 2))
+        assertNotNull(rahmen.pruefe(null, zuViel, 500, AnleihenAuswertung.zinsAufCent(zuViel, 500), 2))
+        assertTrue(engine.anwenden(vorschau, ausgabe(zuViel)).isFailure)
+        val mitAnleihe = engine.anwenden(vorschau, ausgabe(grenze)).getOrThrow().zustand
+        val neu = SpielAktion.AnleiheAufstocken(anna, mitAnleihe.bankAnleihen.single(), zuViel, 500, 2, zeichnung)
+        assertTrue(engine.anwenden(mitAnleihe, neu).isFailure)
+        val kette = plan.copy(eintraege = listOf(PlanEintrag("ausgabe", ausgabe(grenze)),
+            PlanEintrag("bau", bau), PlanEintrag("neu", neu)))
+        assertEquals(listOf("neu"), Einzelzug.auswerten(basis, kette, engine).konflikte.map { it.eintragId })
+        val gebucht = gebaut.ereignisse.fold(basis) { s, ereignis -> SpielRegelwerk.wendeAn(s, ereignis).getOrThrow() }
+        assertEquals(anfang, AnleihenAuswertung.bankMarktwert(gebucht, anna))
+        val naechster = gebucht.copy(zugStatus = ZugStatus(3, anna, ZugPhase.Zug), rundenzähler = 2)
+        val folge = engine.anwenden(naechster, SpielAktion.ProzugBeginnen(3)).getOrThrow().zustand
+        assertEquals(ende, AnleihenAuswertung.bankMarktwert(folge, anna))
+        engine.anwenden(folge, ausgabe(zuViel)).getOrThrow()
+    }
+
     @Test fun prozentzinsWirdAufDenNaechstenCentAufgerundet() {
         assertEquals(Geld.cent(201), AnleihenAuswertung.zinsAufCent(Geld.cent(10025), 200))
         assertEquals(Geld.cent(200), AnleihenAuswertung.zinsAufCent(Geld.mark(100), 200))

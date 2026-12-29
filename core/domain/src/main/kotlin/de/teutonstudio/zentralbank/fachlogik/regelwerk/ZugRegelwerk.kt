@@ -70,6 +70,7 @@ internal object ZugRegelwerk {
 
         val zug = requireNotNull(zustand.zugStatus) { "Es ist kein Zug aktiv." }
         when (ereignis) {
+            is SpielEreignis.KapitelGebucht -> require(zustand.kapitel != null)
             SpielEreignis.BankUndOffshoreRegelnAktiviert, SpielEreignis.DualzugRegelnAktiviert,
             SpielEreignis.SeewegeAktualisiert, SpielEreignis.EinzelzugAktiviert, is SpielEreignis.ZugplanGebucht -> Unit
             is SpielEreignis.SpielerStilGesetzt -> {

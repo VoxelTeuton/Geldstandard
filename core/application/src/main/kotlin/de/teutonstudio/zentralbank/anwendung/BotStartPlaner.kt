@@ -285,11 +285,14 @@ internal class BotStartPlaner {
         fun kapazitaet(typ: BauteilTyp) = verarbeiter.filter { it.typ == typ }.sumOf { it.maximaleLaeufe }
         val fisch = minOf(ertrag.getOrDefault(Rohstoff.WOLLE, 0), kapazitaet(BauteilTyp.ANGLER))
         val getreide = ertrag.getOrDefault(Rohstoff.GETREIDE, 0)
-        val mehl = minOf(getreide, kapazitaet(BauteilTyp.WINDMUEHLE))
+        val mahlgaenge = minOf(getreide, kapazitaet(BauteilTyp.WINDMUEHLE))
+        val mehl = mahlgaenge * BauteilTyp.WINDMUEHLE.ertrag.getValue(Rohstoff.MEHL)
         val metzger = minOf(ertrag.getOrDefault(Rohstoff.FLEISCH, 0) + fisch, kapazitaet(BauteilTyp.METZGER))
-        val nahrung = metzger + minOf(mehl, kapazitaet(BauteilTyp.BAECKER))
+        val proLauf = BauteilTyp.BAECKER.ertrag.getValue(Rohstoff.NAHRUNG)
+        val backgaenge = minOf(mehl / BauteilTyp.BAECKER.verbrauch.getValue(Rohstoff.MEHL), kapazitaet(BauteilTyp.BAECKER))
+        val nahrung = metzger + backgaenge * proLauf
         val ziel = bedarf.getOrDefault(Rohstoff.NAHRUNG, 0)
-        val brotbedarf = (ziel - metzger).coerceAtLeast(0)
+        val brotbedarf = ((ziel - metzger).coerceAtLeast(0) + proLauf - 1) / proLauf
         var wert = ertrag.entries.sumOf { (r, q) ->
             // Gemeinsam nutzbare Nachbaranlagen dürfen mit Überschüssen nicht
             // die eigene Versorgung und freie Ausbaufläche verdrängen.
@@ -310,8 +313,8 @@ internal class BotStartPlaner {
         }
         // Auch noch unvollständige Ketten müssen in die engere Auswahl gelangen.
         wert += minOf(ziel, ertrag.getOrDefault(Rohstoff.FLEISCH, 0)) * 180 + minOf(ziel, fisch) * 300
-        // Mehl ersetzt dieselbe Menge Getreide. Die Mühle erhöht den Wert der Vorstufe von 180 auf 300.
-        wert += minOf(brotbedarf, getreide) * 180 + minOf(brotbedarf, mehl) * (300 - 180)
+        // Ein Mahlgang liefert das Mehl für einen Backgang.
+        wert += minOf(brotbedarf, getreide) * 180 + minOf(brotbedarf, mahlgaenge) * (300 - 180)
         val kohleBedarf = bedarf.getOrDefault(Rohstoff.KOHLE, 0)
         var deckung = ertrag.getOrDefault(Rohstoff.KOHLE, 0)
         if (deckung < kohleBedarf) {

@@ -1,4 +1,4 @@
-name: Build v2 clients
+name: Spielkern, Server und Android
 
 on:
   push:
@@ -19,8 +19,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      CHROME_BIN: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
 
@@ -33,17 +31,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Verify v2 shared engine and release artifacts
+      - name: Verify chapter rules, server and Android
         id: build
         shell: bash
         run: |
           set +e
           ./gradlew --stacktrace \
             architekturPruefen \
-            :core:domain:jvmTest \
-            :core:application:jvmTest \
-            :apps:web:jsBrowserTest \
-            releaseArtifacts \
+            :core:domain:test \
+            :core:application:test \
+            :adapters:protocol-json:test :adapters:network-game:test :apps:server:test \
+            :adapters:persistence-json:test :adapters:persistence-room:testDebugUnitTest \
+            :tools:simulation:test :apps:android:testDebugUnitTest :apps:android:assembleDebug \
             > build.log 2>&1
           status=$?
           cat build.log
@@ -58,23 +57,23 @@ jobs:
           path: build.log
           if-no-files-found: error
 
-      - name: Upload browser test reports
+      - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-test-reports
+          name: test-reports
           path: |
-            apps/web/build/test-results/jsBrowserTest/**
-            apps/web/build/reports/tests/jsBrowserTest/**
+            **/build/test-results/**
+            **/build/reports/tests/**
           if-no-files-found: warn
 
       - name: Fail when build failed
         if: steps.build.outputs.status != '0'
         run: exit 1
 
-      - name: Upload v2 release artifacts
+      - name: Upload Android debug build
         uses: actions/upload-artifact@v4
         with:
-          name: fiatstandard-v2.0.0
-          path: build/releases/*
+          name: fiatstandard-android-debug
+          path: apps/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error

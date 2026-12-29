@@ -53,6 +53,36 @@ import org.junit.Test
 class TabletMenueTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun kopfPasstDieBeidenZugaengeAnDieFreieBreiteAn() {
+        val breite = mutableStateOf(280.dp)
+        compose.setContent {
+            Kopfziele(Modifier.size(breite.value,40.dp),
+                vorne={ Box(Modifier.size(80.dp,30.dp)) },
+                einzeln={
+                    androidx.compose.material3.Text("Partie",Modifier.size(60.dp,30.dp))
+                    androidx.compose.material3.Text("Bücher",Modifier.size(80.dp,30.dp))
+                },
+                zusammen={ androidx.compose.material3.Text("Mehr",Modifier.size(60.dp,30.dp)) },
+                hinten={ Box(Modifier.size(30.dp,30.dp)) })
+        }
+        compose.onNodeWithText("Partie").assertIsDisplayed()
+        compose.onNodeWithText("Bücher").assertIsDisplayed()
+        compose.onNodeWithText("Mehr").assertDoesNotExist()
+        compose.runOnIdle { breite.value=200.dp }
+        compose.onNodeWithText("Mehr").assertIsDisplayed()
+        compose.onNodeWithText("Bücher").assertIsNotDisplayed()
+        compose.runOnIdle { breite.value=280.dp }
+        compose.onNodeWithText("Mehr").assertDoesNotExist()
+        compose.onNodeWithText("Bücher").assertIsDisplayed()
+    }
+
+    private fun partieOeffnen() {
+        val kompakt = compose.onAllNodesWithText("Mehr").fetchSemanticsNodes().isNotEmpty()
+        compose.onNodeWithText(if (kompakt) "Mehr" else "Partie").performScrollTo().performClick()
+        if (kompakt) compose.onNodeWithTag("spiel-bereich:PARTIE").assertIsSelected()
+        else compose.onNode(hasText("Partie") and hasClickAction() and isSelected()).assertIsDisplayed()
+    }
+
     private fun bild(name: String) {
         if (InstrumentationRegistry.getArguments().getString("bilder") != "true") return
         compose.waitForIdle()
@@ -132,8 +162,7 @@ class TabletMenueTest {
         tippen("Handel")
         compose.onNodeWithText("Handel").assertIsSelected()
         tippen("Auslandsbilanz")
-        tippen("Mehr")
-        compose.onNodeWithTag("spiel-bereich:PARTIE").assertIsSelected()
+        partieOeffnen()
         tippen("Finanzen")
         compose.onNodeWithTag("spiel-bereich:SCHULDEN").assertIsSelected()
         tippen("Karte")
@@ -256,7 +285,7 @@ class TabletMenueTest {
         compose.onNodeWithText("Spielerkonten").assertIsDisplayed()
         bild("reiter-finanzen")
         reiter("SCHULDEN").performScrollTo().performClick().assertIsSelected().assertTextEquals("Fremdkapital", "Anleihen")
-        compose.onNodeWithText("Offene Anleihen").assertIsDisplayed()
+        compose.onNodeWithTag("anleihen-liste").assertIsDisplayed()
         bild("reiter-schulden")
         compose.onNodeWithText("Minimieren").performClick()
         oeffnen("Finanzen")
@@ -267,13 +296,12 @@ class TabletMenueTest {
         oeffnen("Finanzen")
         reiter("SALDO").assertIsSelected()
         compose.onNodeWithText("Schließen").performClick()
-        oeffnen("Mehr")
-        reiter("PARTIE").assertIsSelected()
+        partieOeffnen()
         compose.onNodeWithText("Verbindung verlassen").assertIsDisplayed()
         bild("reiter-mehr")
-        // Die laufende 3D-Vorschau sowie das PDF prüft KatalogZugaengeTest per UiAutomation.
-        reiter("REGELBUCH").performScrollTo().assertIsDisplayed()
-        reiter("PDF").performScrollTo().assertIsDisplayed()
+        // Die laufende 3D-Vorschau prüft KatalogZugaengeTest per UiAutomation.
+        compose.onNodeWithText("Bücher").performScrollTo().assertIsDisplayed()
+        reiter("PDF").assertDoesNotExist()
         compose.onAllNodes(isDialog()).assertCountEquals(1)
         compose.onNodeWithText("Schließen").performClick()
         compose.onAllNodes(isDialog()).assertCountEquals(0)
@@ -401,7 +429,7 @@ class TabletMenueTest {
         bild("schmal")
         compose.onNodeWithText("Fortsetzen").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(7L, geladen) }
-        listOf("Vorlagen", "Lebensräume", "Regelbuch", "Spielstände").forEach {
+        listOf("Vorlagen", "Lebensräume", "Bücher", "Spielstände").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
         compose.onNodeWithText("Partie gründen").performScrollTo().performClick()

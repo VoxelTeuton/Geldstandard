@@ -38,7 +38,7 @@ class SeefahrtTest {
         assertNull(bau.von)
         assertEquals(vonInsel.auftrag, bau.auftraege.last())
         val plan = bereiteBauplanVor(BauplanQuelle(stand, bau.auftraege))
-        assertEquals(mapOf(Rohstoff.BRETTER to 3, Rohstoff.ZIEGEL to 2, Rohstoff.STAHL to 2), plan.kosten)
+        assertEquals(mapOf(Rohstoff.STAHL to 7), plan.kosten)
         val fertig = plan.lager.getOrThrow()
         val auftrag = fertig.oelauftraege.single()
         assertEquals(ost.position, auftrag.hafen)

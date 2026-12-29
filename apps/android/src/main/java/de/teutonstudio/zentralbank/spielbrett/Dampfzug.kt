@@ -1,35 +1,52 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
+import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import io.github.sceneview.SceneScope
 import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
-import kotlin.math.atan2
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private val wagenarten = listOf(SpielbrettModellAsset.HOLZWAGEN, SpielbrettModellAsset.KOHLEWAGEN,
-    SpielbrettModellAsset.GUETERWAGEN)
-internal val zugmodelle = wagenarten + SpielbrettModellAsset.DAMPFLOK
+private val wagenarten = listOf(
+    SpielbrettModellAsset.HOLZWAGEN, SpielbrettModellAsset.KOHLEWAGEN,
+    SpielbrettModellAsset.GUETERWAGEN, SpielbrettModellAsset.FLACHWAGEN,
+)
+internal val zugmodelle = wagenarten + SpielbrettModellAsset.DAMPFLOK + SpielbrettModellAsset.DIESELLOK
+
+/** Nur für die Darstellung. Jede vorhandene Einheit hat dieselbe Chance. */
+internal fun Map<Rohstoff,Int>.ladung(zufall: Random = Random.Default): Rohstoff? {
+    val gesamt = values.sumOf { it.coerceAtLeast(0).toLong() }
+    if (gesamt==0L) return null
+    var los = zufall.nextLong(gesamt)
+    for ((ware,n) in this) {
+        if (n<=0) continue
+        if (los<n) return ware
+        los-=n
+    }
+    return null
+}
+
+internal fun gueterwagen(ware: Rohstoff?) = when (ware) {
+    Rohstoff.STAMM -> SpielbrettModellAsset.HOLZWAGEN
+    Rohstoff.KOHLE -> SpielbrettModellAsset.KOHLEWAGEN
+    else -> SpielbrettModellAsset.FLACHWAGEN
+}
 internal const val HALLENKERN = .30f
 
-/** Der Weg beginnt und endet in der Hallenmitte. Jedes Fahrzeug wird erst
- * entfernt, wenn es vollständig im blickdichten Hallenkern liegt. */
-internal class Dampfzug(
-    val spur: Fahrspur,
+internal interface Zugspur { val laenge: Float }
+
+/** Der Weg beginnt und endet in der Hallenmitte. Die Pause beginnt erst,
+ * wenn auch der letzte Wagen in der Halle verschwunden ist. */
+internal class Dampfzug<S : Zugspur>(
+    val spur: S,
     val fahrzeuge: List<SpielbrettModellAsset>,
+    val start: KartenEcke,
     pause: Float,
 ) {
     val tempo = .735f // Bretteinheiten pro Sekunde, unabhängig von Linie und Wagenzahl
@@ -44,24 +61,38 @@ internal class Dampfzug(
         return front >= HALLENKERN && front <= spur.laenge - HALLENKERN
     }
 
-    fun position(index: Int, zeit: Float): Gleispunkt? {
-        val s = zeit * tempo - rueckstand[index]
-        if (s < 0f || s > spur.laenge) return null
-        // Im Tor gerade fahren. Draußen richten sich beide Achsen nach dem Gleis.
-        val achse = if (index == 0) .155f else .105f
-        if (s < achse || s > spur.laenge - achse) return spur.punkt(s)
-        val hinten = spur.punkt(s - achse).ort
-        val vorne = spur.punkt(s + achse).ort
-        return Gleispunkt((hinten + vorne) * .5f, (vorne - hinten).einheit())
-    }
+    fun abstand(index: Int, zeit: Float): Float? =
+        (zeit * tempo - rueckstand[index]).takeIf { it in 0f..spur.laenge }
 }
 
-internal class Zuglinie(
+internal fun Dampfzug<Fahrspur>.position(index: Int, zeit: Float): Gleispunkt? =
+    abstand(index, zeit)?.let { spur.zugpunkt(index, it) }
+
+private fun Fahrspur.zugpunkt(index: Int, s: Float): Gleispunkt {
+    // Im Tor gerade fahren. Draußen richten sich beide Achsen nach dem Gleis.
+    val achse = if (index == 0) .155f else .105f
+    if (s < achse || s > laenge - achse) return punkt(s)
+    val hinten = punkt(s - achse).ort
+    val vorne = punkt(s + achse).ort
+    return Gleispunkt((hinten + vorne) * .5f, (vorne - hinten).einheit())
+}
+
+internal class Zuglinie<S : Zugspur>(
     val route: List<KartenEcke>,
-    val fahrten: List<Dampfzug>,
+    val fahrten: List<Dampfzug<S>>,
     val versatz: Float,
 ) {
     val dauer = fahrten.sumOf { it.dauer.toDouble() }.toFloat()
+
+    fun aktuell(millis: Long): Pair<Dampfzug<S>, Float>? {
+        var zeit = ((millis / 1000.0 + versatz) % dauer).toFloat()
+        for (zug in fahrten) {
+            if (zeit < zug.fahrzeit) return zug to zeit
+            if (zeit < zug.dauer) return null
+            zeit -= zug.dauer
+        }
+        return fahrten.first() to 0f
+    }
 }
 
 /** Die Gleise selbst können in der Halle vor der Mitte enden oder bereits
@@ -95,10 +126,12 @@ private fun Gleisplan.zugspur(route: List<KartenEcke>): Fahrspur {
 
 /** Die nächste erreichbare Halle beendet die Fahrt. Ein Rundkurs darf
  * über ein anderes Tor zur Ausgangshalle zurückführen. */
-internal fun Gleisplan.zuglinien(zufall: Random = Random.Default): List<Zuglinie> {
+internal fun <S : Zugspur> zuglinien(
+    stationen: Set<KartenEcke>, kanten: Collection<KartenKante>, zufall: Random,
+    diesel: (KartenEcke) -> Boolean, spuren: (List<KartenEcke>) -> Pair<S, S>,
+): List<Zuglinie<S>> {
     val nachbarn = mutableMapOf<KartenEcke, MutableList<KartenEcke>>()
-    for ((kante, gleis) in strecken) {
-        if (!gleis.befahrbar) continue
+    for (kante in kanten) {
         val (a, b) = kante
         nachbarn.getOrPut(a) { mutableListOf() }.add(b)
         nachbarn.getOrPut(b) { mutableListOf() }.add(a)
@@ -126,21 +159,24 @@ internal fun Gleisplan.zuglinien(zufall: Random = Random.Default): List<Zuglinie
         return null
     }
 
-    val linien = mutableListOf<Zuglinie>()
+    val linien = mutableListOf<Zuglinie<S>>()
+    // Jede der fünf möglichen Wagenzahlen startet auf höchstens einer Linie.
     val laengen = (3..7).shuffled(zufall)
-    for (start in stationen.keys.shuffled(zufall)) {
+    for (start in stationen.shuffled(zufall)) {
         for (erster in nachbarn[start].orEmpty().shuffled(zufall)) {
             if (erster in belegt || KartenKante.zwischen(start, erster) in benutzt) continue
             val route = suche(start, erster) ?: continue
             // Verschiedene Hallentore dürfen parallel verkehren, freie Weichen nicht.
             belegt.addAll(route.drop(1).dropLast(1))
             benutzt.addAll(route.zipWithNext(KartenKante::zwischen))
-            val hin = zugspur(route)
-            val rueck = Fahrspur(hin.punkte.asReversed().map { it.umgekehrt() })
+            val (hin, rueck) = spuren(route)
             val fahrten = List(laengen.size) { i ->
                 val anzahl = laengen[(i + linien.size) % laengen.size]
-                val fahrzeuge = listOf(SpielbrettModellAsset.DAMPFLOK) + List(anzahl) { wagenarten.random(zufall) }
-                Dampfzug(if (i == 0 || zufall.nextBoolean()) hin else rueck, fahrzeuge,
+                val wagen = List(anzahl) { wagenarten.random(zufall) }
+                val hinfahrt = i == 0 || zufall.nextBoolean()
+                val abfahrt = if (hinfahrt) route.first() else route.last()
+                val lok = if (diesel(abfahrt)) SpielbrettModellAsset.DIESELLOK else SpielbrettModellAsset.DAMPFLOK
+                Dampfzug(if (hinfahrt) hin else rueck, listOf(lok) + wagen, abfahrt,
                     pause = 1f + zufall.nextFloat() * 2f)
             }
             linien.add(Zuglinie(route, fahrten, fahrten.first().fahrzeit * (.25f + zufall.nextFloat() * .5f)))
@@ -150,10 +186,17 @@ internal fun Gleisplan.zuglinien(zufall: Random = Random.Default): List<Zuglinie
     return linien
 }
 
+internal fun Gleisplan.zuglinien(zufall: Random = Random.Default): List<Zuglinie<Fahrspur>> =
+    zuglinien(stationen.keys, strecken.filterValues { it.befahrbar }.keys, zufall,
+        diesel = { stationen.getValue(it).diesel }) { route ->
+        val hin = zugspur(route)
+        hin to Fahrspur(hin.punkte.asReversed().map { it.umgekehrt() })
+    }
+
 @Composable
 internal fun SceneScope.Zugverkehr(
-    linien: List<Zuglinie>, plan: Gleisplan, modelle: SpielbrettModelle, materialien: SpielbrettMaterialien,
-    dunkelheit: Float,
+    linien: List<Zuglinie<Fahrspur>>, verkehr: Fahrverkehr, plan: Gleisplan, modelle: SpielbrettModelle, materialien: SpielbrettMaterialien,
+    dunkelheit: Float, vorrat: Map<KartenEcke,Map<Rohstoff,Int>>,
 ) {
     val endpunkte = remember(linien) {
         linien.flatMap { listOf(it.route.first(), it.route.last()) }.distinct()
@@ -168,44 +211,27 @@ internal fun SceneScope.Zugverkehr(
         CylinderNode(radius = HALLENKERN, height = .294f, sideCount = 16, materialInstance = innen,
             position = Position(ort.x, GLEIS_OBERKANTE + .076f, ort.z))
     }
-    for (linie in linien) key(linie) { ZuglinieNode(linie, modelle, materialien, dunkelheit) }
+    for (linie in linien) key(linie) { ZuglinieNode(linie, verkehr, modelle, materialien, dunkelheit, vorrat) }
 }
 
 @Composable
 private fun SceneScope.ZuglinieNode(
-    linie: Zuglinie, modelle: SpielbrettModelle, materialien: SpielbrettMaterialien, dunkelheit: Float,
+    linie: Zuglinie<Fahrspur>, verkehr: Fahrverkehr, modelle: SpielbrettModelle,
+    materialien: SpielbrettMaterialien, dunkelheit: Float, vorrat: Map<KartenEcke,Map<Rohstoff,Int>>,
 ) {
-    val animation = rememberInfiniteTransition(label = "Dampfzug")
-    val phase = animation.animateFloat(0f, linie.dauer, infiniteRepeatable(
-        tween((linie.dauer * 1000).roundToInt(), easing = LinearEasing)), label = "Fahrzeit")
-    var zeit = (phase.value + linie.versatz) % linie.dauer
-    for (zug in linie.fahrten) {
-        if (zeit < zug.dauer) {
-            if (zeit < zug.fahrzeit) DampfzugNode(zug, zeit, modelle, materialien, dunkelheit)
-            break
-        }
-        zeit -= zug.dauer
+    val weg = remember(linie) { Fahrweg(linie.fahrten.first().spur.punkte.positionen(GLEIS_OBERKANTE)) }
+    verkehr.strecke(weg)
+    val (zug, zeit) = linie.aktuell(verkehr.millis) ?: return
+    Zugmodelle(zug, zeit, modelle, vorrat[zug.start], verkehr, weg) { i, s ->
+        zug.spur.zugpunkt(i, s).lage(GLEIS_OBERKANTE)
     }
-}
-
-@Composable
-private fun SceneScope.DampfzugNode(
-    zug: Dampfzug, zeit: Float, modelle: SpielbrettModelle, materialien: SpielbrettMaterialien,
-    dunkelheit: Float,
-) {
-    zug.fahrzeuge.forEachIndexed { i, asset ->
-        val punkt = zug.position(i, zeit) ?: return@forEachIndexed
-        val (ort, v) = punkt
-        key(i) {
-            val kurs = Rotation(y = Math.toDegrees(atan2(-v.z, v.x).toDouble()).toFloat())
-            val sichtbar = SpielbrettModellNode(modelle, asset, Position(ort.x, GLEIS_OBERKANTE, ort.z), kurs)
-            if (sichtbar && asset == SpielbrettModellAsset.DAMPFLOK &&
-                dunkelheit > 0f && zug.frontlichtImFreien(zeit)) {
-                Lokscheinwerfer(punkt, kurs, modelle.licht, dunkelheit)
-            }
+    if (dunkelheit > 0f && zug.frontlichtImFreien(zeit)) {
+        zug.position(0, zeit)?.let { punkt ->
+            Lokscheinwerfer(punkt, punkt.lage(GLEIS_OBERKANTE).drehung, modelle.licht, dunkelheit)
         }
     }
 
+    if (zug.fahrzeuge.first() != SpielbrettModellAsset.DAMPFLOK) return
     // Keine neuen Dampfwolken unter dem Dach. Bereits ausgestoßener Dampf steigt weiter auf.
     val dampf = materialien.landschaft(Color(0xBBDDE3DF))
     repeat(4) { i ->
@@ -219,5 +245,37 @@ private fun SceneScope.DampfzugNode(
         SphereNode(radius = 1f, stacks = 5, slices = 7, materialInstance = dampf,
             position = Position(schlot.x + .05f * t, GLEIS_OBERKANTE + .218f + .36f * t, schlot.z),
             scale = Scale(radius))
+    }
+}
+
+@Composable
+internal fun SceneScope.Zugmodelle(
+    zug: Dampfzug<*>, zeit: Float, modelle: SpielbrettModelle, vorrat: Map<Rohstoff, Int>?,
+    verkehr: Fahrverkehr, weg: Fahrweg, position: (Int, Float) -> Fahrzeuglage,
+) {
+    // Nur ausgeloste Flachwagen erhalten eine Ladung aus dem Vorrat. Die anderen
+    // Wagen bleiben auch bei einem leeren oder einseitig bestückten Lager erhalten.
+    val fracht = remember(zug, vorrat) {
+        zug.fahrzeuge.map { if (it == SpielbrettModellAsset.FLACHWAGEN) vorrat?.ladung() else null }
+    }
+    zug.fahrzeuge.forEachIndexed { i, standard ->
+        val s = zug.abstand(i, zeit) ?: return@forEachIndexed
+        val lage = position(i, s)
+        val ware = fracht[i]
+        val asset = if (ware == null) standard else gueterwagen(ware)
+        key(i) {
+            val sichtbar = FahrzeugModell(modelle, asset, lage)
+            // Im Inneren der Halle muss der Bahnhof anklickbar bleiben.
+            if (sichtbar && s in HALLENKERN..(zug.spur.laenge - HALLENKERN)) verkehr.fahrzeug(weg, lage, asset)
+            if (sichtbar && ware != null && asset == SpielbrettModellAsset.FLACHWAGEN) {
+                val gut = SpielbrettModellAsset.fuerRohstoff(ware)
+                val skala = minOf(.14f/gut.tiefe, .14f/gut.hoehe, .28f/gut.breite)
+                val doppelt = gut.breite*skala <= .145f
+                repeat(if (doppelt) 2 else 1) { n ->
+                    val versatz = if (!doppelt) 0f else if (n == 0) -.075f else .075f
+                    FahrzeugModell(modelle, gut, lage, skala, ort = lage.versetzt(versatz, .07f))
+                }
+            }
+        }
     }
 }

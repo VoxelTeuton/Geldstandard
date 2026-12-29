@@ -9,6 +9,7 @@ const val AKTUELLE_BEOBACHTUNGS_VERSION = 4
 
 @Serializable
 data class SpielBeobachtung(
+    val kapitelspiel: SpielZustand? = null,
     val beobachtungsVersion: Int = AKTUELLE_BEOBACHTUNGS_VERSION,
     val betrachtenderSpieler: SpielerId,
     val runde: Int,
@@ -63,6 +64,9 @@ data class SpielBeobachtung(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val fremdeVertraege: FremdeVertraege = FremdeVertraege(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val rueckblick: de.teutonstudio.zentralbank.fachlogik.ablauf.Rundenrueckblick? = null,
 ) {
     val eigeneWirtschaft: SpielerBeobachtung
         get() = spieler.single { it.id == betrachtenderSpieler }
@@ -151,7 +155,12 @@ data class SpielerBeobachtung(
     val marktwertFehlendePreise: Set<Rohstoff> = emptySet(),
     val kapitulationen: List<FriedensvertragId>,
     val friedensvertraege: List<FriedensvertragId>,
-)
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val marktwertZuZugbeginn: Geld? = null,
+) {
+    val bankMarktwert: Geld get() = marktwertZuZugbeginn ?: marktwert
+}
 
 @Serializable
 data class RohstoffPreisBeobachtung(val rohstoff: Rohstoff, val preis: Geld)
@@ -299,6 +308,9 @@ data class EckBauwerkBeobachtung(
     val typ: EckGebaeudeTyp,
     val besitzer: SpielerId?,
     val zustand: BauwerkZustand,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val fuhrpark: Fuhrpark = Fuhrpark(),
 )
 
 @Serializable

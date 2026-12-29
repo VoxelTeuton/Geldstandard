@@ -1,11 +1,18 @@
 package de.teutonstudio.zentralbank.schnittstelle.kategorien
 
 import android.content.Intent
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import de.teutonstudio.zentralbank.anwendung.Rundenverlauf
+import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import androidx.compose.material3.Button
 import androidx.compose.foundation.background
@@ -27,6 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerActivity
+import de.teutonstudio.zentralbank.netzwerk.istNetzwerkspiel
+import de.teutonstudio.zentralbank.netzwerk.netzwerkOrdner
+import de.teutonstudio.zentralbank.netzwerk.WlanSpielBeitretenActivity
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
 
 @Composable
@@ -38,17 +48,46 @@ fun SpielLaden(
     beiVerwalten: (() -> Unit)? = null,
     laedt: Boolean = false,
     beiNeustart: ((Long) -> Unit)? = null,
+    importieren: (suspend (InputStream) -> Long)? = null,
+    exportieren: (suspend (Long, OutputStream) -> Unit)? = null,
+    verlaufLaden: (suspend (Long) -> Rundenverlauf)? = null,
+    beiRunde: ((Rundenverlauf, Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var auswahl by rememberSaveable { mutableStateOf<Long?>(null) }
     val spielstand = spielstaende.firstOrNull { it.id == auswahl }
+    val gespeichert = spielstand?.takeIf { it.id >= 0 && it.istLadbar }
+    var rundenauswahl by rememberSaveable(auswahl) { mutableStateOf(false) }
+    if (rundenauswahl && gespeichert != null && verlaufLaden != null && beiRunde != null) {
+        Rundenauswahl(gespeichert.id, verlaufLaden, { rundenauswahl = false }) { verlauf, runde ->
+            rundenauswahl = false
+            beiRunde(verlauf, runde)
+        }
+    }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Spielstände", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text("Spielstände", style = MaterialTheme.typography.titleLarge)
+            if (importieren != null && exportieren != null) Dateiaustausch(
+                typ = "Spielstand",
+                exportId = gespeichert?.id?.toString(),
+                dateiname = "Spielstand-${gespeichert?.id}-Runde-${gespeichert?.runde}.json",
+                aktiv = !laedt,
+                exportHinweis = "Die JSON-Datei enthält den gesamten Verlauf, private Entwürfe und ggf. Passwortprüfwerte. Bewahre sie vertraulich auf.",
+                importieren = importieren,
+                exportieren = { id, ziel -> exportieren(id.toLong(), ziel) },
+                nachImport = { auswahl = it },
+            )
+            if (context.netzwerkOrdner.listFiles()?.any { it.name.startsWith("beitritt-") } == true)
+                TextButton(onClick = { context.startActivity(Intent(context, WlanSpielBeitretenActivity::class.java)) }) {
+                    Text("Netzwerkbeitritte")
+                }
             if (beiVerwalten != null) TextButton(onClick = beiVerwalten, enabled = !laedt) { Text("Verwalten") }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            SpielstandListe(spielstaende, spielstand, { auswahl = it.id }, beiNeustart, laedt)
+            SpielstandListe(spielstaende, spielstand, { auswahl = it.id }, beiNeustart, laedt,
+                beiRundenauswahl = if (gespeichert != null && gespeichert.runde > 0 &&
+                    verlaufLaden != null && beiRunde != null) ({ rundenauswahl = true }) else null)
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = beiAbbruch, enabled = !laedt) { Text("Zurück") }
@@ -56,8 +95,9 @@ fun SpielLaden(
                 TextButton(enabled = !laedt, onClick = {
                     context.startActivity(Intent(context, WlanMehrspielerActivity::class.java)
                         .putExtra(WlanMehrspielerActivity.SPIELSTAND, spielstand.id))
-                }) { Text("Im WLAN fortsetzen") }
+                }) { Text("Als Netzwerkpartie fortsetzen") }
             }
+            if (gespeichert == null || !context.istNetzwerkspiel(gespeichert.id))
             Button(enabled = !laedt && spielstand?.istLadbar == true, onClick = {
                 spielstand?.let { beiLaden(it.id, nachLaden) }
             }) { Text(if (laedt) "Lädt …" else "Weiter") }
@@ -123,11 +163,20 @@ private fun SpielstandListe(
     beiAuswahl: (SpielstandUebersicht) -> Unit,
     beiNeustart: ((Long) -> Unit)?,
     laedt: Boolean,
+    beiRundenauswahl: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize().background(blattFarben.grund).padding(12.dp), contentAlignment = Alignment.TopCenter) {
         Leseblatt(Modifier.widthIn(max = 880.dp).fillMaxWidth()) {
             if (spielstaende.isEmpty()) Text("Noch keine Spielstände vorhanden.", Modifier.padding(18.dp))
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val liste = rememberLazyListState()
+            LaunchedEffect(auswahl?.id) {
+                val id = auswahl?.id ?: return@LaunchedEffect
+                val index = spielstaende.indexOfFirst { it.id == id }
+                if (index >= 0 && liste.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+                    liste.scrollToItem(index)
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = liste) {
                 items(spielstaende, key = { it.id }, contentType = { "spielstand" }) { daten ->
                     val aktiv = auswahl == daten
                     Surface(
@@ -156,7 +205,12 @@ private fun SpielstandListe(
                     HorizontalDivider()
                 }
             }
-            if (beiNeustart != null && auswahl != null && auswahl.id >= 0 && auswahl.hatRundeNull) {
+            if (beiRundenauswahl != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Als Kopie ab Rundenbeginn spielen", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = beiRundenauswahl, enabled = !laedt) { Text("Runde laden") }
+                }
+            } else if (beiNeustart != null && auswahl != null && auswahl.id >= 0 && auswahl.hatRundeNull) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Ab Runde 0 mit denselben Startbedingungen. Spielstand ${auswahl.id} bleibt erhalten.",
@@ -166,6 +220,48 @@ private fun SpielstandListe(
             }
         }
     }
+}
+
+@Composable
+private fun Rundenauswahl(
+    id: Long,
+    laden: suspend (Long) -> Rundenverlauf,
+    schliessen: () -> Unit,
+    starten: (Rundenverlauf, Int) -> Unit,
+) {
+    var verlauf by remember(id) { mutableStateOf<Rundenverlauf?>(null) }
+    var fehler by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        try {
+            verlauf = laden(id)
+        } catch (abbruch: CancellationException) {
+            throw abbruch
+        } catch (_: Exception) {
+            fehler = true
+        }
+    }
+    SpielHinweis(
+        onDismissRequest = schliessen,
+        title = { Text("Runde laden") },
+        text = {
+            val daten = verlauf
+            when {
+                fehler -> Text("Der Verlauf von Spielstand $id konnte nicht geladen werden.")
+                daten == null -> CircularProgressIndicator()
+                else -> Column {
+                    Text("Du spielst ab Beginn der gewählten Runde in einer Kopie. Spielstand $id bleibt erhalten.")
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(daten.runden, key = { it }) { runde ->
+                            TextButton(onClick = { starten(daten, runde) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (runde == 0) "Runde 0 · Neu starten" else "Runde $runde")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = schliessen) { Text("Abbrechen") } },
+    )
 }
 
 @Preview(showBackground = true)

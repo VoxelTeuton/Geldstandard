@@ -28,6 +28,20 @@ class GleisplanTest {
     private fun halle(ort: KartenEcke, form: SpielObjektForm = SpielObjektForm.BAHNHOF) =
         ecke(form).copy(position = ort)
 
+    @Test fun lokEntsprichtDemAntriebAmAbfahrtsort() {
+        val ziel = KartenEcke(2, 0)
+        val hafen = halle(ziel, SpielObjektForm.HAFEN)
+        val diesel = hafen.copy(typ = hafen.typ.copy(fuhrpark = Fuhrpark(Lokantrieb.DIESEL)))
+        val plan = brett.gleisplan(aeste.take(1), listOf(halle(mitte), diesel), emptyList())
+        val fahrten = plan.zuglinien(Random(5)).single().fahrten
+        assertEquals(2, fahrten.map { it.fahrzeuge.first() }.distinct().size)
+        for (zug in fahrten) {
+            val erwartet = if (zug.spur.punkte.first().ort == brett.punkt(ziel))
+                SpielbrettModellAsset.DIESELLOK else SpielbrettModellAsset.DAMPFLOK
+            assertEquals(erwartet, zug.fahrzeuge.first())
+        }
+    }
+
     @Test fun auchSiebenWagenFahrenVorwaertsEinUndVerschwindenErstUnterDemDach() {
         val ziel = KartenEcke(2, 0)
         val stationen = listOf(halle(mitte), halle(ziel, SpielObjektForm.HAFEN))

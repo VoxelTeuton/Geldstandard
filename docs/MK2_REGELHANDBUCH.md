@@ -3,7 +3,7 @@
 Das verbindliche Regelwerk des Regelprofils `fiatstandard-mk2` ist die
 [Verfassung des gemeinsamen Lebensraums](handbuch.tex).
 
-Die mit der Android-Anwendung ausgelieferte PDF-Fassung wird aus dieser
+Die eigenständige PDF-Fassung wird aus dieser
 LaTeX-Quelle und den eingebundenen TikZ-Grafiken in
 [`regelwerk-grafiken.tex`](regelwerk-grafiken.tex) erzeugt. Dieses Dokument
 enthält bewusst keine zweite Abschrift der Regeln, damit Wortlaut, Abbildungen
@@ -25,24 +25,13 @@ python3 tools/regelwerk_erzeugen.py
 python3 tools/regelwerk_erzeugen.py --pruefen
 ```
 
-Der erste Aufruf setzt das Dokument bis zum stabilen Querverweisstand, weist
-fehlende Sprungziele und übervolle Satzzeilen zurück und erzeugt gemeinsam:
+Der erste Aufruf setzt das Dokument bis zum stabilen Querverweisstand und prüft
+Sprungziele und Seitenumbrüche. Das PDF liegt unter `output/pdf/`.
+Der zweite Aufruf prüft die dort erzeugte Datei.
+Zwischenprodukte liegen unter `build/regelwerk/`.
 
-- `apps/android/src/main/res/raw/handbuch.pdf`
-- `apps/android/src/main/res/raw/handbuch_abschnitte.json`
-- `output/pdf/fiatstandard-verfassung-des-lebensraums.pdf`
-
-Die Abschnittsseiten und berührbaren Querverweise stammen aus den tatsächlichen
-PDF-Sprungzielen. Eine SHA-256-Prüfsumme verhindert die Verwendung eines
-Verzeichnisses mit einer anderen PDF-Fassung. Zwischenprodukte liegen unter
-`build/regelwerk/`. Änderungen an Text oder Zeichnungen erfordern einen erneuten
-Herstellungslauf; die fertigen Seiten sind anschließend bildlich zu prüfen.
-
-Die Android-Anzeige verwendet die öffentliche `PdfRenderer`-Schnittstelle und
-benötigt keine Verbindung ins Internet. Die Fachansichten und Dialoge öffnen
-stabile Artikelkennungen. Die Inhaltsauswahl erschließt alle Artikel. Seite,
-Vergrößerung und Leseposition werden bei Wiederherstellung der Ansicht erhalten.
-Der Regelwerksdialog ersetzt den darunterliegenden Spielinhalt nicht.
+In der Android-App öffnet **Regelbuch** direkt den interaktiven Katalog.
+Das PDF bleibt außerhalb der App.
 
 ## Kartenherkunft
 

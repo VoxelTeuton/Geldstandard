@@ -13,11 +13,9 @@ object Kuestenprobe {
     val wasserOel = KartenFeld(2, 0, DreieckHaelfte.UNTEN)
 
     fun mitWasseroel(schiff: Boolean = true): SpielZustand {
-        val s = start(stahl = 2, schiff = schiff)
-        val lager = s.spieler.first().rohstoffe + (Rohstoff.BRETTER to 3)
+        val s = start(stahl = 7, schiff = schiff)
         return s.copy(
             zonenwirtschaftAktiv = true, bankUndOffshoreRegelnAktiv = true,
-            spieler = s.spieler.map { if (it.id == bruno) it.copy(rohstoffe = lager) else it },
             karte = requireNotNull(s.karte).copy(vorkommen = listOf(RohstoffVorkommen(wasserOel, VorkommensArt.WASSEROEL))),
         )
     }

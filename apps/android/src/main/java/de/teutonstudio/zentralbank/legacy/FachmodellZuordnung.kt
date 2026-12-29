@@ -27,6 +27,7 @@ fun Zahlungsmittel.zuGeld(): Geld = Geld.mark(toIntOderNull().toLong())
 fun Float.zuBasispunkte(): Basispunkte = Basispunkte((this * Basispunkte.BASISPUNKTE_PRO_PROZENT).roundToInt())
 
 fun Rohstoffe.zuRohstoff(): Rohstoff = when (this) {
+    Rohstoffe.GOLD -> Rohstoff.GOLD
     Rohstoffe.NAHRUNG -> Rohstoff.NAHRUNG
     Rohstoffe.LEHM -> Rohstoff.LEHM
     Rohstoffe.ZIEGEL -> Rohstoff.ZIEGEL
@@ -46,6 +47,7 @@ fun Rohstoffe.zuRohstoff(): Rohstoff = when (this) {
 }
 
 fun Rohstoff.zuRohstoffe(): Rohstoffe = when (this) {
+    Rohstoff.GOLD -> Rohstoffe.GOLD
     Rohstoff.NAHRUNG -> Rohstoffe.NAHRUNG
     Rohstoff.LEHM -> Rohstoffe.LEHM
     Rohstoff.ZIEGEL -> Rohstoffe.ZIEGEL
@@ -78,6 +80,8 @@ fun Bauteil.zuBauteilTyp(): BauteilTyp = when (this) {
     Wirtschaftsregionen.METZGER -> BauteilTyp.METZGER
     Wirtschaftsregionen.ACKERBAU -> BauteilTyp.ACKERBAU
     Wirtschaftsregionen.WINDMUEHLE -> BauteilTyp.WINDMUEHLE
+    Wirtschaftsregionen.BRAUEREI -> BauteilTyp.BRAUEREI
+    Wirtschaftsregionen.SYNTHETIK_KOHLEWERK -> BauteilTyp.SYNTHETIK_KOHLEWERK
     Wirtschaftsregionen.BAECKER -> BauteilTyp.BAECKER
     Wirtschaftsregionen.ZIEGELBRENNER -> BauteilTyp.ZIEGELBRENNER
     Wirtschaftsregionen.LEHMINE -> BauteilTyp.LEHMINE

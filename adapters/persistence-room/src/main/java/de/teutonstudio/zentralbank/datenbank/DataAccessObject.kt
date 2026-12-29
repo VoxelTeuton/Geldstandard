@@ -1,6 +1,8 @@
 package de.teutonstudio.zentralbank.datenbank
 
 import androidx.room.*
+import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
+import de.teutonstudio.zentralbank.daten.zuordnung.zuEntitaet
 import de.teutonstudio.zentralbank.datenbank.SpielDaten
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +43,20 @@ class ZentralbankSpeicher(
     }
 
     public suspend fun insertSpielSatz(daten: Pair<SpielDaten,List<SpeicherDaten>>): Long = insertAll(daten.toMap()).first()
+
+    /** Fachstand und zugehörige Android-Tabellen werden gemeinsam sichtbar. */
+    suspend fun spielKopieAnlegen(daten: Pair<SpielDaten, List<SpeicherDaten>>, spiel: GespeichertesSpiel): Long {
+        require(daten.first.spielID == 0L && spiel.id == 0L)
+        val eintrag = spiel.zuEntitaet()
+        return db.withTransaction {
+            val id = insertSpielSatz(daten)
+            check(id > 0 && db.spielstandDao().spielstandKopf(id) == null) {
+                "Die neue Spielnummer ist bereits belegt."
+            }
+            db.spielstandDao().spielstandSpeichern(eintrag.copy(spielId = id))
+            id
+        }
+    }
 
     public suspend fun updateSpiel(daten: SpielDaten) {
         gameDao.update(daten)

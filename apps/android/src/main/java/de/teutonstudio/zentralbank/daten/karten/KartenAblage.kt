@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.daten.karten
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -12,6 +13,8 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KARTEN_FORMAT_VERSION_MIT_VO
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenVorlage
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -36,17 +39,36 @@ data class KartenEintrag(
     val hatReferenzbild: Boolean = false,
 )
 
-class KartenAblage(context: Context) {
-    private val anwendungskontext = context.applicationContext
-    private val eigeneKartenVerzeichnis = File(anwendungskontext.filesDir, "karten/eigene")
-    private val referenzenVerzeichnis = File(anwendungskontext.filesDir, "karten/referenzen")
-    private val referenzEntwuerfeVerzeichnis =
-        File(anwendungskontext.cacheDir, "karten/referenz-entwuerfe")
+class KartenAblage internal constructor(
+    filesDir: File,
+    cacheDir: File,
+    private val resolver: () -> ContentResolver,
+) {
+    constructor(context: Context) : this(context.applicationContext.filesDir, context.applicationContext.cacheDir,
+        context.applicationContext::getContentResolver)
+
+    internal val editorVerzeichnis = File(filesDir, "karten/entwuerfe")
+
+    internal fun speicherzeit(id: String): Long? =
+        if (id.matches(Regex("eigene-[a-zA-Z0-9_-]+"))) File(eigeneKartenVerzeichnis, "$id.json")
+            .lastModified().takeIf { it > 0 } else null
+
+    private val eigeneKartenVerzeichnis = File(filesDir, "karten/eigene")
+    private val referenzenVerzeichnis = File(filesDir, "karten/referenzen")
+    private val referenzEntwuerfeVerzeichnis = File(cacheDir, "karten/referenz-entwuerfe")
     private val kartenGenerator = KartenGenerator()
     private val json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true
         prettyPrint = true
+    }
+
+    internal fun vergleichskarte(id: String): KartenVorlage? {
+        val vorlage = de.teutonstudio.zentralbank.fachlogik.generierung.KartenKatalog.aufloesung(id)
+        if (vorlage != null) return KartenRessourcen.vorlage(vorlage.dateiname)
+        if (speicherzeit(id) == null) return null
+        return json.parseToJsonElement(File(eigeneKartenVerzeichnis, "$id.json").readText())
+            .zuKartenEintrag(KartenQuelle.EIGENE_KARTE).vorlage
     }
 
     suspend fun alleKartenLaden(): List<KartenEintrag> = withContext(Dispatchers.IO) {
@@ -77,13 +99,27 @@ class KartenAblage(context: Context) {
         vorlagen + eigeneKarten.sortedBy { eintrag -> eintrag.vorlage.name.lowercase() }
     }
 
+    fun exportieren(vorlage: KartenVorlage, ziel: OutputStream) {
+        ziel.write(json.encodeToString(vorlage).toByteArray())
+    }
+
+    suspend fun importieren(quelle: InputStream): KartenVorlage = withContext(Dispatchers.IO) {
+        val inhalt = json.parseToJsonElement(quelle.bufferedReader().readText())
+        // Die Vorschau erzeugt auch für eine leere Karte sechs mal Radius² Dreiecke.
+        val radius = inhalt.jsonObject["hexagon"]?.jsonObject?.get("radius")?.jsonPrimitive?.content?.toInt()
+        require(radius == null || radius in 1..256) { "Der Kartenradius muss zwischen 1 und 256 liegen." }
+        val vorlage = inhalt.zuKartenEintrag(KartenQuelle.EIGENE_KARTE).vorlage
+        // Die fremde ID darf weder eine vorhandene Karte ersetzen noch einen Dateipfad vorgeben.
+        eigeneKarteSpeichern(vorlage.copy(id = neueKartenId()), referenz = null)
+    }
+
     suspend fun eigeneKarteSpeichern(
         vorlage: KartenVorlage,
         referenz: KartenReferenz?,
     ): KartenVorlage = withContext(Dispatchers.IO) {
         val gespeicherteVorlage = vorlage.copy(
             formatVersion = maxOf(vorlage.formatVersion, KARTEN_FORMAT_VERSION_MIT_VORKOMMEN),
-            id = if (vorlage.id.startsWith(EIGENE_ID_PRAEFIX)) vorlage.id else "$EIGENE_ID_PRAEFIX${UUID.randomUUID()}",
+            id = if (vorlage.id.startsWith(EIGENE_ID_PRAEFIX)) vorlage.id else neueKartenId(),
         )
         require(eigeneKartenVerzeichnis.exists() || eigeneKartenVerzeichnis.mkdirs()) {
             "Verzeichnis für eigene Karten konnte nicht angelegt werden."
@@ -135,7 +171,7 @@ class KartenAblage(context: Context) {
         initialeBreiteInBrettEinheiten: Float,
     ): KartenReferenz = withContext(Dispatchers.IO) {
         require(
-            anwendungskontext.contentResolver.getType(uri)?.startsWith("image/") != false,
+            resolver().getType(uri)?.startsWith("image/") != false,
         ) { "Die ausgewählte Datei ist kein Bild." }
         require(
             referenzEntwuerfeVerzeichnis.exists() || referenzEntwuerfeVerzeichnis.mkdirs(),
@@ -143,7 +179,7 @@ class KartenAblage(context: Context) {
 
         val ziel = File(referenzEntwuerfeVerzeichnis, "${UUID.randomUUID()}.bild")
         try {
-            anwendungskontext.contentResolver.openInputStream(uri).use { eingabe ->
+            resolver().openInputStream(uri).use { eingabe ->
                 requireNotNull(eingabe) { "Das ausgewählte Bild konnte nicht geöffnet werden." }
                 FileOutputStream(ziel).use { ausgabe ->
                     val puffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -224,6 +260,8 @@ class KartenAblage(context: Context) {
             Files.move(quelle.toPath(), ziel.toPath(), REPLACE_EXISTING)
         }
     }
+
+    private fun neueKartenId() = "$EIGENE_ID_PRAEFIX${UUID.randomUUID()}"
 
     private fun referenzBildDatei(kartenId: String) = File(referenzenVerzeichnis, "$kartenId.bild")
 

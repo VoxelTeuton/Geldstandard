@@ -8,6 +8,7 @@ material {
     flipUV : false,
     variables : [ brett ],
     parameters : [
+        { type : float, name : kugel },
         { type : float, name : phase },
         { type : float, name : nacht }
     ]
@@ -16,6 +17,7 @@ material {
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
         material.brett.xy = getPosition().xz;
+        material.brett.z = getPosition().y * materialParams.kugel;
     }
 }
 
@@ -35,17 +37,20 @@ fragment {
 
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
+        // Die zusätzliche Achse hält Wellen auch am Äquator in Bewegung.
+        // Auf der ebenen Karte ist y gleich null.
         highp vec2 p = variable_brett.xy;
+        highp float y = variable_brett.z;
         highp float t = materialParams.phase;
         // U läuft von der Wasserlinie zur See, V von Sand zu Fels.
         float d = getUV0().x;
         // Negative V-Werte kennzeichnen den separaten Schiffsrand.
         float fels = abs(getUV0().y);
-        float detail = 1.0 - smoothstep(0.035, 0.13, max(fwidth(p.x), fwidth(p.y)));
-        float bucht = sin(dot(p, vec2(2.4, -1.6)) + 2.0*t);
-        float wind = sin(dot(p, vec2(4.5, 6.7)) - 3.0*t + bucht);
-        float spritzer = sin(dot(p, vec2(17.2, -11.9)) + 6.0*t + 2.4*wind)
-                        * cos(dot(p, vec2(9.3, 21.7)) - 7.0*t);
+        float detail = 1.0 - smoothstep(0.035, 0.13, max(fwidth(y), max(fwidth(p.x), fwidth(p.y))));
+        float bucht = sin(dot(p, vec2(2.4, -1.6)) + 1.8*y + 2.0*t);
+        float wind = sin(dot(p, vec2(4.5, 6.7)) - 5.2*y - 3.0*t + bucht);
+        float spritzer = sin(dot(p, vec2(17.2, -11.9)) + 14.2*y + 6.0*t + 2.4*wind)
+                        * cos(dot(p, vec2(9.3, 21.7)) - 17.3*y - 7.0*t);
         // Die Front läuft zum Strand. Am Fels zerfällt sie beim Aufprall in Gischt.
         float phase = 12.0*t + 2.0*bucht + 0.65*wind;
         float welle = sin(phase + 10.0*d + 0.48*spritzer);
@@ -59,10 +64,10 @@ fragment {
         if (getUV0().y > 0.0) {
             // Ortsfeste Vorsprünge wechseln mit geschützten Abschnitten.
             // Die bewegte Gischt löst sich beim Zurücklaufen in kleine Inseln auf.
-            float klippe = rauschen(mat2(1.7, -0.8, 0.8, 1.7) * p);
+            float klippe = rauschen(mat2(1.7, -0.8, 0.8, 1.7) * p + vec2(0.9, 1.3)*y);
             highp vec2 drift = vec2(cos(3.0*t), sin(3.0*t));
-            float wirbel = rauschen(4.5*p + 1.3*drift + vec2(bucht, wind)*0.4);
-            float flocken = rauschen(15.0*p - 2.2*drift.yx + vec2(wirbel, bucht)) * detail;
+            float wirbel = rauschen(4.5*p + vec2(3.2, -2.7)*y + 1.3*drift + vec2(bucht, wind)*0.4);
+            float flocken = rauschen(15.0*p + vec2(-8.4, -11.2)*y - 2.2*drift.yx + vec2(wirbel, bucht)) * detail;
             float stoss = smoothstep(-0.65, 0.95, sin(phase + 2.6*klippe + wirbel));
             float kraft = smoothstep(-0.85, 0.75, klippe + 0.55*wirbel + 0.42*stoss);
             float breite = 0.12 + kraft*(0.26 + 0.42*stoss);

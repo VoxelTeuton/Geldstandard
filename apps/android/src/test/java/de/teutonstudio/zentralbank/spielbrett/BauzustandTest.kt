@@ -224,7 +224,7 @@ class BauzustandTest {
         val auswahl = bauringEintraege(optionen, gruppe.gruppe)
         assertTrue(auswahl.size <= 6)
         for ((typ, titel) in mapOf(BauteilTyp.ACKERBAU to "Ackerbau", BauteilTyp.WINDMUEHLE to "Windmühle",
-                BauteilTyp.BAECKER to "Bäcker")) {
+                BauteilTyp.BAECKER to "Bäckerei")) {
             val option = auswahl.single { it.titel == titel }.option
             assertEquals(typ, option.werkzeug.startBauteil)
             assertEquals(option, bauauswahl(stand, feld, vorauswahl = typ).optionen.single())

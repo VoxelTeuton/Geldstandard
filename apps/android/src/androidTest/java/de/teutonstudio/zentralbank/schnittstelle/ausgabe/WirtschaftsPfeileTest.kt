@@ -54,8 +54,16 @@ class WirtschaftsPfeileTest {
             }
             pruefe("ANGLER")
             pruefe("STAHLFABRIK", 15f)
+            pruefe("BAECKER")
+            pruefe("BRAUEREI", -15f)
+            pruefe("NAHRUNG", -24f)
+            pruefe("NAHRUNG")
+            pruefe("NAHRUNG", 24f)
             pruefe("METZGER")
             pruefe("DIESEL")
+            pruefe("SYNTHETIK_KOHLEWERK")
+            pruefe("KOHLE")
+            pruefe("LASTKRAFTWAGEN", -15f)
             pruefe("HAFEN")
             pruefe("HAUPTBAHNHOF")
         }

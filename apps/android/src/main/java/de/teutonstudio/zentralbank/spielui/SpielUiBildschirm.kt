@@ -44,6 +44,7 @@ import de.teutonstudio.zentralbank.spielbrett.berechneSpielbrettGeometrie
 import de.teutonstudio.zentralbank.spielbrett.rememberBetrachtungsTransformationsStatus
 import de.teutonstudio.zentralbank.spielbrett.zuKartenOrt
 import de.teutonstudio.zentralbank.spielbrett.Spielbrett3DModell
+import de.teutonstudio.zentralbank.spielbrett.SpielbrettModellAsset
 import kotlinx.coroutines.CancellationException
 
 private data class VorbereitetesSpielbrett(val schluessel: Any, val modell: Spielbrett3DModell?, val fehler: String? = null)
@@ -110,7 +111,8 @@ fun SpielUiBildschirm(
     val kamera = LocalPartieKamera.current ?: rememberBetrachtungsTransformationsStatus()
     LaunchedEffect(pflichtFokus, karte.hexagon) {
         val ecke = pflichtFokus?.second ?: return@LaunchedEffect
-        berechneSpielbrettGeometrie(karte.hexagon).punkt(ecke)?.let { punkt ->
+        if (karte.hexagon.kugel) kamera.setze(KartenOrt.Ecke(ecke).nahblick(karte.hexagon,kamera.transformation))
+        else berechneSpielbrettGeometrie(karte.hexagon).punkt(ecke)?.let { punkt ->
             kamera.setzeFokus(punkt.x, punkt.z)
         }
     }
@@ -161,7 +163,7 @@ fun SpielUiBildschirm(
             )),
             militaer = militaer.takeIf { modellAktuell },
             geplanteBewegungen = ui.geplanteBewegungen,
-            zeigeZentralbank = true,
+            zentralbankModell = SpielbrettModellAsset.ZENTRALBANK,
             spielDarstellung = true,
             zeigeAnsichtsmodi = true,
             vorgemerkteBaukosten = baukostenVorschau,

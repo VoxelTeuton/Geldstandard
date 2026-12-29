@@ -54,6 +54,7 @@ enum class Rohstoff {
     GETREIDE,
     MEHL,
     STAMM,
+    GOLD,
 }
 
 @Serializable
@@ -250,9 +251,13 @@ data class SpielZustand(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val aufgehobeneTeilverkaeufe: Set<String> = emptySet(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val kapitel: de.teutonstudio.zentralbank.fachlogik.kapitel.Kapitelstand? = null,
 ) {
     val mk3: Boolean get() = regelprofilId == Regelprofil.MK3_ID
     val regelVersion: String get() = when {
+        kapitel != null -> de.teutonstudio.zentralbank.fachlogik.engine.KAPITEL_VERSION
         einzelzug -> de.teutonstudio.zentralbank.fachlogik.engine.AKTUELLE_REGEL_VERSION
         !mk3 -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK2
         karte?.nahrungskette == false -> de.teutonstudio.zentralbank.fachlogik.engine.REGEL_VERSION_MK3_DIREKT
