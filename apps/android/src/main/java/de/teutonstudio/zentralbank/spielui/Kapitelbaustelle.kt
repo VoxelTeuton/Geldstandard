@@ -1,11 +1,10 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ModellSzene
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Scale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,12 +56,11 @@ internal fun Kapitelbaustelle(fiat: Boolean) {
             darstellung = {
                 val bau = remember(modelLoader, modell) { modelLoader.createModelInstance("tutorial/$modell.glb") }
                 ModelNode(bau, position = Position(y = -mitte * skala), scale = Scale(skala),
-                    autoAnimate = false, apply = {
-                        val dauer = animator.getAnimationDuration(0)
+                    autoAnimate = false, apply = { dauer ->
                         var start: Long? = null
                         onFrame = { jetzt ->
                             val beginn = start ?: jetzt.also { start = it }
-                            animator.applyAnimation(0, bauzeit((jetzt - beginn) / 1e9f, dauer))
+                            time = bauzeit((jetzt - beginn) / 1e9f, dauer)
                         }
                     })
             }, vordergrund = { _, _ -> })

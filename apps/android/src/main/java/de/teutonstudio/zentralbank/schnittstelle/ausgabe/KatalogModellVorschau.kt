@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModellAsset
@@ -25,25 +26,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import com.google.android.filament.Camera
-import com.google.android.filament.MaterialInstance
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModellNode
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModelle
 import de.teutonstudio.zentralbank.spielbrett.rememberSpielbrettEngine
 import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
-import io.github.sceneview.RenderQuality
-import io.github.sceneview.SceneScope
-import io.github.sceneview.SceneView
-import io.github.sceneview.SurfaceType
-import io.github.sceneview.createModelLoader
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
-import io.github.sceneview.node.CameraNode
-import io.github.sceneview.rememberEnvironment
-import io.github.sceneview.rememberEnvironmentLoader
-import io.github.sceneview.rememberMaterialLoader
-import io.github.sceneview.safeDestroyModelLoader
 import kotlin.math.sqrt
 
 internal val LocalKatalogVorschau = staticCompositionLocalOf<KatalogVorschau?> { null }
@@ -151,29 +137,22 @@ internal fun ModellSzene(
 ) {
     val engine = rememberSpielbrettEngine()
     val context = LocalContext.current
-    val materialLoader = rememberMaterialLoader(engine)
-    val modelLoader = remember(engine, context) { engine.createModelLoader(context) }
-    val modelle = remember(modelLoader, materialLoader) { SpielbrettModelle(modelLoader, materialLoader) }
-    DisposableEffect(engine, modelLoader, modelle) {
-        onDispose {
-            modelle.vorAssetFreigabeAufraeumen()
-            engine.safeDestroyModelLoader(modelLoader)
-        }
-    }
+    val materialLoader = engine.materialLoader
+    val modelLoader = remember(engine, context) { ModelLoader(context) }
+    val modelle = remember(modelLoader, materialLoader) { SpielbrettModelle(materialLoader) }
     LaunchedEffect(modelle, assets) { modelle.laden(context, assets) }
 
-    val umgebungsLoader = rememberEnvironmentLoader(engine)
-    val umgebung = rememberEnvironment(umgebungsLoader, isOpaque = false)
+
     val seitenverhaeltnis = (breite.value / hoehe.value).toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 1.0
     val aktuelleBreite = rememberUpdatedState(seitenverhaeltnis)
     val aktuellerAusschnitt = rememberUpdatedState(ausschnitt)
     val kamera = remember(engine) {
-        object : CameraNode(engine) {
+        object : CameraNode() {
             fun projektionSetzen() {
                 // Normierte Bildkoordinaten, oben links (0,0), in Kamerakoordinaten umrechnen.
                 val r = aktuellerAusschnitt.value
                 val halbbreite = aktuelleBreite.value
-                camera.setProjection(Camera.Projection.ORTHO,
+                orthographic(
                     (2.0 * r.left - 1) * halbbreite, (2.0 * r.right - 1) * halbbreite,
                     1 - 2.0 * r.bottom, 1 - 2.0 * r.top, 0.1, 25.0)
             }
@@ -185,33 +164,25 @@ internal fun ModellSzene(
     }
     if (blickVon != null) SideEffect {
         kamera.position = blickVon
-        kamera.lookAt(targetWorldPosition = Position(0f), upDirection = blickOben, smooth = false)
+        kamera.lookAt(targetWorldPosition = Position(0f), upDirection = blickOben)
     }
     LaunchedEffect(kamera, seitenverhaeltnis, ausschnitt) {
         kamera.projektionSetzen()
     }
-    DisposableEffect(kamera) { onDispose { kamera.destroy() } }
     val bereit = schrittweise || assets.all(modelle::verarbeitet)
     Box(modifier) {
         val anlauf = if (vorschau != null) remember(engine) { mutableIntStateOf(2) } else null
-        if (bereit) SceneView(
+        if (bereit) RustScene(
             modifier = Modifier.fillMaxSize(),
-            surfaceType = SurfaceType.TextureSurface,
+            texture = true,
             isRendering = spielebeneSichtbar() && vorschau?.aktiv?.value != false,
             onFrame = {
                 if (anlauf != null && anlauf.intValue > 0 && assets.all(modelle::verarbeitet)) anlauf.intValue--
             },
-            isOpaque = false,
+
             engine = engine,
             modelLoader = modelLoader,
-            materialLoader = materialLoader,
-            environmentLoader = umgebungsLoader,
-            environment = umgebung,
             cameraNode = kamera,
-            renderQuality = RenderQuality.Performance,
-            autoCenterContent = false,
-            cameraManipulator = null,
-            onGestureListener = null,
         ) {
             darstellung(modelle)
         }

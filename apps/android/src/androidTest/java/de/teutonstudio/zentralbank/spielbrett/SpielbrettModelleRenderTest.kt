@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.activity.compose.setContent
@@ -9,12 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.MainActivity
 import de.teutonstudio.zentralbank.fachlogik.modell.*
-import io.github.sceneview.*
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Scale
-import io.github.sceneview.utils.destroy
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import androidx.compose.foundation.layout.fillMaxSize
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -23,150 +19,36 @@ import java.util.concurrent.atomic.AtomicReference
 
 class SpielbrettModelleRenderTest {
     @Test
-    fun kutscheUndLadungBleibenNachUmsortierungDerTransformationenZusammen() = runBlocking(Dispatchers.Main) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val egl = createEglContext()
-        val engine = createEngine(egl)
-        val materialien = engine.createMaterialLoader(context)
-        val loader = engine.createModelLoader(context)
-        val pool = SpielbrettModelle(loader, materialien)
-        val manager = engine.transformManager
-        val wagen = SpielbrettModellAsset.LASTKUTSCHE
-        val ware = SpielbrettModellAsset.ROHSTOFF_WOLLE
-        val platzhalter = IntArray(2) { engine.entityManager.create() }
-        try {
-            pool.laden(context, setOf(wagen, ware))
-            val ladung = requireNotNull(pool.nehmen(ware))
-            platzhalter.forEach { manager.create(it) }
-            val kutsche = requireNotNull(pool.nehmen(wagen))
-            val skala = wagen.massstabFuerGrundflaeche(FAHRZEUG_LAENGE)
-            val kurs = io.github.sceneview.math.Rotation(0f)
-            kutsche.aktualisieren(Position(0f), kurs, Scale(skala), Color.White, null)
-            val vorher = manager.getInstance(kutsche.entity)
-
-            // Wie beim Nachladen von Kartenobjekten ordnet Filament seine Tabelle
-            // ohne einen Aufruf von SceneViews Node.destroy() um. Die alten Plätze
-            // gehören danach anderen Objekten und dürfen nicht beschrieben werden.
-            platzhalter.forEach { manager.destroy(it) }
-            platzhalter.forEach { manager.create(it) }
-            assertNotEquals(vorher, manager.getInstance(kutsche.entity))
-
-            fun ort(node: SpielbrettModelle.ModellNode): Position {
-                val mesh = node.renderableNodes.single()
-                val matrix = manager.getWorldTransform(manager.getInstance(mesh.entity), FloatArray(16))
-                return Position(matrix[12], matrix[13], matrix[14])
-            }
-            fun fahre(lage: Fahrzeuglage) {
-                val ladeflaeche = lage.versetzt(-.465f * skala, .555f * skala)
-                kutsche.aktualisieren(lage.ort, lage.drehung, Scale(skala), Color.White, null, ausrichtung = lage.ausrichtung)
-                ladung.aktualisieren(ladeflaeche, lage.drehung, Scale(.16f), Color.White, null, ausrichtung = lage.ausrichtung)
-                assertEquals(ladeflaeche, ort(ladung))
-                assertEquals(lage.ort, ort(kutsche))
-            }
-            fahre(Fahrzeuglage(Position(3f, 4f, 5f), Position(x = 1f)))
-            // Auf der Kugel folgt auch die Hochachse des Gespanns der Oberfläche.
-            fahre(Fahrzeuglage(Position(0f, 0f, 60f), Position(x = 1f), Position(z = 1f)))
-            val matrix = manager.getWorldTransform(manager.getInstance(kutsche.entity), FloatArray(16))
-            assertEquals(skala, matrix[6], .0001f)
-            for (id in platzhalter) {
-                val andere = manager.getTransform(manager.getInstance(id), FloatArray(16))
-                assertEquals(Position(), Position(andere[12], andere[13], andere[14]))
-            }
-        } finally {
-            platzhalter.forEach { engine.destroyEntity(it); engine.entityManager.destroy(it) }
-            pool.vorAssetFreigabeAufraeumen()
-            loader.destroy()
-            materialien.destroy()
-            engine.destroy()
-            egl.destroy()
-        }
-    }
-
-    @Test
-    fun turmDrehtUnabhaengigUndKehrtNachAusleiheZurueck() = runBlocking(Dispatchers.Main) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val egl = createEglContext()
-        val engine = createEngine(egl)
-        val materialien = engine.createMaterialLoader(context)
-        val loader = engine.createModelLoader(context)
-        val pool = SpielbrettModelle(loader, materialien)
-        val asset = SpielbrettModellAsset.PANZER
-        try {
-            pool.laden(context, setOf(asset))
-            val panzer = requireNotNull(pool.nehmen(asset))
-            val turm = panzer.renderableNodes.single { it.name == "Panzerturm" }
-            val rumpf = panzer.renderableNodes.single { it.name == "Fahrgestell" }
-            val kurs = io.github.sceneview.math.Rotation(y = -60f)
-            panzer.aktualisieren(Position(0f), kurs, Scale(.55f), Color.White, null, 45f)
-            assertEquals(TURM_X, turm.position.x, .0001f)
-            assertEquals(45f, turm.rotation.y, .001f)
-            assertEquals(0f, rumpf.rotation.y, .001f)
-            assertEquals(-60f, panzer.rotation.y, .001f)
-            pool.zurueck(panzer)
-            val erneut = requireNotNull(pool.nehmen(asset))
-            assertSame(panzer, erneut)
-            erneut.aktualisieren(Position(0f), kurs, Scale(.55f), Color.White, null)
-            assertEquals(0f, turm.rotation.y, .001f)
-            pool.zurueck(erneut)
-        } finally {
-            pool.vorAssetFreigabeAufraeumen()
-            loader.destroy()
-            materialien.destroy()
-            engine.destroy()
-            egl.destroy()
-        }
-    }
-
-    @Test
-    fun verschobeneRenderkomponenteErhaeltMaterialUndFehlendeWirdAusgesondert() = runBlocking(Dispatchers.Main) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val egl = createEglContext()
-        val engine = createEngine(egl)
-        val materialien = engine.createMaterialLoader(context)
-        val loader = engine.createModelLoader(context)
-        val pool = SpielbrettModelle(loader, materialien)
-        val asset = SpielbrettModellAsset.GELAENDE_EBENE
-        try {
-            pool.laden(context, setOf(asset))
-            val a = requireNotNull(pool.nehmen(asset))
-            val b = requireNotNull(pool.nehmen(asset))
-            val renderable = b.renderableNodes.single()
-            val vorher = renderable.renderableInstance
-            val manager = engine.renderableManager
-            // Durch das Entfernen von A rückt das zuletzt erzeugte B an dessen Platz.
-            engine.destroyRenderable(a.renderableNodes.single().entity)
-            val aktuell = manager.getInstance(renderable.entity)
-            assertNotEquals(0, aktuell)
-            assertNotEquals(vorher, aktuell)
-            assertEquals(aktuell, renderable.renderableInstance)
-            val original = manager.getMaterialInstanceAt(aktuell, 0).nativeObject
-            fun material() = manager.getMaterialInstanceAt(manager.getInstance(renderable.entity), 0).nativeObject
-            fun faerbe(node: SpielbrettModelle.ModellNode, farbe: Color?) {
-                node.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.White, farbe)
-            }
-            faerbe(b, Color.Blue)
-            val blau = material()
-            assertNotEquals(original, blau)
-            faerbe(a, Color.Red)
-            assertFalse(a.verwendbar)
-            assertEquals(blau, material())
-            pool.zurueck(b)
-            assertEquals(original, material())
-            pool.zurueck(a)
-            assertSame(b, pool.nehmen(asset))
-            // Ein falscher Palettenumfang darf auch bei gültiger Entity nichts überschreiben.
-            faerbe(b, Color.Blue)
-            b.festeMaterialien = listOf(emptyList())
-            faerbe(b, null)
-            assertFalse(b.verwendbar)
-            assertEquals(blau, material())
-        } finally {
-            pool.vorAssetFreigabeAufraeumen()
-            loader.destroy()
-            materialien.destroy()
-            engine.destroy()
-            egl.destroy()
-        }
+    fun aenderungenUndEntfernenBetreffenNurDieEigeneInstanz() {
+        val engine = Engine()
+        val asset = Geometry(kind = 2)
+        val a = GeometryNode(asset, MaterialInstance(Shader.MODEL))
+        val b = GeometryNode(asset, MaterialInstance(Shader.MODEL))
+        engine.attach(a, 0)
+        engine.attach(b, 0)
+        val packet = Packet()
+        engine.prepare(0, packet)
+        assertEquals(1, packet.add.size)
+        assertEquals(2 * GeometryNode.STRIDE, packet.commands.position())
+        engine.prepare(1, packet)
+        assertEquals(0, packet.commands.position())
+        a.tint = Color.Red
+        a.turret = 45f
+        a.position = Position(3f, 4f, 5f)
+        engine.changed(a)
+        engine.prepare(2, packet)
+        assertEquals(GeometryNode.STRIDE, packet.commands.position())
+        assertEquals(a.id, packet.commands.getInt(0))
+        assertEquals(45f, packet.commands.getFloat(28))
+        assertEquals(1f, packet.commands.getFloat(64))
+        assertEquals(0f, packet.commands.getFloat(68))
+        engine.detach(a)
+        engine.prepare(3, packet)
+        assertTrue(packet.remove.isEmpty())
+        assertEquals(-1, packet.commands.getInt(12))
+        engine.detach(b)
+        engine.prepare(4, packet)
+        assertEquals(listOf(asset.id), packet.remove)
     }
 
     @Test
@@ -183,21 +65,20 @@ class SpielbrettModelleRenderTest {
                     key(generation.intValue) {
                         val nummer = generation.intValue
                         val engine = rememberSpielbrettEngine()
-                        val materialien = rememberMaterialLoader(engine)
-                        val loader = rememberModelLoader(engine)
-                        val modelle = remember(loader) { SpielbrettModelle(loader, materialien) }
-                        val kamera = rememberCameraNode(engine).apply {
-                            position = Position(0f, 18f, 23f)
-                            lookAt(Position(0f, 0f, 0f), smooth = false)
-                        }
+                        val loader = remember { ModelLoader(context) }
+                        val modelle = remember { SpielbrettModelle(engine.materialLoader) }
+                        val kamera = remember { CameraNode().apply {
+                            position = Position(0f, 48f, 24f)
+                            lookAt(Position(), Direction(y = 1f))
+                        } }
                         LaunchedEffect(modelle) { modelle.laden(context, SpielbrettModellAsset.entries.toSet()) }
                         val geladen = SpielbrettModellAsset.entries.all { modelle.verfuegbar(it) }
-                        SceneView(engine = engine, materialLoader = materialien, modelLoader = loader,
-                            cameraNode = kamera, cameraManipulator = null) {
+                        RustScene(androidx.compose.ui.Modifier.fillMaxSize(), engine, loader, kamera, true, true,
+                            onFrame = { if (geladen) fertig.set(nummer) }) {
                             SpielbrettModellAsset.entries.forEachIndexed { index, asset ->
                                 key(asset) {
                                     SpielbrettModellNode(modelle, asset,
-                                        position = Position((index % 7 - 3) * 2.7f, 0f, (index / 7 - 2) * 2.7f),
+                                        position = Position((index % 12 - 6) * 2.7f, 0f, (index / 12 - 5) * 2.7f),
                                         scale = Scale(1.2f), farbe = Color.Red)
                                 }
                             }
@@ -205,9 +86,7 @@ class SpielbrettModelleRenderTest {
                                 position = Position(8.1f, 0f, 5.4f), scale = Scale(1.2f), farbe = Color.Blue)
                             SideEffect {
                                 if (geladen) {
-                                    assertTrue(engine.isAutomaticInstancingEnabled)
                                     pool.set(modelle)
-                                    fertig.set(nummer)
                                 }
                             }
                         }
@@ -223,84 +102,8 @@ class SpielbrettModelleRenderTest {
                     android.util.Log.i("SpielbrettRenderTest", "Szene $nummer: Native-Heap ${android.os.Debug.getNativeHeapAllocatedSize()}")
                     assertFalse(activity.isFinishing)
                     val modelle = pool.get()
-                    SpielbrettModellAsset.entries.forEach { asset ->
-                        val node = requireNotNull(modelle.nehmen(asset)) { asset.name }
-                        modelle.zurueck(node)
-                    }
-                    val a = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
-                    val b = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
-                    assertSame(a.model, b.model)
-                    fun spielerIds(node: SpielbrettModelle.ModellNode): List<Long> {
-                        val gebunden = node.materialInstances
-                        return node.festeMaterialien.flatMapIndexed { gruppe, materialien ->
-                            materialien.mapIndexedNotNull { index, original ->
-                                if (original.name == "Spielerfarbe") gebunden[gruppe][index].nativeObject else null
-                            }
-                        }
-                    }
-                    a.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
-                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
-                    val rot = spielerIds(a)
-                    assertTrue(rot.isNotEmpty())
-                    assertEquals("Gleiche Spielerfarben müssen natives Instancing erlauben", rot, spielerIds(b))
-                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Blue, null)
-                    val blauSpieler = spielerIds(b)
-                    assertNotEquals(rot, blauSpieler)
-                    assertEquals(rot, spielerIds(a))
-                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Green, null)
-                    assertNotEquals(blauSpieler, spielerIds(b))
-                    assertEquals(rot, spielerIds(a))
-                    b.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f), Scale(1f), Color.Red, null)
-                    assertEquals(rot, spielerIds(b))
-                    android.util.Log.i("SpielbrettRenderTest", "gltfio_originalmaterialien_geteilt=" +
-                        a.modelInstance.materialInstances.zip(b.modelInstance.materialInstances)
-                            .all { (links, rechts) -> links.nativeObject == rechts.nativeObject })
-                    a.festeMaterialien.zip(b.festeMaterialien).forEach { (materialienA, materialienB) ->
-                        materialienA.zip(materialienB).forEach { (materialA, materialB) ->
-                            assertSame("Feste GLB-Materialien müssen für natives Instancing geteilt werden",
-                                materialA, materialB)
-                            assertEquals(materialA.nativeObject, materialB.nativeObject)
-                        }
-                    }
-                    // Auch nach dem statischen Warm-up müssen native Transformationen
-                    // ohne laufende Animations-/Bone-Berechnung weiter aktualisierbar sein.
-                    repeat(10) { b.onFrame(SystemClock.elapsedRealtimeNanos()) }
-                    b.aktualisieren(Position(4f, 2f, 3f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1.5f), Color.Blue, null)
-                    assertEquals(Position(4f, 2f, 3f), b.worldPosition)
-                    assertEquals(Scale(1.5f), b.worldScale)
-                    modelle.zurueck(a)
-                    modelle.zurueck(b)
-                    val bodenA = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
-                    val bodenB = requireNotNull(modelle.nehmen(SpielbrettModellAsset.GELAENDE_EBENE))
-                    assertSame(bodenA.festeMaterialien.first().first(), bodenB.festeMaterialien.first().first())
-                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.White, Color.Green)
-                    bodenB.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.White, Color.Blue)
-                    assertNotEquals(bodenA.materialInstances.first().first().nativeObject,
-                        bodenB.materialInstances.first().first().nativeObject)
-                    val blau = bodenB.materialInstances.first().first().nativeObject
-                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.White, Color.Blue)
-                    assertEquals(blau, bodenA.materialInstances.first().first().nativeObject)
-                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.White, Color.Green)
-                    assertEquals(blau, bodenB.materialInstances.first().first().nativeObject)
-                    bodenA.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.White, null)
-                    assertEquals(bodenA.festeMaterialien.first().first().nativeObject,
-                        bodenA.materialInstances.first().first().nativeObject)
-                    assertNotEquals(bodenA.materialInstances.first().first().nativeObject,
-                        bodenB.materialInstances.first().first().nativeObject)
-                    modelle.zurueck(bodenA)
-                    modelle.zurueck(bodenB)
-                    val wiederverwendet = requireNotNull(modelle.nehmen(SpielbrettModellAsset.HAUPTBAHNHOF))
-                    assertSame(b, wiederverwendet)
-                    wiederverwendet.aktualisieren(Position(0f), io.github.sceneview.math.Rotation(0f),
-                        Scale(1f), Color.Red, null)
-                    assertEquals(rot, spielerIds(wiederverwendet))
-                    modelle.zurueck(wiederverwendet)
+                    assertTrue(SpielbrettModellAsset.entries.all(modelle::verfuegbar))
+                    assertEquals(SpielbrettModellAsset.entries.size, modelle.assets.values.toSet().size)
                 }
             }
             SystemClock.sleep(700)

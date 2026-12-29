@@ -1,11 +1,8 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.graphics.Color
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.sceneview.createEglContext
-import io.github.sceneview.createEngine
-import io.github.sceneview.loaders.MaterialLoader
-import io.github.sceneview.utils.destroy
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,56 +11,50 @@ class SpielbrettMaterialienLastTest {
     fun vieleMetadatenRevisionenTeilenNativeMaterialienBeiGleicherDarstellung() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
-            val egl = createEglContext()
-            val engine = createEngine(egl)
-            val loader = MaterialLoader(engine, instrumentation.targetContext)
-            try {
+            val loader = MaterialLoader(Engine())
+            run {
                 val cache = SpielbrettMaterialien(loader)
                 val basis = SpielObjektTyp("Verwaltung", Color.Red, SpielObjektForm.HAUPTBAHNHOF,
                     istVerwaltungsstandort = true)
-                val normal = cache.objekt(basis).nativeObject
-                val auswahl = cache.objekt(basis.copy(zustand = ObjektDarstellungsZustand.AUSGEWAEHLT)).nativeObject
-                val zerstoert = cache.objekt(basis.copy(zustand = ObjektDarstellungsZustand.ZERSTOERT)).nativeObject
-                val blau = cache.objekt(basis.copy(farbe = Color.Blue)).nativeObject
+                val normal = cache.objekt(basis)
+                val auswahl = cache.objekt(basis.copy(zustand = ObjektDarstellungsZustand.AUSGEWAEHLT))
+                val zerstoert = cache.objekt(basis.copy(zustand = ObjektDarstellungsZustand.ZERSTOERT))
+                val blau = cache.objekt(basis.copy(farbe = Color.Blue))
                 assertEquals(4, setOf(normal, auswahl, zerstoert, blau).size)
-                val kern = cache.kern(basis).nativeObject
+                val kern = cache.kern(basis)
                 val licht = Gebaeudelicht(loader)
-                val kegel = licht.kegel().nativeObject
+                val kegel = licht.kegel()
                 assertNotEquals(kern, kegel)
                 repeat(20) { revision ->
                     repeat(1000) { index ->
                         val typ = basis.copy(name = "Gebäude $index Revision $revision",
                             infos = listOf(SpielObjektInfoEintrag("Revision", revision.toString())),
                             spieler = setOf("Spieler ${index % 7}"))
-                        assertEquals(normal, cache.objekt(typ).nativeObject)
-                        assertEquals(kern, cache.kern(typ).nativeObject)
-                        assertEquals(kegel, licht.kegel().nativeObject)
+                        assertEquals(normal, cache.objekt(typ))
+                        assertEquals(kern, cache.kern(typ))
+                        assertEquals(kegel, licht.kegel())
                     }
                     licht.aktualisieren(HimmelsDarstellung.fuerNachtFortschritt((revision % 11) / 10f))
                 }
-                assertEquals(normal, cache.objekt(basis).nativeObject)
-                assertEquals(kern, cache.kern(basis).nativeObject)
-                assertEquals(kegel, licht.kegel().nativeObject)
+                assertEquals(normal, cache.objekt(basis))
+                assertEquals(kern, cache.kern(basis))
+                assertEquals(kegel, licht.kegel())
                 val wasser = WasserAnimation(loader)
-                val meer = wasser.meer.nativeObject
-                val binnen = wasser.binnen.nativeObject
-                val brandung = wasser.brandung.nativeObject
+                val meer = wasser.meer
+                val binnen = wasser.binnen
+                val brandung = wasser.brandung
                 assertNotEquals(meer, binnen)
                 repeat(1000) {
                     wasser.aktualisieren(it * 16_666_667L)
                     wasser.beleuchten((it % 11) / 10f)
-                    assertEquals(meer, wasser.meer.nativeObject)
-                    assertEquals(binnen, wasser.binnen.nativeObject)
-                    assertEquals(brandung, wasser.brandung.nativeObject)
+                    assertEquals(meer, wasser.meer)
+                    assertEquals(binnen, wasser.binnen)
+                    assertEquals(brandung, wasser.brandung)
                 }
                 assertEquals(normal, cache.auflage(DreieckTyp("andere Metadaten", Color.Red,
-                    metallisch = 0.3f, rauheit = 0.62f)).nativeObject)
+                    metallisch = 0.3f, rauheit = 0.62f)))
                 assertNotEquals(normal, cache.auflage(DreieckTyp("Rauer", Color.Red,
-                    metallisch = 0.3f, rauheit = 0.9f)).nativeObject)
-            } finally {
-                loader.destroy()
-                engine.destroy()
-                egl.destroy()
+                    metallisch = 0.3f, rauheit = 0.9f)))
             }
         }
     }

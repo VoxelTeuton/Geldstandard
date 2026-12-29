@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,6 @@ import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.Rohstoff
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.Spieltext
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebaeudeKatalogziel
-import io.github.sceneview.math.Position
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt

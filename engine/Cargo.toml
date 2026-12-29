@@ -1,0 +1,21 @@
+[package]
+name = "brett3d"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+glam = "0.30"
+glow = "0.16"
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_materials_emissive_strength"] }
+libloading = "0.8"
+bytemuck = {version = "1", features = ["derive"] }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1

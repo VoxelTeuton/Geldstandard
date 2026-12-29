@@ -1,14 +1,9 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.graphics.Color
-import com.google.android.filament.MaterialInstance
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
-import io.github.sceneview.math.Size
 import kotlin.math.*
 
 /** Verkohlter Dachstuhl, eingebrochene Außenwand und ausgeglühter Schornstein. */

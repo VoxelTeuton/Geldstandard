@@ -1,24 +1,12 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import com.google.android.filament.Box
-import com.google.android.filament.Engine
-import com.google.android.filament.IndexBuffer
-import com.google.android.filament.MaterialInstance
-import com.google.android.filament.RenderableManager
-import com.google.android.filament.VertexBuffer
-import com.google.android.filament.VertexBuffer.AttributeType
-import com.google.android.filament.VertexBuffer.VertexAttribute
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.node.RenderableNode
-import io.github.sceneview.safeDestroyIndexBuffer
-import io.github.sceneview.safeDestroyVertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -74,51 +62,17 @@ internal class Pfadnetz(val hatFront: Boolean = false) {
         viereck(PfadForm.SCHRAFFUR, Color(0x2440342C), punkte.first(), Position(), 0f, 0f, punkte)
     }
 
-    fun knoten(engine: Engine, material: MaterialInstance, prioritaet: Int): RenderableNode {
-        val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(4 * anzahl)
-            .attribute(VertexAttribute.POSITION, 0, AttributeType.FLOAT3, 0, schritt)
-            .attribute(VertexAttribute.CUSTOM0, 0, AttributeType.FLOAT4, 12, schritt)
-            .attribute(VertexAttribute.CUSTOM1, 0, AttributeType.FLOAT4, 28, schritt)
-            .attribute(VertexAttribute.COLOR, 0, AttributeType.UBYTE4, 44, schritt)
-            .normalized(VertexAttribute.COLOR)
-            .build(engine)
-        vb.setBufferAt(engine, 0, daten.duplicate().order(ByteOrder.nativeOrder()).apply { flip() })
-        val indizes = puffer(anzahl * 6 * Int.SIZE_BYTES)
-        repeat(anzahl) {
-            val i = it * 4
-            indizes.putInt(i).putInt(i + 1).putInt(i + 2).putInt(i).putInt(i + 2).putInt(i + 3)
+    fun knoten(material: MaterialInstance, prioritaet: Int): GeometryNode =
+        GeometryNode(Geometry(kind = 5, bytes = daten.array().copyOf(daten.position())), material).apply {
+            priority = prioritaet.toFloat()
         }
-        indizes.flip()
-        val ib = IndexBuffer.Builder().indexCount(anzahl * 6).bufferType(IndexBuffer.Builder.IndexType.UINT).build(engine)
-        ib.setBuffer(engine, indizes)
-        return object : RenderableNode(
-            engine = engine, primitiveCount = 1, boundingBox = Box(0f, 0f, 0f, 1f, 1f, 1f),
-            materialInstances = listOf(material),
-            builder = {
-                geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
-                culling(false)
-                priority(prioritaet)
-                castShadows(false)
-                receiveShadows(false)
-            },
-        ) {
-            override fun destroy() {
-                super.destroy()
-                engine.safeDestroyVertexBuffer(vb)
-                engine.safeDestroyIndexBuffer(ib)
-            }
-        }.apply {
-            isTouchable = false
-            collisionShape = null
-        }
-    }
 }
 
 @SuppressLint("RestrictedApi")
 @Composable
 internal fun SceneScope.PfadNode(netz: Pfadnetz, material: MaterialInstance, schiff: Position? = null) {
     if (netz.anzahl == 0) return
-    val node = remember(engine, netz, material) { netz.knoten(engine, material, if (schiff != null) 6 else 7) }
+    val node = remember(engine, netz, material) { netz.knoten(material, if (schiff != null) 6 else 7) }
     if (schiff != null) SideEffect { node.position = schiff }
     NodeLifecycle(node, content = null)
 }

@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -25,9 +26,6 @@ import de.teutonstudio.zentralbank.fachlogik.kapitel.*
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettMaterialien
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Scale
 import kotlin.math.*
 
 @Composable
@@ -137,44 +135,23 @@ internal fun SceneScope.Krisenmodell(
     spielerfarbe: Color? = null, beiAnimationszeit: ((Float) -> Unit)? = null,
 ) {
     val szene=remember(modelLoader,datei) { modelLoader.createModelInstance("ereignisse/$datei.glb") }
-    val brandfarben=if (datei.startsWith("brand_")) remember(materialLoader) {
-        SpielbrettMaterialien(materialLoader)
-    } else null
-    ModelNode(szene,position=position,scale=scale,autoAnimate=false,apply={
-        if (spielerfarbe!=null) {
-            for (material in materialInstances.flatten()) {
-                if (material.name=="Spielerfarbe" && material.material.hasParameter("baseColorFactor")) {
-                    material.setParameter("baseColorFactor",com.google.android.filament.Colors.RgbaType.SRGB,
-                        spielerfarbe.red,spielerfarbe.green,spielerfarbe.blue,spielerfarbe.alpha)
+    ModelNode(szene, position, scale, autoAnimate = false) { dauer ->
+        tint = spielerfarbe
+        mode = if (spielerfarbe == null) 0f else 1f
+        if (dauer > 0f) {
+            val ablauf = uhr ?: Ereignisuhr(dauer)
+            onFrame = { jetzt ->
+                val sekunden = ablauf.zeit(jetzt, verzoegerung, dauer)
+                time = minOf(sekunden, (dauer - .001f).coerceAtLeast(0f))
+                mode = when {
+                    datei.startsWith("brand_") && sekunden >= 2.3f -> 3f
+                    spielerfarbe != null -> 1f
+                    else -> 0f
                 }
-            }
-        }
-        // Die Animationsuhr beginnt beim ersten sichtbaren Bild und läuft beim Drehen weiter.
-        if (animator.animationCount>0) {
-            val dauer=animator.getAnimationDuration(0)
-            val ablauf=uhr ?: Ereignisuhr(dauer)
-            // Nur die betroffene Instanz umschalten. Beim Neustart der Szene sind auch
-            // die ursprünglichen Dächer, Fassaden und Spielerfarben wieder da.
-            val original=if (brandfarben!=null) materialInstances else emptyList()
-            val verkohlt=brandfarben?.let { farben ->
-                original.map { gruppe -> gruppe.map { material ->
-                    farben.landschaft(brandton(material.name))
-                } }
-            }
-            var verrusst=false
-            onFrame={ jetzt ->
-                val sekunden=ablauf.zeit(jetzt,verzoegerung,dauer)
-                // Kurz vor dem Einsturz verdecken Flammen und Rauch die Farbgrenze.
-                if (verkohlt!=null && verrusst!=(sekunden>=2.3f)) {
-                    verrusst=sekunden>=2.3f
-                    materialInstances=if (verrusst) verkohlt else original
-                }
-                // Einige Renderer springen bei exakt der Cliplänge zum ersten Bild zurück.
-                animator.applyAnimation(0,minOf(sekunden,(dauer-.001f).coerceAtLeast(0f)))
                 beiAnimationszeit?.invoke(sekunden)
             }
         }
-    })
+    }
 }
 
 internal fun brandton(material: String) = when (material) {

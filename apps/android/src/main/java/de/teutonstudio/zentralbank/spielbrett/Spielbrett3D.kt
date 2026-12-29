@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,9 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.google.android.filament.Material
-import com.google.android.filament.MaterialInstance
-import com.google.android.filament.View
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.WirtschaftsBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
@@ -59,28 +57,6 @@ import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
 import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
-import io.github.sceneview.SceneView
-import io.github.sceneview.SurfaceType
-import io.github.sceneview.createEngine
-import io.github.sceneview.createModelLoader
-import io.github.sceneview.material.setColor
-import io.github.sceneview.math.Direction
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
-import io.github.sceneview.math.Size
-import io.github.sceneview.math.colorOf
-import io.github.sceneview.node.TextNode as SceneTextNode
-import io.github.sceneview.rememberEngine
-import io.github.sceneview.rememberEnvironment
-import io.github.sceneview.rememberEnvironmentLoader
-import io.github.sceneview.rememberFillLightNode
-import io.github.sceneview.rememberMainLightNode
-import io.github.sceneview.rememberMaterialLoader
-import io.github.sceneview.rememberRenderer
-import io.github.sceneview.rememberView
-import io.github.sceneview.safeDestroyModelLoader
-import io.github.sceneview.utils.worldToScreen
 import kotlin.math.max
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
@@ -122,7 +98,7 @@ internal fun rememberBeweglichesBrett(
 }
 
 /**
- * Rendert [modell] als interaktives 3D-Spielbrett mit SceneView und Google Filament.
+ * Rendert [modell] über die Rust-Engine als interaktives 3D-Spielbrett.
  *
  * Die Grundflaeche besteht aus gleichseitigen Dreiecken mit der geometrischen Hoehe 2.
  * Land wird mit abgeschraegten Kanten dargestellt; Spezialauflagen liegen auf einer getrennten
@@ -411,18 +387,11 @@ private fun SpielbrettSzene.Zeichnen() {
         val aktualisiert = angehefteteBauwerke.mapNotNull(::aktualisieren)
         if (aktualisiert != angehefteteBauwerke) angehefteteBauwerke = aktualisiert
     }
-    val engine = rememberSpielbrettEngine(!einfacheGrafik)
-    val view = rememberView(engine)
+    val engine = rememberSpielbrettEngine(einfacheGrafik)
     val context = LocalContext.current
-    val materialLoader = rememberMaterialLoader(engine)
-    val modelLoader = remember(engine, context) { engine.createModelLoader(context) }
-    val modelle = remember(modelLoader, materialLoader) { SpielbrettModelle(modelLoader, materialLoader) }
-    DisposableEffect(engine, modelLoader, modelle) {
-        onDispose {
-            modelle.vorAssetFreigabeAufraeumen()
-            engine.safeDestroyModelLoader(modelLoader)
-        }
-    }
+    val materialLoader = engine.materialLoader
+    val modelLoader = remember(engine, context) { ModelLoader(context) }
+    val modelle = remember(modelLoader, materialLoader) { SpielbrettModelle(materialLoader) }
     // Spiel und interaktive Kartenvorschau teilen dieselbe Landschaft. Nur die
     // Katalogbeispiele und kleine Editor-Karten verwenden auch feste GLB-Motive.
     val gebuendeltesLand = spielDarstellung || modell.auflagen.size > BODEN_GRUPPE || (eingebetteteVorschau && modell.wirtschaftsringe.isNotEmpty()) ||
@@ -446,8 +415,8 @@ private fun SpielbrettSzene.Zeichnen() {
             listOfNotNull(zentralbankModell)).toSet()
     }
     LaunchedEffect(modelle, benoetigteModelle) { modelle.laden(context, benoetigteModelle) }
-    val environmentLoader = rememberEnvironmentLoader(engine)
-    val environment = rememberEnvironment(environmentLoader)
+
+
     val cameraNode = rememberSpielbrettKameraKnoten(engine)
     // Detach the SceneView subtree before releasing the loaders when the board is closed.
     if (!szeneAktiv) return
@@ -461,20 +430,19 @@ private fun SpielbrettSzene.Zeichnen() {
     val sonnenHoehenAnteil = (himmel.lichtHoeheGrad / 58f).coerceIn(0f, 1f)
     val himmelsFarbe = himmel.himmelsFarbe()
     val lichtFarbe = if (himmel.mondSichtbarkeit > himmel.sonnenSichtbarkeit) {
-        colorOf(Color(0xFF9CB9E8))
+        Color(0xFF9CB9E8)
     } else {
-        colorOf(lerp(Color(0xFFFFA45B), Color.White, sqrt(sonnenHoehenAnteil)))
+        lerp(Color(0xFFFFA45B), Color.White, sqrt(sonnenHoehenAnteil))
     }
     val tageslicht = 1_500f + 11_500f * sonnenHoehenAnteil * himmel.sonnenSichtbarkeit
     val hauptlichtIntensitaet = tageslicht + (145f - tageslicht) * himmel.nachtAnteil
-    val mainLightNode = rememberMainLightNode(engine) {
+    SideEffect { engine.main.apply {
         intensity = hauptlichtIntensitaet
         lightDirection = Direction(-lichtVektor.x, -lichtVektor.y, -lichtVektor.z)
         color = lichtFarbe
-        isShadowCaster = true
+        engine.shadows = true
     }
-    val fillLightNode = rememberFillLightNode(engine) {
-        isShadowCaster = false
+    engine.fill.apply {
         val tag = 700f + 1_300f * sonnenHoehenAnteil
         intensity = tag + (45f - tag) * himmel.nachtAnteil
         lightDirection = Direction(
@@ -483,16 +451,17 @@ private fun SpielbrettSzene.Zeichnen() {
             lichtVektor.z * 0.6f,
         )
     }
+    }
     var ansichtsGroesse by remember { mutableStateOf(IntSize.Zero) }
     val ortUnterZeiger = rememberUpdatedState<(Offset) -> KartenHoverBild?> { pixel ->
-        val ansicht = cameraNode.view
+        val ansicht = cameraNode
         val strahl = ansicht?.kartenStrahl(pixel)
         hoverProjektion?.bild(pixel, strahl, ansichtsGroesse) { punkt ->
             ansicht?.worldToScreen(Position(punkt.x, punkt.y, punkt.z))?.let { Offset(it.x, it.y) }
         }
     }
     val stift = if (eingabeAktiv && beiStifttaste != null) rememberStifttaste { pixel ->
-        val strahl = cameraNode.view?.kartenStrahl(pixel) ?: return@rememberStifttaste
+        val strahl = cameraNode.kartenStrahl(pixel) ?: return@rememberStifttaste
         val ziele = if (beiBauwerkBeruehrt != null) bauwerkHoverZiele else auswahlZiele
         val objekt = strahl.bauwerk(ziele)?.kartenOrt()
         val treffer = ortUnterZeiger.value(pixel)
@@ -502,7 +471,7 @@ private fun SpielbrettSzene.Zeichnen() {
     } else null
     val aktuelleStrecke = rememberUpdatedState(strecke)
     fun streckenEcke(pixel: Offset, mitGebaeude: Boolean) =
-        cameraNode.view?.kartenStrahl(pixel)?.streckenEcke(geometrie, if (mitGebaeude) bauwerkHoverZiele else emptyList())
+        cameraNode.kartenStrahl(pixel)?.streckenEcke(geometrie, if (mitGebaeude) bauwerkHoverZiele else emptyList())
     val eingabe = rememberUpdatedState(BrettEingabe(onDreieckBeruehrt, beiPlanungsOrt, beiBauwerkBeruehrt,
         wirtschaftsSpieler?.wert, ebenen, bauEbene == null, wirtschaftsInhalt.takeIf { wirtschaftOffen }))
     val aktuellerSeewegEmpfaenger = rememberUpdatedState(beiAktivemSeeweg)
@@ -577,7 +546,7 @@ private fun SpielbrettSzene.Zeichnen() {
             }
             // Ohne Bauauswahl bleibt der Tipp bis zur nächsten Geste sichtbar.
             if (tipp.planung == null) hoverZeiger.aktualisieren(Offset(x, y), schwebend = true)
-            val strahl = cameraNode.view?.kartenStrahl(Offset(x, y)) ?: return@BetrachtungsGesten
+            val strahl = cameraNode.kartenStrahl(Offset(x, y)) ?: return@BetrachtungsGesten
             val bauwerkKlick = tipp.bauwerk
             val trefferZiele = if (tipp.wirtschaft != null || bauwerkKlick != null) bauwerkHoverZiele else auswahlZiele
             val strahlTreffer = strahl.bauwerk(trefferZiele)
@@ -664,9 +633,7 @@ private fun SpielbrettSzene.Zeichnen() {
         if (modell.zeigeWasserFlaeche) WasserAnimation(materialLoader) else null
     }
     val sternenMaterial = remember(materialLoader) {
-        materialLoader.createUnlitColorInstance(Color.White.copy(alpha = 0.001f)).apply {
-            setCullingMode(Material.CullingMode.NONE)
-        }
+        materialLoader.createUnlitColorInstance(Color.White.copy(alpha = 0.001f))
     }
     val sonnenMaterial = remember(materialLoader) {
         materialLoader.createUnlitColorInstance(SonnenFarbe)
@@ -782,14 +749,14 @@ private fun SpielbrettSzene.Zeichnen() {
     }
 
     SideEffect {
-        environment.skybox?.setColor(colorOf(himmelsFarbe).toFloatArray())
+        engine.sky = himmelsFarbe
         // Auch im Schatten und bei flachem Licht um 6 Uhr bleibt das Gelände lesbar.
         // Der erste und letzte Frame der Nacht schließen ohne Helligkeitssprung an.
         val streulicht = max(4_000f, 3_000f + 7_000f * sonnenHoehenAnteil)
-        environment.indirectLight?.intensity = streulicht + (235f - streulicht) * himmel.nachtAnteil
+        engine.ambient = streulicht + (235f - streulicht) * himmel.nachtAnteil
         wasser?.beleuchten(himmel.nachtAnteil)
         modelle.licht.aktualisieren(himmel)
-        sternenMaterial.setColor(Color.White.copy(alpha = 0.92f * himmel.sterneSichtbarkeit))
+        sternenMaterial.color = Color.White.copy(alpha = 0.92f * himmel.sterneSichtbarkeit)
     }
 
     val richtungsGroesse = (szenengroesse * 0.08f).coerceIn(0.75f, 1.25f)
@@ -813,22 +780,6 @@ private fun SpielbrettSzene.Zeichnen() {
             "S" to Position(x = brettMitteX, z = brettMaxZ + richtungsAbstand),
             "W" to Position(x = brettMinX - richtungsAbstand, z = brettMitteZ),
         )
-    }
-    val richtungsBitmaps = remember {
-        listOf("N", "O", "S", "W").associateWith { richtung ->
-            SceneTextNode.renderTextBitmap(
-                text = richtung,
-                fontSize = 176f,
-                textColor = if (richtung == "N") {
-                    0xFFD32F2F.toInt()
-                } else {
-                    android.graphics.Color.WHITE
-                },
-                backgroundColor = android.graphics.Color.TRANSPARENT,
-                bitmapWidth = 256,
-                bitmapHeight = 256,
-            )
-        }
     }
     val himmelsRadius = max(szenengroesse * 3.2f, 32f)
     val sternenMesh = remember(himmelsRadius) {
@@ -939,7 +890,7 @@ private fun SpielbrettSzene.Zeichnen() {
     val fahrweg = if (eingabeAktiv && strecke == null) verkehr.markiert else null
     val fahrmarkierung = remember(fahrweg) { fahrweg?.markierung() }
     val pfadMaterial = if (pfadkarte != null || auswahlWeg != null || entwurf != null || fahrmarkierung != null) {
-        brettMaterialien.pfade.also { SideEffect { it.setParameter("dichte", dichte) } }
+        brettMaterialien.pfade.also { SideEffect { it.value = dichte } }
     } else null
 
     val bauAnker = remember(geometrie, bauEbene?.bau?.ort, bauEbene?.bau?.von, bauEbene?.marsch) {
@@ -954,14 +905,13 @@ private fun SpielbrettSzene.Zeichnen() {
             if (ringe.isNotEmpty()) value = withContext(Dispatchers.Default) { wirtschaftsflaechen(ringe, geometrie) }
         }
     }
-    val ringblick = if (ringe.isNotEmpty()) remember(view) { mutableStateOf<PfadBlick?>(null) } else null
+    val ringblick = if (ringe.isNotEmpty()) remember(cameraNode) { mutableStateOf<PfadBlick?>(null) } else null
 
-    val bildtakt = remember(view) { SpielbrettBildtakt() }
-    val blick = remember(view, cameraNode) { SpielbrettBlick(view, cameraNode) }
+    val blick = remember(cameraNode) { SpielbrettBlick(cameraNode) }
     val bautipp = if (bauAnker.isNotEmpty()) letzterBautipp.value else null
     fun projiziereKarten() {
         cameraNode.projektionNeu = false
-        if (ringblick != null) ringblick.value = view.pfadBlick()
+        if (ringblick != null) ringblick.value = cameraNode.pfadBlick()
         aktuelleStrecke.value?.projizieren { ecke ->
             geometrie.punkt(ecke)?.let { blick.pixel(Position(it.x, PLANUNGS_RASTER_HOEHE, it.z)) }
         }
@@ -975,14 +925,13 @@ private fun SpielbrettSzene.Zeichnen() {
     }
 
     SideEffect {
-        bildtakt.wecken()
         // Bei sehr großen Karten muss auch die vom Betrachter abgewandte Küste sichtbar bleiben.
         drehung.zoomGrenze = kamera.maximalerZoom
         val sichtweite = kamera.abstand + szenengroesse
         if (sichtweite >= cameraNode.far) cameraNode.far = sichtweite * 1.25f
         cameraNode.nutzbarerAnteil = kamera.nutzbarerAnteil
         cameraNode.position = kamera.position
-        cameraNode.lookAt(targetWorldPosition = fokusPosition, upDirection = kamera.oben, smooth = false)
+        cameraNode.lookAt(targetWorldPosition = fokusPosition, upDirection = kamera.oben)
         projiziereKarten()
     }
 
@@ -1014,15 +963,16 @@ private fun SpielbrettSzene.Zeichnen() {
         // Die Textur kann auch nach dem ersten onFrame noch durchsichtig sein.
         // Die statische Karte bleibt darunter, bis die 3D-Ansicht sie verdeckt.
         if (vorschauAktiv != null) SpielbrettVorschau(modell, transformation, Modifier.matchParentSize())
-        val renderer = rememberRenderer(engine)
-        SceneView(
-            renderer = renderer,
-            surfaceType = if (eingebetteteVorschau) SurfaceType.TextureSurface else SurfaceType.Surface,
+        RustScene(
+            texture = eingebetteteVorschau,
+            opaque = true,
+            continuous = wasser != null || bewegteEffekte || verkehr.hatVerkehr,
+            moving = { bewegteEffekte || verkehr.hatVerkehr },
             isRendering = spielebeneSichtbar() && vorschauBereit && vorschauAktiv?.value != false,
             modifier = Modifier
                 .matchParentSize()
                 .onSizeChanged { groesse -> ansichtsGroesse = groesse }
-                .pointerInput(auswahlZiele, cameraNode, hoverZeiger, spielDarstellung, eingabeAktiv, stift, bildtakt) {
+                .pointerInput(auswahlZiele, cameraNode, hoverZeiger, spielDarstellung, eingabeAktiv, stift) {
                     awaitPointerEventScope {
                         while (true) {
                             val ereignis = awaitPointerEvent(PointerEventPass.Initial)
@@ -1037,7 +987,6 @@ private fun SpielbrettSzene.Zeichnen() {
                                 stift?.verlassen()
                             }
                             if (aenderung != null && schwebt) {
-                                bildtakt.wecken()
                                 hoverZeiger.aktualisieren(aenderung.position, schwebend = true)
                             } else {
                                 hoverZeiger.entfernen()
@@ -1055,7 +1004,7 @@ private fun SpielbrettSzene.Zeichnen() {
                                     eingabeAktiv && ereignis.changes.none { it.pressed } &&
                                     (aenderung?.type == PointerType.Mouse || aenderung?.type == PointerType.Stylus)
                                 ) {
-                                    bauwerkUnterZeiger = cameraNode.view?.kartenStrahl(aenderung.position)?.bauwerk(auswahlZiele)
+                                    bauwerkUnterZeiger = cameraNode.kartenStrahl(aenderung.position)?.bauwerk(auswahlZiele)
                                     if (angehefteteBauwerke.isEmpty()) {
                                         aktuellerSeewegEmpfaenger.value
                                             ?.invoke(bauwerkUnterZeiger?.objektId)
@@ -1072,20 +1021,11 @@ private fun SpielbrettSzene.Zeichnen() {
                             if (betrachtungsStatus.istDraufsicht) " in der Draufsicht" else ""
                 },
             engine = engine,
-            view = view,
-            materialLoader = materialLoader,
             modelLoader = modelLoader,
-            environmentLoader = environmentLoader,
-            environment = environment,
-            mainLightNode = mainLightNode,
-            fillLightNode = fillLightNode,
             cameraNode = cameraNode,
-            cameraManipulator = null,
-            onGestureListener = null,
-            onTouchEvent = { ereignis, _ ->
-                bildtakt.wecken()
+            onTouchEvent = { ereignis ->
                 if (ereignis.actionMasked == MotionEvent.ACTION_DOWN && aktuelleGesten.value != null) {
-                    verkehr.aufsetzen(cameraNode.view?.kartenStrahl(Offset(ereignis.x, ereignis.y)))
+                    verkehr.aufsetzen(cameraNode.kartenStrahl(Offset(ereignis.x, ereignis.y)))
                 }
                 when (ereignis.actionMasked) {
                     MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE,
@@ -1102,10 +1042,8 @@ private fun SpielbrettSzene.Zeichnen() {
                 // Ein Surface-Resize kann nach dem SideEffect eintreffen. Alle
                 // anderen Ankeränderungen sind bereits bei der Komposition erfasst.
                 if (cameraNode.projektionNeu) {
-                    bildtakt.wecken()
                     projiziereKarten()
                 }
-                if (!bildtakt.bild(renderer, it, bewegteEffekte || verkehr.hatVerkehr)) return@SceneView
                 verkehr.bild(it)
                 if (ebenen != null && de.teutonstudio.zentralbank.BuildConfig.BUILD_TYPE != "release") {
                     Spielbrett3DInstrumentierung.beiKartenbild?.invoke(ebenen, modelle.anzahlAktiverVorkommen())
@@ -1116,7 +1054,6 @@ private fun SpielbrettSzene.Zeichnen() {
                     ?.let(ortUnterZeiger.value)
                 if (hoverBild.value != neuesHoverBild) hoverBild.value = neuesHoverBild
             },
-            autoCenterContent = false,
         ) {
             if (!betrachtungsStatus.istDraufsicht) SternenhimmelNode(
                 meshDaten = sternenMesh,
@@ -1158,18 +1095,11 @@ private fun SpielbrettSzene.Zeichnen() {
                 }
                 richtungsPositionen.forEach { (richtung, position) ->
                     key("himmelsrichtung", richtung) {
-                        ImageNode(
-                            bitmap = richtungsBitmaps.getValue(richtung),
-                            size = Size(x = richtungsGroesse, z = richtungsGroesse),
-                            normal = Direction(y = 1f),
-                            position = position.copy(
+                        if (!betrachtungsStatus.istDraufsicht) Kompasszeichen(
+                            richtung, richtungsGroesse, position.copy(
                                 y = WASSER_DREIECK_HOEHE + HIMMELSRICHTUNG_ABSTAND_ZUM_WASSER,
-                            ),
-                            rotation = Rotation(y = transformation.azimutGrad),
-                        ) {
-                            // Die Textur bleibt gebunden. Auf der Karte reichen die projizierten Richtungsmarken.
-                            SideEffect { parentNode.isVisible = !betrachtungsStatus.istDraufsicht }
-                        }
+                            ), transformation.azimutGrad,
+                        )
                     }
                 }
             }
@@ -1276,7 +1206,6 @@ private fun SpielbrettSzene.Zeichnen() {
                 Box(Modifier.matchParentSize().testTag("frachtwege"))
         }
         if (spielDarstellung && eingabeAktiv) KartenHoverEbene(hoverBild, Modifier.matchParentSize())
-        SpielbrettRendererOptionen(view, himmel.fensterlicht() > .02f, einfacheGrafik)
         if (wirtschaftsInhalt != null && eingabeAktiv) {
             if (ebenen == null || wirtschaftOffen) {
                 WirtschaftsKartenEbene(wirtschaftsInhalt, wirtschaftsAuswahl, overlayFreiraum,
@@ -1355,44 +1284,17 @@ private fun SpielbrettEbenen(modifier: Modifier, inhalt: @Composable BoxScope.()
 }
 
 @Composable
-internal fun SpielbrettRendererOptionen(view: View, lichtschein: Boolean, einfach: Boolean) {
-    // Nach SceneView anwenden, da dessen initiales Profil die Optionen überschreibt.
-    LaunchedEffect(view) {
-        view.setShadowingEnabled(!einfach)
-        if (einfach) view.multiSampleAntiAliasingOptions = view.multiSampleAntiAliasingOptions.apply { enabled = false }
-        view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
-    }
-    LaunchedEffect(view, lichtschein) {
-        view.bloomOptions = view.bloomOptions.apply {
-            enabled = lichtschein
-            strength = .38f
-            levels = 5
-            threshold = true
-        }
-    }
-}
-
-@Composable
 internal fun rememberGleisplan(geometrie: SpielbrettGeometrie, modell: Spielbrett3DModell): Gleisplan =
     remember(geometrie, modell.kantenObjekte, modell.eckObjekte, modell.auflagen, modell.weitereFrachtpfade) {
         geometrie.gleisplan(modell)
     }
 
-/** Gleiche GLB-Geometrie und feste Materialien dürfen in einem Draw-Aufruf zusammengefasst werden. */
 @Composable
-internal fun rememberSpielbrettEngine(instancing: Boolean = true) = rememberEngine(engineCreator = { egl ->
-    createEngine(egl).apply { isAutomaticInstancingEnabled = instancing }
-})
-
-
-private fun io.github.sceneview.loaders.MaterialLoader.doppelseitigesMaterial(
-    farbe: Color,
-    rauheit: Float,
-): MaterialInstance = createColorInstance(
-    color = farbe,
-    metallic = 0f,
-    roughness = rauheit,
-).apply {
-    // Das Farbmaterial unterstützt keine doppelseitige Beleuchtung, aber sichtbare Rückseiten.
-    setCullingMode(Material.CullingMode.NONE)
+internal fun rememberSpielbrettEngine(einfach: Boolean = false): Engine {
+    val engine = remember { Engine() }
+    SideEffect { engine.simple = einfach }
+    return engine
 }
+
+private fun MaterialLoader.doppelseitigesMaterial(farbe: Color, rauheit: Float) =
+    createColorInstance(farbe, metallic = 0f, roughness = rauheit)

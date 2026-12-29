@@ -1,14 +1,11 @@
 package de.teutonstudio.zentralbank.schnittstelle.ausgabe
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 import de.teutonstudio.zentralbank.spielbrett.*
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
 import kotlin.math.hypot
 
 /** Die Drehscheibe zeigt dieselben Tore und Kaianlagen wie die Karte mit den Ertragsringen. */

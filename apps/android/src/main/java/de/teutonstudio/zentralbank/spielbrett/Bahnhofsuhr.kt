@@ -1,13 +1,9 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
-import io.github.sceneview.math.Size
 
 /** Maße im lokalen GLB-Koordinatensystem. Die Zeiger drehen um ihre Basis,
  * mit einem kleinen Tiefenversatz vor der jeweiligen Zifferblattfläche. */
@@ -31,10 +27,10 @@ internal fun SceneScope.Bahnhofsuhr(
         Node(position = mitte, rotation = Rotation(y = drehung + seite * 90f), scale = Scale(faktor)) {
             CubeNode(size = Size(.005f, laenge, .007f), center = Position(y = laenge * .5f),
                 position = Position(x = flaeche + .010f), rotation = Rotation(x = -winkel.minuten),
-                materialInstance = tinte, apply = { isShadowCaster = false; isTouchable = false })
+                materialInstance = tinte, apply = { isShadowCaster = false })
             CubeNode(size = Size(.005f, laenge * .72f, .011f), center = Position(y = laenge * .36f),
                 position = Position(x = flaeche + .004f), rotation = Rotation(x = -winkel.stunden),
-                materialInstance = tinte, apply = { isShadowCaster = false; isTouchable = false })
+                materialInstance = tinte, apply = { isShadowCaster = false })
         }
     }
 }

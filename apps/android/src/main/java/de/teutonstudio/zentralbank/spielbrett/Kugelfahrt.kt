@@ -1,10 +1,10 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import de.teutonstudio.zentralbank.fachlogik.modell.*
-import io.github.sceneview.SceneScope
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin

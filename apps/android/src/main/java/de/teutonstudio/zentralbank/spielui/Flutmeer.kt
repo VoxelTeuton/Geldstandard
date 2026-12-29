@@ -1,15 +1,11 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.spielbrett.*
-import io.github.sceneview.SceneScope
-import io.github.sceneview.geometries.Geometry
-import io.github.sceneview.geometries.UvCoordinate
-import io.github.sceneview.math.Position
-import io.github.sceneview.node.GeometryNode
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
@@ -98,17 +94,12 @@ internal fun Spielkarte.flutmeer(raster: Ereignisraster, ufer: BrettPunkt, ziel:
 @Composable
 internal fun SceneScope.Flutwasser(meer: Flutmeer, uhr: Ereignisuhr) {
     val material=remember(materialLoader) {
-        materialLoader.createInstance(materialLoader.createMaterial("licht/flut.filamat"))
+        MaterialInstance(Shader.FLOOD)
     }
     val node=remember(engine,meer,material,uhr) {
-        val geometrie=Geometry.Builder().vertices(meer.ecken).indices(meer.indizes).build(engine)
-        GeometryNode(engine,geometrie,material).apply {
-            isShadowCaster=false
-            isShadowReceiver=false
-            isTouchable=false
-            collisionShape=null
-            setCulling(false) // Die Höhe des Kamms entsteht erst im Vertexshader.
-            onFrame={ nanos -> material.setParameter("bild",uhr.zeit(nanos,0f,4f)*30f) }
+        GeometryNode(Geometry.mesh(meer.ecken,meer.indizes),material).apply {
+            isShadowCaster = false
+            onFrame = { nanos -> material.value = uhr.zeit(nanos,0f,4f)*30f }
         }
     }
     NodeLifecycle(node,content=null)

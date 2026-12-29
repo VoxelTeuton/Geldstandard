@@ -1,67 +1,47 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.os.Message
-import android.view.WindowManager
-import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.filament.android.DisplayHelper
-import io.github.sceneview.createEglContext
-import io.github.sceneview.createEngine
-import io.github.sceneview.utils.destroy
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import de.teutonstudio.zentralbank.MainActivity
+import de.teutonstudio.zentralbank.grafik.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class DisplayLebenszyklusTest {
-    @Test
-    fun ausstehendeDisplayUpdatesNachSzenenabbauGreifenNichtAufRendererZu() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val fehler = AtomicReference<Throwable?>()
-        val callbacks = AtomicInteger()
-        // Der echte DisplayHelper stellt beim Attach ein Update in die Handler-Queue.
-        // Attach und Detach im selben UI-Aufruf erzwingen den sonst sporadischen Ablauf:
-        // der Callback kommt erst nach dem Abbau seines nativen Renderers an.
-        val handler = object : Handler(Looper.getMainLooper()) {
-            override fun dispatchMessage(msg: Message) {
-                try {
-                    super.dispatchMessage(msg)
-                } catch (ursache: Throwable) {
-                    fehler.compareAndSet(null, ursache)
-                } finally {
-                    callbacks.incrementAndGet()
-                }
-            }
-        }
-        instrumentation.runOnMainSync {
-            val context = instrumentation.targetContext
-            @Suppress("DEPRECATION")
-            val display = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
-            val egl = createEglContext()
-            val engine = createEngine(egl)
-            try {
-                repeat(32) {
-                    val renderer = engine.createRenderer()
-                    val helper = DisplayHelper(context, handler)
-                    try {
-                        helper.attach(renderer, display)
-                        assertSame(display, helper.display)
-                    } finally {
-                        helper.detach()
-                        helper.detach() // Auch wiederholter Surface-Abbau muss sicher bleiben.
-                        engine.destroyRenderer(renderer)
+    @Test fun ausstehendeDisplayUpdatesNachSzenenabbauGreifenNichtAufRendererZu() {
+        val generation = mutableIntStateOf(0)
+        val events = List(8) { CountDownLatch(1) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val g = generation.intValue
+                    key(g) {
+                        val engine = remember { Engine() }
+                        val camera = remember { CameraNode() }
+                        val loader = remember { ModelLoader(activity) }
+                        RustScene(Modifier.fillMaxSize(),engine,loader,camera,true,g%2 == 0,
+                            onFrame = { events[g].countDown() }) {
+                            CubeNode(Size(2f),MaterialInstance(Shader.LIT,Color.Red))
+                        }
                     }
-                    assertNull(helper.display)
                 }
-            } finally {
-                engine.destroy()
-                egl.destroy()
             }
+            events.forEachIndexed { index, event ->
+                scenario.onActivity { generation.intValue = index }
+                assertTrue(event.await(10,TimeUnit.SECONDS))
+                if (index == 3) {
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                }
+            }
+            scenario.onActivity { assertFalse(it.isFinishing) }
         }
-        instrumentation.waitForIdleSync()
-        assertTrue("Alle verzögerten Attach-Callbacks wurden ausgeführt", callbacks.get() >= 32)
-        fehler.get()?.let { throw AssertionError("Display-Update nach Renderer-Abbau", it) }
     }
 }

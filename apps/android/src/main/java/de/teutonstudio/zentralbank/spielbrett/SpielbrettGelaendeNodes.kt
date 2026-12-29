@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,15 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import com.google.android.filament.MaterialInstance
-import com.google.android.filament.VertexBuffer
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
-import io.github.sceneview.SceneScope
-import io.github.sceneview.geometries.Geometry
-import io.github.sceneview.geometries.UvCoordinate
-import io.github.sceneview.math.Direction
-import io.github.sceneview.math.Position
-import io.github.sceneview.node.GeometryNode
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -103,26 +96,7 @@ internal fun SceneScope.SternenhimmelNode(
     position: Position,
 ) {
     val node = remember(engine, meshDaten, materialInstance) {
-        val geometrie = Geometry.Builder()
-            .vertices(
-                meshDaten.ecken.map { ecke ->
-                    Geometry.Vertex(
-                        position = Position(
-                            x = ecke.position.x,
-                            y = ecke.position.y,
-                            z = ecke.position.z,
-                        ),
-                        normal = Direction(
-                            x = ecke.normale.x,
-                            y = ecke.normale.y,
-                            z = ecke.normale.z,
-                        ),
-                    )
-                },
-            )
-            .indices(meshDaten.indizes)
-            .build(engine)
-        GeometryNode(engine, geometrie, materialInstance)
+        LandschaftsPuffer(meshDaten).knoten(materialInstance).apply { isShadowCaster = false }
     }
     SideEffect { node.position = position }
     NodeLifecycle(node, content = null)
@@ -136,36 +110,7 @@ internal fun SceneScope.AbgeschraegtesGelaendeNode(
     schattenWerfen: Boolean = true,
 ) {
     val node = remember(engine, meshDaten, materialInstance, schattenWerfen) {
-        // SceneViews beleuchtetes Farbmaterial verlangt auch bei einfarbigen Flächen UV0.
-        val brauchtUv = VertexBuffer.VertexAttribute.UV0 in materialInstance.material.requiredAttributes
-        val geometrie = Geometry.Builder()
-            .vertices(
-                meshDaten.ecken.map { ecke ->
-                    Geometry.Vertex(
-                        uvCoordinate = if (brauchtUv) UvCoordinate(ecke.position.x, ecke.position.z) else null,
-                        position = Position(
-                            x = ecke.position.x,
-                            y = ecke.position.y,
-                            z = ecke.position.z,
-                        ),
-                        normal = Direction(
-                            x = ecke.normale.x,
-                            y = ecke.normale.y,
-                            z = ecke.normale.z,
-                        ),
-                    )
-                },
-            )
-            .indices(meshDaten.indizes)
-            .build(engine)
-        GeometryNode(
-            engine = engine,
-            geometry = geometrie,
-            materialInstance = materialInstance,
-        ).apply {
-            isShadowReceiver = true
-            isShadowCaster = schattenWerfen
-        }
+        LandschaftsPuffer(meshDaten).knoten(materialInstance).apply { isShadowCaster = schattenWerfen }
     }
     NodeLifecycle(node, content = null)
 }
@@ -179,7 +124,7 @@ internal class GebirgsPuffer(mesh: GebirgsMesh) {
 @SuppressLint("RestrictedApi")
 @Composable
 internal fun SceneScope.LandschaftsNode(daten: LandschaftsPuffer, material: MaterialInstance) {
-    val node = remember(engine, daten, material) { daten.knoten(engine, material) }
+    val node = remember(engine, daten, material) { daten.knoten(material) }
     NodeLifecycle(node, content = null)
 }
 

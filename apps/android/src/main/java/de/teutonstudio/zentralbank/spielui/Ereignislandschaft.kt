@@ -1,12 +1,11 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.kapitel.Bau
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.spielbrett.*
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
 
 internal class Ereignislandschaft(
     val boden: List<Pair<Color,GelaendeMeshDaten>>,

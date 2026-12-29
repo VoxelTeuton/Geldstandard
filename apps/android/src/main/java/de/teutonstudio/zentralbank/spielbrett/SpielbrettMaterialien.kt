@@ -1,13 +1,12 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.graphics.Color
-import com.google.android.filament.MaterialInstance
-import io.github.sceneview.loaders.MaterialLoader
 
 /** Ressourcen je Darstellungsparametern statt je Name, Infotext oder Modellrevision. */
 internal class SpielbrettMaterialien(private val loader: MaterialLoader) {
     private data class Oberflaeche(val farbe: Color, val metallisch: Float, val rauheit: Float)
-    val pfade by lazy { loader.createInstance(loader.createMaterial("licht/pfade.filamat")) }
+    val pfade by lazy { MaterialInstance(Shader.PATH) }
     private val farbige = mutableMapOf<Oberflaeche, MaterialInstance>()
     private val kerne = mutableMapOf<Color, MaterialInstance>()
 

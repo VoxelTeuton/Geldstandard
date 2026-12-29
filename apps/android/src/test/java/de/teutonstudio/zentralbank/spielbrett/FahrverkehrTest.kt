@@ -1,9 +1,9 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.kapitel.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
-import io.github.sceneview.math.Position
 import kotlin.math.*
 import kotlin.random.Random
 import org.junit.Assert.*

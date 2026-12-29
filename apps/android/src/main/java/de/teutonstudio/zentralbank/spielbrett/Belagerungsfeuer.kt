@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,10 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -68,7 +65,7 @@ internal fun SceneScope.Belagerungsfeuer(
         SphereNode(radius = 1f, stacks = 5, slices = 7, materialInstance = materialien.unbeleuchtet(farbe),
             position = Position(ort.x, hoehe, ort.z), rotation = Rotation(y = bahn.kurs),
             scale = Scale(r * streckung, r, r),
-            apply = { isShadowCaster = false; isTouchable = false })
+            apply = { isShadowCaster = false })
     }
     partikel(bahn.muendung, y, .085f * (1f - zeit / .13f), 1.65f, Color(0xFFFFB528))
     partikel(kugel, y, if (t < 1f) .036f else 0f, 2.2f, Color(0xFFFFF5C4))

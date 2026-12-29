@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -25,9 +26,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.planung.Laufgrenze
 import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
-import io.github.sceneview.*
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Scale
 import kotlin.math.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -154,23 +152,17 @@ private fun kugelszeneGeneration(): Int {
 
 @Composable
 internal fun SpielbrettSzene.Kugelbrett() {
-    val engine = rememberSpielbrettEngine(!einfacheGrafik)
+    val engine = rememberSpielbrettEngine(einfacheGrafik)
     val context = LocalContext.current
     val generation = kugelszeneGeneration()
-    val materialLoader = rememberMaterialLoader(engine)
+    val materialLoader = engine.materialLoader
     val material = remember(materialLoader) { SpielbrettMaterialien(materialLoader) }
-    val loader = remember(engine,context) { engine.createModelLoader(context) }
-    val modelle = remember(loader,materialLoader) { SpielbrettModelle(loader,materialLoader) }
-    DisposableEffect(engine,loader,modelle) {
-        onDispose {
-            modelle.vorAssetFreigabeAufraeumen()
-            engine.safeDestroyModelLoader(loader)
-        }
-    }
-    val umgebungLoader = rememberEnvironmentLoader(engine)
-    val umgebung = rememberEnvironment(umgebungLoader, isOpaque = false)
-    val licht = rememberMainLightNode(engine) { intensity = 14000f; isShadowCaster = false }
-    val fuellung = rememberFillLightNode(engine) { intensity = 4500f; isShadowCaster = false }
+    val loader = remember(engine,context) { ModelLoader(context) }
+    val modelle = remember(loader,materialLoader) { SpielbrettModelle(materialLoader) }
+
+
+    val licht = engine.main
+    val fuellung = engine.fill
     var groesse by remember { mutableStateOf(IntSize(1,1)) }
     val netz = modell.hexagon.kugelnetz
     val transformation = betrachtungsStatus.transformation
@@ -227,7 +219,8 @@ internal fun SpielbrettSzene.Kugelbrett() {
     val oben = blick.auf.position()
     val steuerkamera = SpielbrettKamera(position,fokus,oben,blick.maxZoom,null,kugel = blick)
     SideEffect {
-        umgebung.indirectLight?.intensity = 7500f
+        licht.intensity = 14000f
+        fuellung.intensity = 4500f
         drehung.zoomGrenze = blick.maxZoom
         licht.lightDirection = ((blick.fokus-blick.auge).normiert() - blick.auf*.55).normiert().position()
         fuellung.lightDirection = ((blick.fokus-blick.auge).normiert() + blick.auf*.9).normiert().position()
@@ -282,39 +275,31 @@ internal fun SpielbrettSzene.Kugelbrett() {
         // Kamera und Renderfläche gemeinsam neu binden. Blick, Landschaftspuffer und
         // geladene Modelle bleiben erhalten, ebenso die Auswahl in der Kartenleiste.
         key(generation) {
-            val view = rememberView(engine)
-            val renderer = rememberRenderer(engine)
-            val bildtakt = remember(renderer) { SpielbrettBildtakt() }
             val kamera = rememberSpielbrettKameraKnoten(engine)
             SideEffect {
-                bildtakt.wecken()
                 kamera.far = blick.fern
                 kamera.near = blick.nah
                 kamera.position = position
-                kamera.lookAt(targetWorldPosition = fokus, upDirection = oben, smooth = false)
+                kamera.lookAt(targetWorldPosition = fokus, upDirection = oben)
             }
-            SceneView(
+            RustScene(
                 modifier = Modifier.matchParentSize().onSizeChanged { groesse = it }.semantics {
                     contentDescription = "Drehbarer Kugelglobus mit ${netz.anzahl} Dreiecken"
                 },
-                surfaceType = SurfaceType.TextureSurface,
-                renderer = renderer,
+                texture = true,
+                continuous = true,
+                moving = { bewegteModelle || verkehr.hatVerkehr },
                 isRendering = spielebeneSichtbar() && vorschauAktiv?.value != false,
-                isOpaque = false,
+
                 // Nachgeladene Gebirge dürfen den Weltursprung nicht verschieben.
-                autoCenterContent = false,
-                engine = engine, view = view, materialLoader = materialLoader, modelLoader = loader,
-                environmentLoader = umgebungLoader, environment = umgebung,
-                cameraNode = kamera, mainLightNode = licht, fillLightNode = fuellung,
-                cameraManipulator = null, onGestureListener = null,
+                engine = engine, modelLoader = loader,
+                cameraNode = kamera,
                 onFrame = {
-                    if (!bildtakt.bild(renderer, it, bewegteModelle || verkehr.hatVerkehr)) return@SceneView
                     verkehr.bild(it)
                     wasser.aktualisieren(if (de.teutonstudio.zentralbank.BuildConfig.DEBUG)
                         Spielbrett3DInstrumentierung.festeWasserzeitNanos ?: it else it)
                 },
-                onTouchEvent = { event, _ ->
-                    bildtakt.wecken()
+                onTouchEvent = { event ->
                     if (event.actionMasked == MotionEvent.ACTION_DOWN && szene.eingabeAktiv) {
                         val k = requireNotNull(aktuell.kugel)
                         verkehr.aufsetzen(KartenHoverStrahl(k.auge.vektor(), k.strahl(Offset(event.x,event.y)).vektor()))
@@ -343,12 +328,11 @@ internal fun SpielbrettSzene.Kugelbrett() {
                 Kugelverkehr(fahrten, bahnen, verkehr, modelle, material, modell.bahnfracht)
                 if (pfade.anzahl>0 || fahrmarkierung != null) {
                     val farbe = material.pfade
-                    SideEffect { farbe.setParameter("dichte", dichte) }
+                    SideEffect { farbe.value = dichte }
                     PfadNode(pfade,farbe)
                     if (fahrmarkierung != null) PfadNode(fahrmarkierung,farbe)
                 }
             }
-            SpielbrettRendererOptionen(view,false,einfacheGrafik)
         }
         if (pfade.hatFront) Box(Modifier.matchParentSize().semantics {
             contentDescription = "Frontlinie zwischen den Einflussgebieten"

@@ -1,51 +1,30 @@
 package de.teutonstudio.zentralbank.spielbrett
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import de.teutonstudio.zentralbank.grafik.*
+import org.junit.Assert.*
 import org.junit.Test
 
 class SpielbrettBildtaktTest {
-    @Test fun ruheUndVerkehrVerwendenGleichmaessigeDisplayintervalle() {
-        for ((hz, ruhe, verkehr) in listOf(
-            Triple(60, 30, 60), Triple(90, 30, 90), Triple(120, 30, 60), Triple(144, 36, 72),
-        )) {
-            for (bewegt in listOf(false, true)) {
-                val takt = SpielbrettBildtakt()
-                val bilder = (0 until 3 * hz).filter { i ->
-                    takt.zeichnen(i * 1_000_000_000L / hz, hz - .01f, bewegt)
+    @Test fun gleichmaessigeDisplayintervalleUndGrenzen() {
+        for (hz in listOf(60,90,120,144)) {
+            for ((profil,grenzen) in listOf(
+                PowerProfile.POWERED to listOf(30,60,60),
+                PowerProfile.MOBILE to listOf(15,30,60),
+                PowerProfile.SAVER to listOf(10,20,30),
+            )) {
+                grenzen.forEachIndexed { i,ziel ->
+                    val ms = frameIntervalMs(profil,hz-.01f,i==2,i==1)
+                    val perioden = (hz+ziel-1)/ziel
+                    assertEquals(perioden * 1000L / hz, ms)
                 }
-                assertEquals(hz, bilder.count { it < hz })
-                val nachRuhe = bilder.filter { it >= 2 * hz }
-                val ziel = if (bewegt) verkehr else ruhe
-                assertEquals(ziel, nachRuhe.size)
-                assertTrue(nachRuhe.zipWithNext().all { (a, b) -> b - a == hz / ziel })
             }
         }
     }
 
-    @Test fun eingabeUndWiederaufnahmeGebenSchonDasNaechsteBildFrei() {
-        val takt = SpielbrettBildtakt()
-        fun bild(ms: Long) = takt.zeichnen(ms * 1_000_000L, 120f, false)
-        for (ms in 0L..1600L step 40L) assertTrue(bild(ms))
-        assertFalse(bild(1608))
-        takt.wecken()
-        assertTrue(bild(1616))
-        assertTrue(bild(1624))
-        for (ms in 1664L..3264L step 40L) assertTrue(bild(ms))
-        assertFalse(bild(3272))
-        assertTrue(bild(8000))
-        assertTrue(bild(8008))
-    }
-
-    @Test fun langsameBilderUndWechselDerBildwiederholrateErzeugenKeineWarteschlange() {
-        val takt = SpielbrettBildtakt()
-        fun bild(ms: Long, hz: Float) = takt.zeichnen(ms * 1_000_000L, hz, false)
-        for (ms in 0L..2000L step 50L) assertTrue(bild(ms, 120f))
-        assertFalse(bild(2008, 120f))
-        assertTrue(bild(2033, 60f))
-        assertTrue(bild(2083, 20f))
-        assertTrue(bild(2100, 0f))
-        assertTrue(bild(2117, Float.NaN))
+    @Test fun fehlerhafteBildwiederholrateFaelltAuf60HzZurueck() {
+        for (hz in listOf(0f,Float.NaN,Float.POSITIVE_INFINITY)) {
+            assertEquals(66L,frameIntervalMs(PowerProfile.MOBILE,hz,false,false))
+            assertEquals(16L,frameIntervalMs(PowerProfile.MOBILE,hz,true,false))
+        }
     }
 }

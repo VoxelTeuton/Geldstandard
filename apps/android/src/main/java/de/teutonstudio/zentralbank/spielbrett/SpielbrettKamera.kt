@@ -1,22 +1,18 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.view.MotionEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
-import com.google.android.filament.Engine
-import io.github.sceneview.math.Direction
-import io.github.sceneview.math.Position
-import io.github.sceneview.node.CameraNode
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
@@ -40,7 +36,7 @@ internal fun IntSize.kurzeSeite() = min(width, height).coerceAtLeast(1)
 internal fun brennweiteMm(seitenverhaeltnis: Double, nutzbarerAnteil: Double): Double =
     BRENNWEITE_MM * min(1.0, seitenverhaeltnis) * nutzbarerAnteil
 
-internal class SpielbrettKameraKnoten(engine: Engine) : CameraNode(engine) {
+internal class SpielbrettKameraKnoten : CameraNode() {
     var projektionNeu = true
 
     var nutzbarerAnteil = 1.0
@@ -62,8 +58,7 @@ internal class SpielbrettKameraKnoten(engine: Engine) : CameraNode(engine) {
 
 @Composable
 internal fun rememberSpielbrettKameraKnoten(engine: Engine): SpielbrettKameraKnoten {
-    val kamera = remember(engine) { SpielbrettKameraKnoten(engine) }
-    DisposableEffect(kamera) { onDispose { kamera.destroy() } }
+    val kamera = remember(engine) { SpielbrettKameraKnoten() }
     return kamera
 }
 

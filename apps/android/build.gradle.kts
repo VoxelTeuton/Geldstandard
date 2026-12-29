@@ -82,10 +82,7 @@ dependencies {
     implementation(project(":adapters:protocol-json"))
     implementation(project(":adapters:network-game"))
     implementation(libs.material)
-    implementation(libs.sceneview)
-    implementation(libs.filament.android)
-    implementation(libs.filament.gltfio)
-    implementation(libs.filament.utils)
+    implementation("dev.romainguy:kotlin-math-jvm:1.8.0")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.activity.compose)
@@ -131,7 +128,20 @@ val spielbrettAssets = tasks.register<SpielbrettAssetsTask>("spielbrettAssets") 
     ausgabe.set(layout.buildDirectory.dir("generated/spielbrettAssets"))
     into(ausgabe)
 }
+abstract class RustEngineTask : Exec() {
+    @get:OutputDirectory abstract val jniLibs: DirectoryProperty
+}
+
+val rustEngine = tasks.register<RustEngineTask>("rustEngine") {
+    workingDir(rootProject.file("engine"))
+    inputs.files(fileTree(workingDir) { include("src/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml") })
+    inputs.property("ndk", providers.environmentVariable("ANDROID_NDK_HOME").orElse("sdk"))
+    jniLibs.set(layout.buildDirectory.dir("generated/rustJni"))
+    commandLine("cargo", "ndk", "--platform", "33", "-t", "arm64-v8a", "-t", "x86_64",
+        "-o", jniLibs.get().asFile.absolutePath, "build", "--release", "--locked")
+}
 androidComponents.onVariants { variant ->
+    checkNotNull(variant.sources.jniLibs).addGeneratedSourceDirectory(rustEngine) { it.jniLibs }
     checkNotNull(variant.sources.assets) { "Android-Assets fehlen für ${variant.name}" }
         .addGeneratedSourceDirectory(spielbrettAssets) { it.ausgabe }
 }

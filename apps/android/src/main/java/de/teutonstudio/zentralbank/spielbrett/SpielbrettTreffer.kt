@@ -1,20 +1,18 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.geometry.Offset
-import com.google.android.filament.View
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
 import de.teutonstudio.zentralbank.fachlogik.modell.ecken
-import io.github.sceneview.math.Position
-import io.github.sceneview.utils.screenToRay
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-internal fun View.kartenStrahl(pixel: Offset): KartenHoverStrahl? =
+internal fun CameraNode.kartenStrahl(pixel: Offset): KartenHoverStrahl? =
     screenToRay(pixel.x, pixel.y)?.let {
         KartenHoverStrahl(
             GelaendeMeshVektor(it.origin.x, it.origin.y, it.origin.z),

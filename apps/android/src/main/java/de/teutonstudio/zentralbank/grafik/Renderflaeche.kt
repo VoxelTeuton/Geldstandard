@@ -1,0 +1,284 @@
+package de.teutonstudio.zentralbank.grafik
+
+import android.annotation.SuppressLint
+import android.content.*
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14.*
+import android.os.*
+import android.util.Log
+import android.view.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.concurrent.CountDownLatch
+import kotlin.math.*
+
+/** Only this thread touches the EGL window or native renderer. */
+private class Window(surface: Surface) {
+    private val display = eglGetDisplay(EGL_DEFAULT_DISPLAY)
+    private val config = arrayOfNulls<android.opengl.EGLConfig>(1)
+    private val context: android.opengl.EGLContext
+    private val window: android.opengl.EGLSurface
+    init {
+        check(eglInitialize(display, null, 0, null, 0))
+        val format = intArrayOf(EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,0x40,
+            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE)
+        check(eglChooseConfig(display,format,0,config,0,1,IntArray(1),0) && config[0]!=null)
+        context = eglCreateContext(display,config[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE),0)
+        check(context != EGL_NO_CONTEXT)
+        window = eglCreateWindowSurface(display,config[0],surface,intArrayOf(EGL_NONE),0)
+        check(window != EGL_NO_SURFACE && eglMakeCurrent(display,window,window,context))
+        Rust3D.open()
+    }
+    fun swap() = eglSwapBuffers(display,window)
+    fun close() {
+        Rust3D.close()
+        eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+        eglDestroySurface(display,window)
+        eglDestroyContext(display,context)
+        eglReleaseThread()
+        eglTerminate(display)
+    }
+}
+
+internal enum class PowerProfile { POWERED, MOBILE, SAVER }
+
+/** Target rates are rounded down to whole display periods, including 90 and 120 Hz. */
+internal fun frameIntervalMs(profile: PowerProfile, hz: Float, input: Boolean, motion: Boolean): Long {
+    val rate = when (profile) {
+        PowerProfile.POWERED -> if (input || motion) 60 else 30
+        PowerProfile.MOBILE -> if (input) 60 else if (motion) 30 else 15
+        PowerProfile.SAVER -> if (input) 30 else if (motion) 20 else 10
+    }
+    val display = if (hz.isFinite() && hz in 20f..360f) hz.roundToInt() else 60
+    return (ceil(display.toDouble()/rate).toLong() * 1000 / display).coerceAtLeast(1)
+}
+
+/** A single packet is in flight. Static scenes do not post another callback.
+ * A slow GPU can drop a frame but cannot grow the queue. */
+private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreographer.FrameCallback {
+    private val choreographer = Choreographer.getInstance()
+    private val ui = Handler(Looper.getMainLooper())
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var window: Window? = null
+    private var generation = 0
+    private var packet = Packet()
+    private var running = false
+    private var scheduled = false
+    private var dirty = true
+    private var initial = 2
+    private var lastTouch = 0L
+    private var lastFrame = 0L
+    private var profile = PowerProfile.MOBILE
+    private var displayHz = 60f
+    var continuous = false
+    var moving: () -> Boolean = { false }
+    var tick: (Long) -> Unit = {}
+    var touch: ((MotionEvent) -> Boolean)? = null
+    var active = false
+    var resumed = false
+
+    fun attach(surface: Surface, view: View, width: Int, height: Int) {
+        detach()
+        val worker = HandlerThread("Brett3D").apply { start() }
+        thread = worker
+        handler = Handler(worker.looper).apply { post { window = Window(surface) } }
+        engine.restore()
+        initial = 2
+        resize(view,width,height)
+    }
+    fun resize(view: View, width: Int, height: Int) {
+        displayHz = view.display?.refreshRate ?: 60f
+        camera.viewport = IntSize(width,height)
+        wake()
+    }
+    fun detach() {
+        stopScheduling()
+        generation++
+        val h = handler ?: return
+        handler = null
+        val done = CountDownLatch(1)
+        h.post {
+            try { window?.close(); window = null } finally { done.countDown() }
+        }
+        thread?.quitSafely()
+        thread = null
+        // SurfaceHolder requires that no drawing can occur after surfaceDestroyed.
+        done.await()
+        running = false
+        packet = Packet()
+    }
+    fun power(context: Context) {
+        val charging = context.getSystemService(BatteryManager::class.java).isCharging
+        val pm = context.getSystemService(PowerManager::class.java)
+        profile = when {
+            pm.isPowerSaveMode || pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> PowerProfile.SAVER
+            charging -> PowerProfile.POWERED
+            else -> PowerProfile.MOBILE
+        }
+        wake()
+    }
+    fun input(e: MotionEvent): Boolean {
+        lastTouch = SystemClock.uptimeMillis()
+        stopScheduling()
+        wake()
+        return touch?.invoke(e) ?: false
+    }
+    fun wake() {
+        dirty = true
+        schedule()
+    }
+    private fun stopScheduling() {
+        if (scheduled) choreographer.removeFrameCallback(this)
+        scheduled = false
+    }
+    private fun schedule() {
+        if (handler == null || !active || !resumed || camera.viewport.width <= 0 || camera.viewport.height <= 0) {
+            stopScheduling()
+            return
+        }
+        if (scheduled || running || !(dirty || initial > 0 || continuous || engine.animated.isNotEmpty())) return
+        val now = SystemClock.uptimeMillis()
+        val delay = frameIntervalMs(profile,displayHz,now-lastTouch < 350,moving() || engine.animated.isNotEmpty())
+        val wait = if (initial > 0 || lastTouch >= lastFrame) 0 else
+            (lastFrame + delay - now - (800 / displayHz).toLong()).coerceAtLeast(0)
+        scheduled = true
+        choreographer.postFrameCallbackDelayed(this,wait)
+    }
+    override fun doFrame(nanos: Long) {
+        scheduled = false
+        val worker = handler ?: return
+        if (!active || !resumed || running) return
+        running = true
+        dirty = false
+        lastFrame = nanos/1_000_000L
+        if (initial > 0) initial--
+        tick(nanos)
+        val frame = packet
+        engine.prepare(nanos,frame)
+        val a = frame.args
+        camera.matrices.copyInto(a, endIndex = 16)
+        fun vec(i: Int,p: Position) { a[i]=p.x; a[i+1]=p.y; a[i+2]=p.z }
+        fun light(i: Int,l: Light) {
+            val d = l.lightDirection
+            val norm = -1f / sqrt(d.x*d.x+d.y*d.y+d.z*d.z).coerceAtLeast(.001f)
+            a[i] = d.x*norm
+            a[i+1] = d.y*norm
+            a[i+2] = d.z*norm
+            a[i+3] = l.intensity / 16000f
+        }
+        vec(16,camera.position)
+        a[19] = (nanos % 86_400_000_000_000L) / 1e9f
+        a[20] = camera.viewport.width.toFloat()
+        a[21] = camera.viewport.height.toFloat()
+        val sky = engine.sky
+        a[24]=sky.red; a[25]=sky.green; a[26]=sky.blue; a[27]=sky.alpha
+        light(28,engine.main)
+        light(32,engine.fill)
+        val color=engine.main.color
+        a[36]=color.red; a[37]=color.green; a[38]=color.blue
+        a[39]=if (engine.shadows && !engine.simple && profile==PowerProfile.POWERED) 1f else 0f
+        a[40]=engine.phase; a[41]=engine.night; a[42]=engine.darkness
+        a[43]=.09f+engine.ambient/24500f
+        vec(44,camera.target)
+        val delta=Position(camera.position.x-camera.target.x, camera.position.y-camera.target.y, camera.position.z-camera.target.z)
+        a[47]=sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)
+        val version = generation
+        worker.post {
+            val w = window ?: return@post
+            frame.render()
+            val ok = w.swap()
+            ui.post {
+                if (version == generation) {
+                    running = false
+                    if (ok) schedule() else Log.w("Brett3D","EGL surface lost")
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+internal fun RustScene(
+    modifier: Modifier, engine: Engine, modelLoader: ModelLoader,
+    cameraNode: CameraNode, isRendering: Boolean, texture: Boolean,
+    opaque: Boolean = false, continuous: Boolean = false, moving: () -> Boolean = { false },
+    onTouchEvent: ((MotionEvent) -> Boolean)? = null, onFrame: (Long) -> Unit = {},
+    content: @Composable SceneScope.() -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val loop = remember(engine,cameraNode) { FrameLoop(engine,cameraNode) }
+    DisposableEffect(loop, lifecycle, context) {
+        engine.wake = loop::wake
+        val state = LifecycleEventObserver { _, _ ->
+            loop.resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            loop.wake()
+        }
+        lifecycle.addObserver(state)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = loop.power(c)
+        }
+        context.registerReceiver(receiver, IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, Context.RECEIVER_NOT_EXPORTED)
+        val pm = context.getSystemService(PowerManager::class.java)
+        val thermal = PowerManager.OnThermalStatusChangedListener { loop.power(context) }
+        pm.addThermalStatusListener(thermal)
+        loop.power(context)
+        onDispose {
+            lifecycle.removeObserver(state)
+            context.unregisterReceiver(receiver)
+            pm.removeThermalStatusListener(thermal)
+            engine.wake = null
+            loop.active = false
+            loop.detach()
+        }
+    }
+    SideEffect {
+        loop.active = isRendering
+        loop.continuous = continuous
+        loop.tick = onFrame
+        loop.moving = moving
+        loop.touch = onTouchEvent
+        loop.wake()
+    }
+    key(loop,texture) {
+        AndroidView(modifier = modifier, factory = { ctx ->
+            val view = if (texture) TextureView(ctx).apply {
+                isOpaque = opaque
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var window: Surface? = null
+                    override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
+                        window = Surface(t).also { loop.attach(it,this@apply,w,h) }
+                    }
+                    override fun onSurfaceTextureSizeChanged(t: SurfaceTexture,w: Int,h: Int) = loop.resize(this@apply,w,h)
+                    override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean {
+                        loop.detach()
+                        window?.release()
+                        window = null
+                        return true
+                    }
+                    override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
+                }
+            } else SurfaceView(ctx).apply {
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(h: SurfaceHolder) = loop.attach(h.surface,this@apply,width,height)
+                    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, height: Int) = loop.resize(this@apply,w,height)
+                    override fun surfaceDestroyed(h: SurfaceHolder) = loop.detach()
+                })
+            }
+            view.setOnTouchListener { _, event -> loop.input(event) }
+            view
+        })
+    }
+    remember(engine,modelLoader) { SceneScope(engine,modelLoader) }.content()
+}

@@ -1,13 +1,10 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.Kugelpunkt
 import dev.romainguy.kotlin.math.Mat4
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
 import kotlin.math.atan2
 
 internal class Fahrweg(val punkte: List<Position>, val seewegId: String? = null) {

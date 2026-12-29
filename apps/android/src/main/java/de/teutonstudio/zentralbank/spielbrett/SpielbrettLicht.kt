@@ -1,53 +1,26 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import com.google.android.filament.LightManager
-import com.google.android.filament.MaterialInstance
 import de.teutonstudio.zentralbank.BuildConfig
-import io.github.sceneview.SceneScope
-import io.github.sceneview.geometries.Geometry
-import io.github.sceneview.geometries.UvCoordinate
-import io.github.sceneview.loaders.MaterialLoader
-import io.github.sceneview.math.Direction
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.node.GeometryNode
 import kotlin.math.PI
 import kotlin.math.sqrt
 
 /** Meer, Binnengewässer und Brandung teilen dieselbe, von der Spieluhr unabhängige Phase. */
-internal class WasserAnimation(loader: MaterialLoader, kugel: Boolean = false) {
-    private val material = loader.createMaterial("licht/wasser.filamat")
-    val meer = if (kugel) {
-        loader.createInstance(loader.createMaterial("licht/kugelmeer.filamat"))
-    } else {
-        loader.createInstance(material).apply {
-            setParameter("binnen", 0f)
-            setParameter("kugel", 0f)
-        }
-    }
-    val binnen = loader.createInstance(material).apply { setParameter("binnen", 1f) }
-    val brandung = loader.createInstance(loader.createMaterial("licht/brandung.filamat"))
-
-    init {
-        for (instanz in listOf(binnen, brandung)) instanz.setParameter("kugel", if (kugel) 1f else 0f)
-    }
+internal class WasserAnimation(private val loader: MaterialLoader, kugel: Boolean = false) {
+    private val rund = if (kugel) 1f else 0f
+    val meer = MaterialInstance(if (kugel) Shader.OCEAN else Shader.WATER)
+    val binnen = MaterialInstance(Shader.WATER, metallic = 1f, mode = rund)
+    val brandung = MaterialInstance(Shader.FOAM, mode = rund)
 
     fun aktualisieren(nanos: Long) {
-        val phase = (nanos % 48_000_000_000L * (2 * PI / 48_000_000_000L)).toFloat()
-        meer.setParameter("phase", phase)
-        binnen.setParameter("phase", phase)
-        brandung.setParameter("phase", phase)
+        loader.engine.phase = (nanos % 48_000_000_000L * (2 * PI / 48_000_000_000L)).toFloat()
     }
 
-    fun beleuchten(nacht: Float) {
-        meer.setParameter("nacht", nacht)
-        binnen.setParameter("nacht", nacht)
-        brandung.setParameter("nacht", nacht)
-    }
+    fun beleuchten(nacht: Float) { loader.engine.night = nacht }
 }
 
 @SuppressLint("RestrictedApi")
@@ -65,12 +38,9 @@ internal fun SceneScope.Brandung(kueste: Kueste, material: MaterialInstance,
                     uvCoordinate = UvCoordinate(1f, fels)))
             }
         }
-        val geometrie = Geometry.Builder().vertices(ecken).indices(kueste.indizes).build(engine)
-        GeometryNode(engine, geometrie, material).apply {
+        val geometrie = Geometry.mesh(ecken, kueste.indizes)
+        GeometryNode(geometrie, material).apply {
             isShadowCaster = false
-            isShadowReceiver = false
-            isTouchable = false
-            collisionShape = null
         }
     }
     SideEffect {
@@ -87,50 +57,14 @@ internal fun HimmelsDarstellung.fensterlicht(): Float {
 
 /** Eine gemeinsame Palette für alle Gebäude, unabhängig von der Spielerfarbe. */
 internal class Gebaeudelicht(private val loader: MaterialLoader) {
-    private val glas by lazy { loader.createMaterial("licht/fenster.filamat") }
-    private val fenster = mutableMapOf<String, MaterialInstance>()
-    private var dunkelheit = 0f
-    private var strahl: MaterialInstance? = null
-
-    fun material(original: MaterialInstance): MaterialInstance {
-        val name = original.name
-        if (name !in glasnamen) return original
-        return fenster.getOrPut(name) {
-            loader.createInstance(glas).apply {
-                when (name) {
-                    "Licht" -> setParameter("glasfarbe", 1f, .77f, .23f)
-                    "Bank_Glas" -> setParameter("glasfarbe", .025f, .24f, .24f)
-                    "Glas" -> setParameter("glasfarbe", .065f, .25f, .32f)
-                    else -> setParameter("glasfarbe", .055f, .075f, .08f)
-                }
-                setParameter("leuchtfeuer", if (name == "Licht") 1f else 0f)
-                setParameter("dunkelheit", dunkelheit)
-            }
-        }
-    }
-
-    fun kegel() = strahl ?: loader.createInstance(loader.createMaterial("licht/lichtkegel.filamat")).also {
-        strahl = it
-        it.setParameter("helligkeit", .12f + .82f * dunkelheit)
-    }
-
-    fun aktualisieren(himmel: HimmelsDarstellung) {
-        val neu = himmel.fensterlicht()
-        if (dunkelheit == neu) return
-        dunkelheit = neu
-        fenster.values.forEach { it.setParameter("dunkelheit", neu) }
-        strahl?.setParameter("helligkeit", .12f + .82f * neu)
-    }
-
-    private companion object {
-        val glasnamen = setOf("Glas", "Bank_Glas", "Fenster", "Licht")
-    }
+    private val strahl = MaterialInstance(Shader.BEAM)
+    fun kegel() = strahl
+    fun aktualisieren(himmel: HimmelsDarstellung) { loader.engine.darkness = himmel.fensterlicht() }
 }
 
 // Vorderfläche und optische Achse der Laterne in dampflok.glb.
 internal const val LOKLICHT_FRONT = .227f
 internal const val LOKLICHT_HOEHE = .128f
-private const val STRAHL_KANAL = 1
 internal const val HAFENLICHT_GLASHOEHE = .5945f
 internal const val HAFENLICHT_GEFAELLE = .25f
 internal const val HAFENLICHT_AUSSENWINKEL = .19f
@@ -174,16 +108,9 @@ private fun SceneScope.Lichtkegel(
                     uvCoordinate = UvCoordinate(u, .5f + radius)))
             }
         }
-        val geometrie = Geometry.Builder().vertices(ecken)
-            .indices(listOf(0, 1, 2, 1, 3, 2)).build(engine)
-        GeometryNode(engine, geometrie, licht.kegel()).apply {
+        val geometrie = Geometry.mesh(ecken, listOf(0, 1, 2, 1, 3, 2))
+        GeometryNode(geometrie, licht.kegel()).apply {
             isShadowCaster = false
-            isShadowReceiver = true
-            // Sonne, Mond und Fenster dürfen den Strahl im Schatten nicht aufhellen.
-            setLightChannel(0, false)
-            setLightChannel(STRAHL_KANAL, true)
-            isTouchable = false
-            collisionShape = null
             if (!lok) {
                 val versatz = (ort.x * 47f + ort.z * 83f) % 360f
                 onFrame = { nanos ->
@@ -198,22 +125,8 @@ private fun SceneScope.Lichtkegel(
         if (kurs != null) kegel.rotation = kurs
     }
     NodeLifecycle(kegel) {
-        LightNode(
-            type = LightManager.Type.SPOT,
-            // Die Laterne darf den eigenen Strahl nicht abschatten.
-            position = Position(vorsprung, -HAFENLICHT_GEFAELLE * vorsprung, 0f),
-            direction = richtung,
-            intensity = staerke,
-            apply = {
-                // Kanal 0 beleuchtet weiterhin das Brett, der zweite Kanal den Lichtkegel.
-                lightChannel(STRAHL_KANAL, true)
-                color(1f, .75f, .38f)
-                spotLightCone(.075f, HAFENLICHT_AUSSENWINKEL)
-                falloff(if (lok) 1.45f else 4.8f)
-                castShadows(true)
-                shadowOptions(LightManager.ShadowOptions().apply { mapSize = if (lok) 128 else 256 })
-            },
-        )
+        Spotlight(Position(vorsprung, -HAFENLICHT_GEFAELLE * vorsprung, 0f),
+            range = if (lok) 1.45f else 4.8f, intensity = staerke / 900f)
     }
 }
 

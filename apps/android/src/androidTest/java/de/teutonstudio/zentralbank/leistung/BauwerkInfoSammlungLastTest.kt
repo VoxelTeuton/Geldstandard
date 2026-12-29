@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.leistung
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -12,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBOracleRechnerTheme
 import de.teutonstudio.zentralbank.spielbrett.*
-import io.github.sceneview.math.Position
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test

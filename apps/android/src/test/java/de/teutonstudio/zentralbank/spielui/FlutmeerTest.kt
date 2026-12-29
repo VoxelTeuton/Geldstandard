@@ -64,6 +64,6 @@ class FlutmeerTest {
         assertTrue(knoten.isNotEmpty() && knoten.all {
             it.jsonObject.getValue("name").jsonPrimitive.content.startsWith("Kammgischt")
         })
-        assertTrue(File("src/main/assets/licht/flut.filamat").length()>0)
+        assertTrue(File("../../engine/src/shaders/flut.frag").length()>0)
     }
 }

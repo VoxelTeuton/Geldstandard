@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -27,11 +28,6 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ModellSzene
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.Spieltext
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 import de.teutonstudio.zentralbank.spielbrett.*
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
-import io.github.sceneview.math.Size
 import kotlin.math.*
 
 @Composable

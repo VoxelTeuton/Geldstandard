@@ -1,9 +1,9 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.Gold
-import io.github.sceneview.math.Position
 
 /** Die Enden liegen auf den gleichen Weltkoordinaten wie die Randvertices im Geländepuffer.
  * Der Pfadshader übernimmt die Projektion im selben Frame wie die Landschaft. */

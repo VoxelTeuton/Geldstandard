@@ -1,16 +1,12 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import com.google.android.filament.View
 import dev.romainguy.kotlin.math.Float4
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Transform
-import io.github.sceneview.utils.cullingProjectionTransform
-import io.github.sceneview.utils.viewTransform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,12 +42,11 @@ internal data class PfadBlick(val matrix: Transform, val breite: Int, val hoehe:
     }
 }
 
-internal fun View.pfadBlick(): PfadBlick? {
+internal fun CameraNode.pfadBlick(): PfadBlick? {
     val ausschnitt = viewport
     if (ausschnitt.width <= 0 || ausschnitt.height <= 0) return null
-    val kamera = camera ?: return null
-    return PfadBlick(kamera.cullingProjectionTransform * kamera.viewTransform,
-        ausschnitt.width, ausschnitt.height, kamera.near)
+    return PfadBlick(matrix,
+        ausschnitt.width, ausschnitt.height, near)
 }
 
 internal fun Militaerkarte.pfadnetz(): Pfadnetz {

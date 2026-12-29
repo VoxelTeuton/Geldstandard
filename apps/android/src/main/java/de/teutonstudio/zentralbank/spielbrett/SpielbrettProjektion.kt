@@ -1,27 +1,19 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
-import com.google.android.filament.View
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
-import io.github.sceneview.math.Position
-import io.github.sceneview.node.CameraNode
-import io.github.sceneview.utils.worldToScreen
 
 /** Verwendet die aktuelle Kameraposition, auch während einer Geste. */
-internal class SpielbrettBlick(private val view: View, private val kamera: CameraNode) {
-    fun pixel(position: Position): Offset? {
-        if (-kamera.getLocalPosition(position).z <= kamera.near) return null
-        return bildpunkt(position)
-    }
-
-    fun bildpunkt(position: Position): Offset? =
-        view.worldToScreen(position)?.let { Offset(it.x, it.y) }
+internal class SpielbrettBlick(private val kamera: CameraNode) {
+    fun pixel(position: Position): Offset? = kamera.worldToScreen(position)
+    fun bildpunkt(position: Position): Offset? = kamera.worldToScreen(position)
 
     fun projiziereAnzeigen(
         geometrie: SpielbrettGeometrie,
@@ -113,7 +105,7 @@ internal fun SpielbrettProjektionen.debugProjektionen(
     DisposableEffect(cameraNode, geometrie, wirtschaftsGebaeude, bauwerkHoverZiele) {
         val projektion: (KartenFeld) -> Offset? = { feld ->
             val punkt = geometrie.dreieck(feld.zu3DPosition()).mittelpunkt
-            cameraNode.view?.worldToScreen(Position(punkt.x, OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE, punkt.z))
+            cameraNode.worldToScreen(Position(punkt.x, OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE, punkt.z))
                 ?.let { Offset(it.x, it.y) }
         }
         val wirtschaftsProjektion: (KartenOrt) -> Offset? = { anzeigen.value[it]?.mitte }
@@ -122,7 +114,7 @@ internal fun SpielbrettProjektionen.debugProjektionen(
                 it.typ.form==SpielObjektForm.PANZER && it.kartenOrt()==ort
             }
             (treffer ?: wirtschaftsGebaeude[ort])?.let { ziel ->
-                cameraNode.view?.worldToScreen(Position(
+                cameraNode.worldToScreen(Position(
                     ziel.infoPosition.x, (ziel.trefferAnfang.y + ziel.trefferEnde.y) / 2f, ziel.infoPosition.z,
                 ))?.let { Offset(it.x, it.y) }
             }

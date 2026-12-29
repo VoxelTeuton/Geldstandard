@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -32,8 +33,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ModellSzene
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Scale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -176,7 +175,7 @@ private fun Bankmodell(modifier: Modifier, ansicht: Bankblick) {
             darstellung = {
                 val szene = remember(modelLoader) { modelLoader.createModelInstance("tutorial/anleihe.glb") }
                 ModelNode(szene, position = Position(y = -4.29f * BANK_MASSSTAB), scale = Scale(BANK_MASSSTAB),
-                    autoAnimate = true, animationLoop = true)
+                    autoAnimate = true)
             }, vordergrund = { _, _ -> })
         Box(Modifier.fillMaxSize().semantics {
             contentDescription = "Drucker an der Zentralbank und Bankier mit Anleihe vor der Geschäftsbank"

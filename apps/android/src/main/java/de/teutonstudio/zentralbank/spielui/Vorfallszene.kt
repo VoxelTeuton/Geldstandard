@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,10 +14,6 @@ import de.teutonstudio.zentralbank.schnittstelle.ausgabe.ModellSzene
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.Spieltext
 import de.teutonstudio.zentralbank.spielbrett.*
 import de.teutonstudio.zentralbank.spielbrett.SpielbrettModellAsset as Modell
-import io.github.sceneview.SceneScope
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Rotation
-import io.github.sceneview.math.Scale
 import kotlin.math.*
 
 internal data class Ereignisort(

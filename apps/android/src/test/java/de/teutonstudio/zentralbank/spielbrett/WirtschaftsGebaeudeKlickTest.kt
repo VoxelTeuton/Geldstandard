@@ -1,12 +1,12 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import de.teutonstudio.zentralbank.grafik.*
 import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.WirtschaftsBeobachtung
 import de.teutonstudio.zentralbank.fachlogik.beobachtung.WirtschaftsStand
 import de.teutonstudio.zentralbank.fachlogik.modell.DreieckHaelfte
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenFeld
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenOrt
-import io.github.sceneview.math.Position
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
