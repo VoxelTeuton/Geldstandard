@@ -173,7 +173,7 @@ private fun Bankmodell(modifier: Modifier, ansicht: Bankblick) {
         ModellSzene(emptySet(), maxWidth, maxHeight, Modifier.fillMaxSize(), blickVon = blick, blickOben = oben,
             ausschnitt = ansicht.ausschnitt(projektion),
             darstellung = {
-                val szene = remember(modelLoader) { modelLoader.createModelInstance("tutorial/anleihe.glb") }
+                val szene = modelLoader.model("tutorial/anleihe.glb")
                 ModelNode(szene, position = Position(y = -4.29f * BANK_MASSSTAB), scale = Scale(BANK_MASSSTAB),
                     autoAnimate = true)
             }, vordergrund = { _, _ -> })

@@ -1,5 +1,6 @@
 mod gpu;
 mod model;
+mod particles;
 mod scene;
 
 use jni::{

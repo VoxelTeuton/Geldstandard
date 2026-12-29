@@ -69,14 +69,14 @@ mat3 tangents(){
         vec3 gradient = 0.095*see.xyz + 0.050*wind.xyz + 0.016*kraeuseln.xyz;
         // Kettenregel für den Strömungsversatz mit den vertauschten Achsen.
         gradient += (gradient * staerke * frequenz * cos(phase)).zxy;
-        // Filament erwartet die Neigung im Tangentenraum des jeweiligen Dreiecks.
+        // Neigung im Tangentenraum des jeweiligen Dreiecks.
         vec2 neigung = (gradient * tangents()).xy;
         vec3 bump = normalize(vec3(-neigung * (0.30 + 0.70*detail), 1.0));
 
 
         float glanz = smoothstep(0.37, 0.80, duenung) * smoothstep(0.22, 0.68, kraeuseln.w)
             * (1.0 - smoothstep(0.035, 0.11, pixelbreite));
-        vec3 farbe = mix(vec3(0.016, 0.155, 0.39), vec3(0.004, 0.032, 0.095), nacht)
+        vec3 farbe = mix(vec3(0.016, 0.155, 0.39), vec3(0.003, 0.039, 0.165), nacht)
             * (1.0 + 0.27*welle);
         vec4 baseColor = vec4(farbe + vec3(0.27, 0.46, 0.40)*glanz, 1.0);
         float rough = 0.32 + 0.15*(1.0-detail);

@@ -8,6 +8,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal object Rust3D {
     init { System.loadLibrary("brett3d") }
@@ -24,6 +26,7 @@ private val emptyIndices = IntArray(0)
 internal class Geometry(val kind: Int = 0, val a: Int = 0, val b: Int = 0,
                         val bytes: ByteArray = emptyBytes, val indices: IntArray = emptyIndices) {
     val id = ids.incrementAndGet()
+    val duration by lazy { clipDuration(bytes) }
     data class Vertex(val position: Position, val normal: Direction = Direction(y = 1f),
                       val uvCoordinate: UvCoordinate? = null)
     companion object {
@@ -40,7 +43,7 @@ internal class Geometry(val kind: Int = 0, val a: Int = 0, val b: Int = 0,
 }
 
 internal enum class Shader(val code: Int) {
-    LIT(0), UNLIT(1), MODEL(2), WATER(3), OCEAN(5), FOAM(6), FLOOD(7), PATH(8), BEAM(9), SPOT(11)
+    LIT(0), UNLIT(1), MODEL(2), WATER(3), OCEAN(5), FOAM(6), FLOOD(7), PATH(8), BEAM(9), SPOT(11), FIRE(12), SIEGE(13)
 }
 
 internal class MaterialInstance(val shader: Shader, var color: Color = Color.White,
@@ -56,23 +59,31 @@ internal class MaterialLoader(val engine: Engine) {
 
 internal class ModelLoader(private val context: Context) {
     private val cache = mutableMapOf<String, Geometry>()
-    fun createModelInstance(path: String) = cache.getOrPut(path) {
-        Geometry(kind = 1, bytes = context.assets.open(path).use { it.readBytes() })
+
+    @Composable
+    fun model(path: String): Geometry? = key(path) {
+        produceState(cache[path], path) {
+            if (value == null) {
+                val loaded = withContext(Dispatchers.IO) {
+                    Geometry(1, bytes = context.assets.open(path).use { it.readBytes() }).also { it.duration }
+                }
+                value = cache.getOrPut(path) { loaded }
+            }
+        }.value
     }
 }
 
 /** Only interactive cutscenes need the clip length on Android. Decode the
  * accessors' time bounds from the header, never the animation curves. */
-internal val Geometry.duration: Float
-    get() {
-        val length = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(12)
-        val header = JSONObject(String(bytes, 20, length, Charsets.UTF_8))
-        val samplers = header.optJSONArray("animations")?.optJSONObject(0)?.getJSONArray("samplers") ?: return 0f
-        val accessors = header.getJSONArray("accessors")
-        return (0 until samplers.length()).maxOfOrNull { i ->
-            accessors.getJSONObject(samplers.getJSONObject(i).getInt("input")).getJSONArray("max").getDouble(0).toFloat()
-        } ?: 0f
-    }
+private fun clipDuration(bytes: ByteArray): Float {
+    val length = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(12)
+    val header = JSONObject(String(bytes, 20, length, Charsets.UTF_8))
+    val samplers = header.optJSONArray("animations")?.optJSONObject(0)?.getJSONArray("samplers") ?: return 0f
+    val accessors = header.getJSONArray("accessors")
+    return (0 until samplers.length()).maxOfOrNull { i ->
+        accessors.getJSONObject(samplers.getJSONObject(i).getInt("input")).getJSONArray("max").getDouble(0).toFloat()
+    } ?: 0f
+}
 
 internal class Light {
     var intensity = 12000f
@@ -98,8 +109,9 @@ internal class GeometryNode(val geometry: Geometry?, val materialInstance: Mater
     var onFrame: ((Long) -> Unit)? = null
     private val last = ByteBuffer.allocate(STRIDE).order(ByteOrder.nativeOrder())
     private var initialized = false
+    fun invalidate() { initialized = false }
 
-    fun encode(): ByteBuffer {
+    fun encode(out: ByteBuffer) {
         val m = materialInstance
         val c = tint ?: m?.color ?: Color.White
         val q = orientation
@@ -107,18 +119,29 @@ internal class GeometryNode(val geometry: Geometry?, val materialInstance: Mater
             Shader.FLOOD, Shader.PATH -> m.value
             else -> if (isShadowCaster) 1f else 0f
         }
-        last.clear()
-        last.putInt(id).putInt(parent).putInt(geometry?.id ?: 0).putInt(m?.shader?.code ?: 0)
-        last.putFloat(position.x).putFloat(position.y).putFloat(position.z).putFloat(turret)
-        if (q != null) last.putFloat(q.x).putFloat(q.y).putFloat(q.z).putFloat(q.w)
-        else last.putFloat(rotation.x).putFloat(rotation.y).putFloat(rotation.z).putFloat(2f)
-        last.putFloat(scale.x).putFloat(scale.y).putFloat(scale.z).putFloat(time)
-        last.putFloat(c.red).putFloat(c.green).putFloat(c.blue).putFloat(c.alpha)
-        last.putFloat(m?.metallic ?: 0f).putFloat(if (m?.shader == Shader.PATH) priority else m?.roughness ?: 0f)
-        last.putFloat(mode ?: m?.mode ?: 0f).putFloat(if (isVisible) param else -1f)
-        last.flip()
+        val start = out.position()
+        out.putInt(id).putInt(parent).putInt(geometry?.id ?: 0).putInt(m?.shader?.code ?: 0)
+        out.putFloat(position.x).putFloat(position.y).putFloat(position.z).putFloat(turret)
+        if (q != null) out.putFloat(q.x).putFloat(q.y).putFloat(q.z).putFloat(q.w)
+        else out.putFloat(rotation.x).putFloat(rotation.y).putFloat(rotation.z).putFloat(2f)
+        out.putFloat(scale.x).putFloat(scale.y).putFloat(scale.z).putFloat(time)
+        out.putFloat(c.red).putFloat(c.green).putFloat(c.blue).putFloat(c.alpha)
+        out.putFloat(m?.metallic ?: 0f).putFloat(if (m?.shader == Shader.PATH) priority else m?.roughness ?: 0f)
+        out.putFloat(mode ?: m?.mode ?: 0f).putFloat(if (isVisible) param else -1f)
+        if (initialized) {
+            var i = 0
+            while (i < STRIDE && last.getLong(i) == out.getLong(start+i)) i += 8
+            if (i == STRIDE) {
+                out.position(start)
+                return
+            }
+        }
+        var i = 0
+        while (i < STRIDE) {
+            last.putLong(i, out.getLong(start+i))
+            i += 8
+        }
         initialized = true
-        return last
     }
     companion object { const val STRIDE = 96 }
 }
@@ -144,6 +167,7 @@ internal class Engine {
     var wake: (() -> Unit)? = null
 
     fun attach(node: GeometryNode, parent: Int) {
+        node.invalidate()
         node.parent = parent
         nodes[node.id] = node
         node.geometry?.let { g ->
@@ -173,6 +197,7 @@ internal class Engine {
     fun restore() {
         deletes.clear()
         uploads.addAll(references.keys)
+        nodes.values.forEach { it.invalidate() }
         changes.addAll(nodes.keys)
     }
     fun prepare(nanos: Long, packet: Packet) {
@@ -190,7 +215,7 @@ internal class Engine {
                 val end = out.position() + GeometryNode.STRIDE
                 out.putInt(id).putInt(0).putInt(0).putInt(-1)
                 out.position(end)
-            } else out.put(n.encode())
+            } else n.encode(out)
         }
         changes.clear()
         packet.add.addAll(uploads)

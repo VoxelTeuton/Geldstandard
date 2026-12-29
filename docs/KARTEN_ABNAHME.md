@@ -38,7 +38,7 @@ ausgeführt. Ein temporärer Emulator stürzte mit Softwaregrafik ab; mit Hostgr
 startete er, die ADB-Anmeldung blieb jedoch `unauthorized`. Er wurde danach
 beendet. Deshalb liegen keine Laufzeit-Screenshots des Dialogs auf Telefon oder
 Tablet vor. Die Kartenabbildungen prüfen die Rastergeometrie, nicht die komplette
-Filament-Darstellung oder deren Leistung auf Geräten.
+3D-Darstellung oder deren Leistung auf Geräten.
 
 Kleine Auflösungen vereinfachen die Geografie. Inselanker können geringfügig
 verschoben und kleine Inselgruppen zusammengefasst sein. Gelände ist spielerisch

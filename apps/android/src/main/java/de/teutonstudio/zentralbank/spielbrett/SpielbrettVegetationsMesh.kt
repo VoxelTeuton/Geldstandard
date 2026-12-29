@@ -34,7 +34,7 @@ internal fun List<Landschaftsdetail>.kronendach(): GelaendeMeshDaten? {
     return mesh.baueOderNull()
 }
 
-/** Gemeinsame Geometrie je Farbe. Weder Stämme noch einzelne Kronen brauchen SceneView-Knoten. */
+/** Gemeinsame Geometrie je Farbe. Weder Stämme noch einzelne Kronen brauchen Szenenknoten. */
 internal fun List<Landschaftsdetail>.vegetationsMeshes(): Map<Color, GelaendeMeshDaten> {
     val meshes = mutableMapOf<Color, PflanzenMesh>()
     fun farbe(farbe: Color) = meshes.getOrPut(farbe) { PflanzenMesh() }

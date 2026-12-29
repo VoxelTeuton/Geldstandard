@@ -85,7 +85,7 @@ internal fun SceneScope.Lokscheinwerfer(punkt: Gleispunkt, kurs: Rotation, licht
     Lichtkegel(ort, licht, .008f, 950f * dunkelheit, kurs)
 }
 
-/** Gemeinsame lokale +X-Achse für den sichtbaren Strahl und seine Schattenkarte. */
+/** Strahl und Scheinwerfer zeigen in dieselbe lokale +X-Richtung. */
 @SuppressLint("RestrictedApi")
 @Composable
 private fun SceneScope.Lichtkegel(

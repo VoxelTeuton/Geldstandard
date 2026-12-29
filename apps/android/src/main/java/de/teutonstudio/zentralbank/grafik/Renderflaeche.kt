@@ -3,6 +3,7 @@ package de.teutonstudio.zentralbank.grafik
 import android.annotation.SuppressLint
 import android.content.*
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.opengl.EGL14.*
 import android.os.*
 import android.util.Log
@@ -21,27 +22,43 @@ import kotlin.math.*
 private class Window(surface: Surface) {
     private val display = eglGetDisplay(EGL_DEFAULT_DISPLAY)
     private val config = arrayOfNulls<android.opengl.EGLConfig>(1)
-    private val context: android.opengl.EGLContext
-    private val window: android.opengl.EGLSurface
+    private var context = EGL_NO_CONTEXT
+    private var window = EGL_NO_SURFACE
+    private var opened = false
+
     init {
         check(eglInitialize(display, null, 0, null, 0))
-        val format = intArrayOf(EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,0x40,
-            EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE)
-        check(eglChooseConfig(display,format,0,config,0,1,IntArray(1),0) && config[0]!=null)
-        context = eglCreateContext(display,config[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE),0)
-        check(context != EGL_NO_CONTEXT)
-        window = eglCreateWindowSurface(display,config[0],surface,intArrayOf(EGL_NONE),0)
-        check(window != EGL_NO_SURFACE && eglMakeCurrent(display,window,window,context))
-        Rust3D.open()
+        try {
+            val format = intArrayOf(
+                EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, 0x40,
+                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+                EGL_DEPTH_SIZE, 24, EGL_NONE
+            )
+            check(eglChooseConfig(display, format, 0, config, 0, 1, IntArray(1), 0) && config[0] != null)
+            context = eglCreateContext(display, config[0], EGL_NO_CONTEXT,
+                intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE), 0)
+            check(context != EGL_NO_CONTEXT)
+            window = eglCreateWindowSurface(display, config[0], surface, intArrayOf(EGL_NONE), 0)
+            check(window != EGL_NO_SURFACE && eglMakeCurrent(display, window, window, context))
+            Rust3D.open()
+            opened = true
+        } catch (failure: RuntimeException) {
+            close()
+            throw failure
+        }
     }
-    fun swap() = eglSwapBuffers(display,window)
+
+    fun swap() = eglSwapBuffers(display, window)
     fun close() {
-        Rust3D.close()
-        eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
-        eglDestroySurface(display,window)
-        eglDestroyContext(display,context)
-        eglReleaseThread()
-        eglTerminate(display)
+        try {
+            if (opened) Rust3D.close()
+        } finally {
+            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
+            if (window != EGL_NO_SURFACE) eglDestroySurface(display, window)
+            if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context)
+            eglReleaseThread()
+            eglTerminate(display)
+        }
     }
 }
 
@@ -66,6 +83,8 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var window: Window? = null
+    private var surface: Surface? = null
+    private var retry = true
     private var generation = 0
     private var packet = Packet()
     private var running = false
@@ -75,6 +94,7 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     private var lastTouch = 0L
     private var lastFrame = 0L
     private var profile = PowerProfile.MOBILE
+    private var display: Display? = null
     private var displayHz = 60f
     var continuous = false
     var moving: () -> Boolean = { false }
@@ -87,21 +107,29 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         detach()
         val worker = HandlerThread("Brett3D").apply { start() }
         thread = worker
-        handler = Handler(worker.looper).apply { post { window = Window(surface) } }
+        handler = Handler(worker.looper)
+        this.surface = surface
+        retry = true
         engine.restore()
         initial = 2
         resize(view,width,height)
     }
     fun resize(view: View, width: Int, height: Int) {
-        displayHz = view.display?.refreshRate ?: 60f
+        display = view.display
+        updateHz()
         camera.viewport = IntSize(width,height)
         wake()
+    }
+    fun updateHz() {
+        displayHz = display?.refreshRate?.takeIf { it in 20f..360f } ?: 60f
     }
     fun detach() {
         stopScheduling()
         generation++
         val h = handler ?: return
         handler = null
+        surface = null
+        display = null
         val done = CountDownLatch(1)
         h.post {
             try { window?.close(); window = null } finally { done.countDown() }
@@ -142,10 +170,10 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
             stopScheduling()
             return
         }
-        if (scheduled || running || !(dirty || initial > 0 || continuous || engine.animated.isNotEmpty())) return
+        if (scheduled || running || !(dirty || initial > 0 || continuous || moving() || engine.animated.isNotEmpty())) return
         val now = SystemClock.uptimeMillis()
         val delay = frameIntervalMs(profile,displayHz,now-lastTouch < 350,moving() || engine.animated.isNotEmpty())
-        val wait = if (initial > 0 || lastTouch >= lastFrame) 0 else
+        val wait = if (initial > 0) 0 else
             (lastFrame + delay - now - (800 / displayHz).toLong()).coerceAtLeast(0)
         scheduled = true
         choreographer.postFrameCallbackDelayed(this,wait)
@@ -176,27 +204,57 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         a[19] = (nanos % 86_400_000_000_000L) / 1e9f
         a[20] = camera.viewport.width.toFloat()
         a[21] = camera.viewport.height.toFloat()
+        a[22] = if (profile == PowerProfile.SAVER) 1f else 0f
         val sky = engine.sky
         a[24]=sky.red; a[25]=sky.green; a[26]=sky.blue; a[27]=sky.alpha
         light(28,engine.main)
         light(32,engine.fill)
         val color=engine.main.color
         a[36]=color.red; a[37]=color.green; a[38]=color.blue
-        a[39]=if (engine.shadows && !engine.simple && profile==PowerProfile.POWERED) 1f else 0f
+        // Mobile keeps only compact local shadow maps so mountains still
+        // block lighthouse beams. The sun needs a much larger depth texture.
+        a[39] = when {
+            !engine.shadows || engine.simple -> 0f
+            profile == PowerProfile.POWERED -> 1f
+            else -> -1f
+        }
         a[40]=engine.phase; a[41]=engine.night; a[42]=engine.darkness
         a[43]=.09f+engine.ambient/24500f
         vec(44,camera.target)
         val delta=Position(camera.position.x-camera.target.x, camera.position.y-camera.target.y, camera.position.z-camera.target.z)
         a[47]=sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)
         val version = generation
+        val target = checkNotNull(surface)
         worker.post {
-            val w = window ?: return@post
-            frame.render()
-            val ok = w.swap()
-            ui.post {
-                if (version == generation) {
-                    running = false
-                    if (ok) schedule() else Log.w("Brett3D","EGL surface lost")
+            val ok = try {
+                if (target.isValid) {
+                    val w = window ?: Window(target).also { window = it }
+                    frame.render()
+                    w.swap()
+                } else false
+            } catch (failure: RuntimeException) {
+                Log.e("Brett3D", "Could not render the current surface", failure)
+                false
+            }
+            if (!ok) {
+                window?.close()
+                window = null
+            }
+            ui.post complete@{
+                if (version != generation) return@complete
+                running = false
+                if (ok) {
+                    retry = true
+                    schedule()
+                } else {
+                    // A recreated context needs the full scene. Bound retries to
+                    // avoid spinning on a lost window or a persistent GL failure.
+                    packet = Packet()
+                    engine.restore()
+                    if (retry && target.isValid) {
+                        retry = false
+                        wake()
+                    }
                 }
             }
         }
@@ -232,11 +290,19 @@ internal fun RustScene(
         }, Context.RECEIVER_NOT_EXPORTED)
         val pm = context.getSystemService(PowerManager::class.java)
         val thermal = PowerManager.OnThermalStatusChangedListener { loop.power(context) }
+        val displays = context.getSystemService(DisplayManager::class.java)
+        val refresh = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) = Unit
+            override fun onDisplayRemoved(id: Int) = Unit
+            override fun onDisplayChanged(id: Int) = loop.updateHz()
+        }
+        displays.registerDisplayListener(refresh, null)
         pm.addThermalStatusListener(thermal)
         loop.power(context)
         onDispose {
             lifecycle.removeObserver(state)
             context.unregisterReceiver(receiver)
+            displays.unregisterDisplayListener(refresh)
             pm.removeThermalStatusListener(thermal)
             engine.wake = null
             loop.active = false

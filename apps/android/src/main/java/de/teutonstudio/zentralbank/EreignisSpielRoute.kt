@@ -214,7 +214,7 @@ internal fun EreignisSpielRoute(
         }
         LaunchedEffect(brettWirdGeschlossen) {
             if (brettWirdGeschlossen) {
-                // Let SceneView detach nodes and its surface while the loaders still exist.
+                // Die Renderfläche vor dem Wechsel der Szene freigeben.
                 repeat(2) { androidx.compose.runtime.withFrameNanos { } }
                 viewModel.spielstandBeenden(
                     nachBeenden = {

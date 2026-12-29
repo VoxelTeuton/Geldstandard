@@ -113,7 +113,7 @@ internal fun LagerAnsicht(
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
-            // Filament darf beim Ortswechsel keine Instanzen der vorherigen Stellplätze übernehmen.
+            // Beim Ortswechsel die bisherigen Stellplätze gemeinsam freigeben.
             val szene: @Composable (Modifier) -> Unit = { platz ->
                 key(depot.ort) { LagerSzene(depot, platz) }
             }

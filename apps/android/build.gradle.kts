@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,6 +7,7 @@ plugins {
 }
 
 val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
+val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 val geldstandard = providers.gradleProperty("geldstandard").orNull == "true"
 
 if (geldstandard) layout.buildDirectory.set(layout.projectDirectory.dir("build/geldstandard"))
@@ -28,6 +31,7 @@ android {
 
     defaultConfig {
         applicationId = if (geldstandard) "de.teutonstudio.geldstandard" else "de.teutonstudio.zentralbank"
+        ndk { abiFilters += rustAbis }
         minSdk = 33
         targetSdk = 33
         versionCode = 8
@@ -132,13 +136,23 @@ abstract class RustEngineTask : Exec() {
     @get:OutputDirectory abstract val jniLibs: DirectoryProperty
 }
 
+val localSettings = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+val rustNdk = providers.environmentVariable("ANDROID_NDK_HOME").orNull ?: localSettings.getProperty("rust.ndk")
 val rustEngine = tasks.register<RustEngineTask>("rustEngine") {
     workingDir(rootProject.file("engine"))
     inputs.files(fileTree(workingDir) { include("src/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml") })
-    inputs.property("ndk", providers.environmentVariable("ANDROID_NDK_HOME").orElse("sdk"))
+    inputs.property("abis", rustAbis)
+    inputs.property("ndk", rustNdk ?: "sdk")
+    if (rustNdk != null) environment("ANDROID_NDK_HOME", rustNdk)
     jniLibs.set(layout.buildDirectory.dir("generated/rustJni"))
-    commandLine("cargo", "ndk", "--platform", "33", "-t", "arm64-v8a", "-t", "x86_64",
-        "-o", jniLibs.get().asFile.absolutePath, "build", "--release", "--locked")
+    commandLine(
+        listOf("cargo", "ndk", "--platform", "33") +
+            rustAbis.flatMap { listOf("-t", it) } +
+            listOf("-o", jniLibs.get().asFile.absolutePath, "build", "--release", "--locked")
+    )
 }
 androidComponents.onVariants { variant ->
     checkNotNull(variant.sources.jniLibs).addGeneratedSourceDirectory(rustEngine) { it.jniLibs }

@@ -88,7 +88,7 @@ internal val WasserRasterDunkel = Color(0x0D90A4AE)
 private val SonnenFarbe = Color(0xFFFFD27A)
 private val MondFarbe = Color(0xFFDCE8F6)
 
-/** Beim Wechsel zwischen Row und Column zieht die bestehende SceneView mit. */
+/** Beim Wechsel zwischen Row und Column zieht die bestehende Renderfläche mit. */
 @Composable
 internal fun rememberBeweglichesBrett(
     inhalt: @Composable (Modifier) -> Unit,
@@ -418,7 +418,6 @@ private fun SpielbrettSzene.Zeichnen() {
 
 
     val cameraNode = rememberSpielbrettKameraKnoten(engine)
-    // Detach the SceneView subtree before releasing the loaders when the board is closed.
     if (!szeneAktiv) return
     if (de.teutonstudio.zentralbank.BuildConfig.DEBUG && spielDarstellung) {
         projektionen.debugProjektionen(cameraNode, geometrie, wirtschaftsGebaeude, bauwerkHoverZiele)
@@ -436,28 +435,24 @@ private fun SpielbrettSzene.Zeichnen() {
     }
     val tageslicht = 1_500f + 11_500f * sonnenHoehenAnteil * himmel.sonnenSichtbarkeit
     val hauptlichtIntensitaet = tageslicht + (145f - tageslicht) * himmel.nachtAnteil
-    SideEffect { engine.main.apply {
-        intensity = hauptlichtIntensitaet
-        lightDirection = Direction(-lichtVektor.x, -lichtVektor.y, -lichtVektor.z)
-        color = lichtFarbe
+    SideEffect {
+        engine.main.apply {
+            intensity = hauptlichtIntensitaet
+            lightDirection = Direction(-lichtVektor.x, -lichtVektor.y, -lichtVektor.z)
+            color = lichtFarbe
+        }
         engine.shadows = true
-    }
-    engine.fill.apply {
-        val tag = 700f + 1_300f * sonnenHoehenAnteil
-        intensity = tag + (45f - tag) * himmel.nachtAnteil
-        lightDirection = Direction(
-            lichtVektor.x * 0.6f,
-            -max(lichtVektor.y, 0.25f),
-            lichtVektor.z * 0.6f,
-        )
-    }
+        engine.fill.apply {
+            val tag = 700f + 1_300f * sonnenHoehenAnteil
+            intensity = tag + (45f - tag) * himmel.nachtAnteil
+            lightDirection = Direction(lichtVektor.x * .6f, -max(lichtVektor.y, .25f), lichtVektor.z * .6f)
+        }
     }
     var ansichtsGroesse by remember { mutableStateOf(IntSize.Zero) }
     val ortUnterZeiger = rememberUpdatedState<(Offset) -> KartenHoverBild?> { pixel ->
-        val ansicht = cameraNode
-        val strahl = ansicht?.kartenStrahl(pixel)
+        val strahl = cameraNode.kartenStrahl(pixel)
         hoverProjektion?.bild(pixel, strahl, ansichtsGroesse) { punkt ->
-            ansicht?.worldToScreen(Position(punkt.x, punkt.y, punkt.z))?.let { Offset(it.x, it.y) }
+            cameraNode.worldToScreen(Position(punkt.x, punkt.y, punkt.z))?.let { Offset(it.x, it.y) }
         }
     }
     val stift = if (eingabeAktiv && beiStifttaste != null) rememberStifttaste { pixel ->
@@ -794,7 +789,6 @@ private fun SpielbrettSzene.Zeichnen() {
     val kamera = spielbrettKamera(
         transformation, szenengroesse, ansichtsGroesse, kameraFreiraum,
     )
-    // SceneView bindet den Touch-Listener einmalig, noch vor der ersten Größenmessung.
     val aktuelleKamera = rememberUpdatedState(kamera)
     val fokusPosition = kamera.fokus
     val himmelskoerperPosition = Position(
@@ -944,8 +938,7 @@ private fun SpielbrettSzene.Zeichnen() {
         end = sichererFreiraum.calculateEndPadding(layoutRichtung),
         bottom = sichererFreiraum.calculateBottomPadding() + with(dichteEinheit) { eigeneLeistenHoehe.toDp() } + 4.dp,
     )
-    // Nur beim ersten Laden auf die vollständige Vorschau warten. Beim Blättern muss
-    // die SceneView erhalten bleiben, solange Filament die Texturen der Richtungszeichen bindet.
+    // Beim Blättern die bestehende Renderfläche erhalten.
     val vorschauBereit = !eingebetteteVorschau || (gelaende != null && benoetigteModelle.all(modelle::verarbeitet))
     var vorschauGezeigt by remember(engine) { mutableStateOf(false) }
     if (!vorschauBereit && !vorschauGezeigt) {
@@ -966,7 +959,7 @@ private fun SpielbrettSzene.Zeichnen() {
         RustScene(
             texture = eingebetteteVorschau,
             opaque = true,
-            continuous = wasser != null || bewegteEffekte || verkehr.hatVerkehr,
+            continuous = wasser != null || bewegteEffekte,
             moving = { bewegteEffekte || verkehr.hatVerkehr },
             isRendering = spielebeneSichtbar() && vorschauBereit && vorschauAktiv?.value != false,
             modifier = Modifier

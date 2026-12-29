@@ -68,7 +68,7 @@ enum class DreieckAusrichtung {
 
 /**
  * Frei definierbarer Typ einer Auflage. Unterschiedliche Typen erhalten eigene
- * Filament-Materialinstanzen.
+ * Materialinstanzen.
  */
 @Immutable
 data class DreieckTyp(

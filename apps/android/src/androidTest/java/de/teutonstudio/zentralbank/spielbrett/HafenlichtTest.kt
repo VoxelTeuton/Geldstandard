@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Offset
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.BuildConfig
@@ -17,6 +18,8 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 class HafenlichtTest {
+    private var turm: Offset? = null
+
     @Test fun grosshafenLeuchtetBisZumBergUndUeberFreiesWasser() {
         assumeTrue(BuildConfig.DEBUG)
         val karte = KartenHexagon(radius = 2)
@@ -49,6 +52,15 @@ class HafenlichtTest {
             fun bild(grad: Float, wartezeit: Long = 500): Bitmap {
                 activity.onActivity { instrumentierung.festerHafenwinkelGrad = grad }
                 SystemClock.sleep(wartezeit)
+                // Systemleisten und Aussparungen können die Draufsicht verschieben.
+                // Der Turm sitzt im gemeinsamen Mittelpunkt der sechs Nachbarfelder.
+                activity.onActivity {
+                    if (kamera.istDraufsicht) {
+                        val ort = instrumentierung.feldProjektion ?: return@onActivity
+                        val felder = angrenzendeFelder(karte.zentrum).mapNotNull(ort)
+                        if (felder.size == 6) turm = felder.reduce(Offset::plus) / felder.size.toFloat()
+                    }
+                }
                 return requireNotNull(test.uiAutomation.takeScreenshot())
             }
             try {
@@ -85,7 +97,7 @@ class HafenlichtTest {
                 val wasser = frei.rot(-.32f) - nebenKran.rot(-.32f)
                 val davor = hang.rot(.08f) - quer.rot(.08f)
                 val dahinter = hang.rot(.32f) - quer.rot(.32f)
-                assertTrue("Freie See +$wasser, vor Berg +$davor, hinter Berg +$dahinter",
+                assertTrue("Freie See +$wasser, vor Berg +$davor, hinter Berg +$dahinter (Turm $turm)",
                     wasser > 35 && davor > 35 && dahinter < wasser / 4)
                 listOf(frei, nebenKran, quer, hang).forEach(Bitmap::recycle)
             } finally {
@@ -100,8 +112,9 @@ class HafenlichtTest {
     // Bei diesem Zoom liegen die Messstellen etwa 0,6 bzw. 2,45 Einheiten vom Turm entfernt.
     private fun Bitmap.rot(versatz: Float): Int {
         val seite = minOf(width, height)
-        val x = width / 2 + (versatz * seite).roundToInt()
-        val y = height / 2
+        val mitte = turm ?: Offset(width / 2f, height / 2f)
+        val x = (mitte.x + versatz * seite).roundToInt()
+        val y = mitte.y.roundToInt()
         val r = seite / 100
         var summe = 0
         for (i in x - r..x + r) for (j in y - r..y + r) summe += Color.red(getPixel(i, j))

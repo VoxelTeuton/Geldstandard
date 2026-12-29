@@ -5,8 +5,11 @@ einen autoritativen JVM-Server und Headless-Simulationen. Die maßgeblichen
 Fachtypen liegen in `core/domain`; Android-, HTTP- und Persistenzdetails liegen
 außerhalb des Kerns.
 
-Voraussetzungen sind JDK 17 und für den Android-Build ein eingerichtetes Android
-SDK. Der Web-Client benötigt eine aktuelle Node.js-/npm-Installation.
+Voraussetzung ist JDK 17. Für den Android-Build werden zusätzlich das Android
+SDK mit API 37, das NDK, Rust 1.94.0 und cargo-ndk 4.1.2 benötigt. Die
+[Anleitung zur 3D-Engine](engine/README.md) beschreibt Einrichtung, Tests und
+den automatischen Akkubetrieb. Der Web-Client benötigt eine aktuelle
+Node.js-/npm-Installation.
 
 Das Hauptmenü zeigt unter dem Titel die Version und die Android-Buildnummer.
 Die App übernimmt die Versionsbezeichnung aus `VERSION`.

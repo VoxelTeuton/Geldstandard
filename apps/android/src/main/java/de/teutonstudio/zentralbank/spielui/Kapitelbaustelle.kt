@@ -54,7 +54,7 @@ internal fun Kapitelbaustelle(fiat: Boolean) {
         val skala = minOf((maxWidth / maxHeight) / breite, 1f / hoch) * .97f * zoom
         ModellSzene(emptySet(), maxWidth, maxHeight, Modifier.matchParentSize(), blickVon = blick,
             darstellung = {
-                val bau = remember(modelLoader, modell) { modelLoader.createModelInstance("tutorial/$modell.glb") }
+                val bau = modelLoader.model("tutorial/$modell.glb")
                 ModelNode(bau, position = Position(y = -mitte * skala), scale = Scale(skala),
                     autoAnimate = false, apply = { dauer ->
                         var start: Long? = null

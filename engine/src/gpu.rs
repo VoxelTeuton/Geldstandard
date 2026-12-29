@@ -1,6 +1,7 @@
 //! All GL names are local to the current EGL context and its render thread.
 use crate::{
-    model::{self, Mesh, Rig, Vertex},
+    model::{self, Mesh, Rig},
+    particles,
     scene::{Frustum, Scene, Update},
 };
 use glam::{Mat4, Vec3};
@@ -9,7 +10,10 @@ use std::collections::{BTreeMap, HashMap};
 type Result<T> = std::result::Result<T, String>;
 const SHADOW: i32 = 10;
 const PATH: i32 = 8;
+// One persistent depth atlas: sunlight above two rows of four lamp tiles.
 const SIZE: i32 = 1024;
+const TILE: i32 = SIZE / 4;
+const MOBILE_TILE: i32 = 128;
 
 struct Program {
     handle: gl::Program,
@@ -32,6 +36,7 @@ impl Program {
         };
         let frag = match kind {
             3 => include_str!("shaders/wasser.frag"),
+            4 => include_str!("shaders/sparwasser.frag"),
             5 => include_str!("shaders/kugelmeer.frag"),
             6 => include_str!("shaders/brandung.frag"),
             7 => include_str!("shaders/flut.frag"),
@@ -65,6 +70,7 @@ impl Program {
             "daylight",
             "clock",
             "shadowVP",
+            "spotVP",
             "spots",
             "lamp",
             "beam",
@@ -74,17 +80,14 @@ impl Program {
         .collect();
         Ok(Self { handle, locations })
     }
-    unsafe fn bind(&self, g: &gl::Context, f: &Frame, depth: bool) {
+    unsafe fn bind(&self, g: &gl::Context, f: &Frame, depth: Option<&[f32; 16]>) {
         g.use_program(Some(self.handle));
         let u = |s| self.locations.get(s);
-        g.uniform_matrix_4_f32_slice(
-            u("vp"),
-            false,
-            if depth { &f.shadow } else { &f.args[..16] },
-        );
-        if depth {
+        if let Some(matrix) = depth {
+            g.uniform_matrix_4_f32_slice(u("vp"), false, matrix);
             return;
         }
+        g.uniform_matrix_4_f32_slice(u("vp"), false, &f.args[..16]);
         g.uniform_matrix_4_f32_slice(u("shadowVP"), false, &f.shadow);
         g.uniform_3_f32_slice(u("eye"), &f.args[16..19]);
         g.uniform_2_f32(u("resolution"), f.args[20], f.args[21]);
@@ -93,6 +96,13 @@ impl Program {
         }
         g.uniform_1_i32(u("spots"), f.spots as i32);
         if f.spots > 0 {
+            if f.args[39] != 0. {
+                g.uniform_matrix_4_f32_slice(
+                    u("spotVP"),
+                    false,
+                    bytemuck::cast_slice(&f.spot_vp[..f.spots]),
+                );
+            }
             g.uniform_4_f32_slice(u("lamp"), &f.lamps[..f.spots * 4]);
             g.uniform_4_f32_slice(u("beam"), &f.beams[..f.spots * 4]);
         }
@@ -103,6 +113,7 @@ struct Frame {
     args: [f32; 48],
     shadow: [f32; 16],
     spots: usize,
+    spot_vp: [[f32; 16]; 8],
     lamps: [f32; 32],
     beams: [f32; 32],
 }
@@ -122,6 +133,7 @@ impl Frame {
             args,
             shadow: shadow.to_cols_array(),
             spots: 0,
+            spot_vp: [[0.; 16]; 8],
             lamps: [0.; 32],
             beams: [0.; 32],
         }
@@ -138,20 +150,32 @@ impl Frame {
             .truncate()
             .normalize_or_zero();
         self.beams[i..i + 4].copy_from_slice(&d.extend(options[1]).to_array());
+        if self.args[39] != 0. {
+            let origin = world.w_axis.truncate();
+            let proj = Mat4::perspective_rh_gl(0.39, 1., 0.035, options[0]);
+            self.spot_vp[self.spots - 1] =
+                (proj * Mat4::look_at_rh(origin, origin + d, Vec3::Y)).to_cols_array();
+        }
     }
 }
 
 struct Shadow {
+    sun: bool,
     target: gl::Framebuffer,
     texture: gl::Texture,
 }
 impl Shadow {
-    unsafe fn new(g: &gl::Context) -> Result<Self> {
+    unsafe fn new(g: &gl::Context, sun: bool) -> Result<Self> {
         let target = g.create_framebuffer()?;
         let texture = g.create_texture()?;
         let t = gl::TEXTURE_2D;
         g.bind_texture(t, Some(texture));
-        g.tex_storage_2d(t, 1, gl::DEPTH_COMPONENT24, SIZE, SIZE);
+        let (width, height) = if sun {
+            (SIZE, SIZE + TILE * 2)
+        } else {
+            (MOBILE_TILE * 4, MOBILE_TILE * 2)
+        };
+        g.tex_storage_2d(t, 1, gl::DEPTH_COMPONENT24, width, height);
         for (key, value) in [
             (gl::TEXTURE_COMPARE_MODE, gl::COMPARE_REF_TO_TEXTURE),
             (gl::TEXTURE_MIN_FILTER, gl::LINEAR),
@@ -169,7 +193,11 @@ impl Shadow {
             return Err("shadow framebuffer".into());
         }
         g.bind_framebuffer(gl::FRAMEBUFFER, None);
-        Ok(Self { target, texture })
+        Ok(Self {
+            sun,
+            target,
+            texture,
+        })
     }
 }
 
@@ -187,6 +215,7 @@ struct Part {
     center: Vec3,
     radius: f32,
     vao: gl::VertexArray,
+    stream_offset: Option<i32>,
     buffers: Vec<gl::Buffer>,
     count: i32,
     index_type: u32,
@@ -201,7 +230,7 @@ impl Part {
         m: Mesh,
         node: Option<usize>,
         blend: bool,
-        paths: Option<&[u8]>,
+        raw: Option<&[u8]>,
     ) -> Result<Self> {
         let vao = g.create_vertex_array()?;
         g.bind_vertex_array(Some(vao));
@@ -213,7 +242,7 @@ impl Part {
             g.buffer_data_u8_slice(target, data, gl::STATIC_DRAW);
             Ok(())
         };
-        let (center, radius) = if let Some(paths) = paths {
+        let (center, radius) = if let Some(paths) = raw.filter(|_| blend) {
             buffer(gl::ARRAY_BUFFER, paths)?;
             attr(g, 0, 3, 48, 0);
             attr(g, 1, 4, 48, 12);
@@ -221,6 +250,21 @@ impl Part {
             g.enable_vertex_attrib_array(3);
             g.vertex_attrib_pointer_f32(3, 4, gl::UNSIGNED_BYTE, true, 48, 44);
             (Vec3::ZERO, f32::INFINITY)
+        } else if let Some(data) = raw {
+            // Terrain already arrives packed. Avoid a second CPU copy and leave
+            // model-only color and surface attributes out of its GPU buffers.
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for bytes in data.chunks_exact(32) {
+                let v: [f32; 3] = bytemuck::pod_read_unaligned(&bytes[..12]);
+                min = min.min(v.into());
+                max = max.max(v.into());
+            }
+            buffer(gl::ARRAY_BUFFER, data)?;
+            attr(g, 0, 3, 32, 0);
+            attr(g, 1, 3, 32, 12);
+            attr(g, 2, 2, 32, 24);
+            ((min + max) * 0.5, (max - min).length() * 0.5)
         } else {
             if m.vertices.is_empty() || m.indices.iter().any(|&i| i as usize >= m.vertices.len()) {
                 return Err("invalid mesh".into());
@@ -251,6 +295,10 @@ impl Part {
         } else {
             buffer(gl::ELEMENT_ARRAY_BUFFER, bytemuck::cast_slice(&m.indices))?;
         }
+        for i in 5..12 {
+            g.enable_vertex_attrib_array(i);
+            g.vertex_attrib_divisor(i, 1);
+        }
         g.bind_vertex_array(None);
         Ok(Self {
             node,
@@ -258,6 +306,7 @@ impl Part {
             center,
             radius,
             vao,
+            stream_offset: None,
             buffers,
             count: m.indices.len() as i32,
             index_type: if short {
@@ -276,6 +325,7 @@ impl Part {
 }
 
 struct Asset {
+    sampled: Option<(f32, f32)>,
     rig: Rig,
     parts: Vec<Part>,
 }
@@ -302,6 +352,8 @@ pub struct Renderer {
     stream: gl::Buffer,
     batches: BTreeMap<Key, Batch>,
     instances: Vec<Instance>,
+    static_vp: Option<[f32; 16]>,
+    cached_sun: Option<[f32; 16]>,
 }
 impl Renderer {
     /// Caller owns a current GLES 3 context for this thread until close.
@@ -329,6 +381,8 @@ impl Renderer {
             shadow: None,
             batches: BTreeMap::new(),
             instances: Vec::new(),
+            static_vp: None,
+            cached_sun: None,
         })
     }
     pub unsafe fn upload(
@@ -341,6 +395,7 @@ impl Renderer {
         indices: Vec<u32>,
     ) -> Result<()> {
         let g = &self.gl;
+        self.static_vp = None;
         if let Some(old) = self.assets.remove(&id) {
             for p in old.parts {
                 p.destroy(g)
@@ -390,43 +445,72 @@ impl Renderer {
             if !data.len().is_multiple_of(32) {
                 return Err("vertex size".into());
             }
-            let vertices = data
-                .chunks_exact(32)
-                .map(|bytes| {
-                    let p: [f32; 8] = bytemuck::pod_read_unaligned(bytes);
-                    Vertex {
-                        p: [p[0], p[1], p[2]],
-                        n: [p[3], p[4], p[5]],
-                        uv: [p[6], p[7]],
-                        color: [1.; 4],
-                        surface: [0.; 4],
-                    }
-                })
-                .collect();
+            if data.is_empty() || indices.iter().any(|&i| i as usize >= data.len() / 32) {
+                return Err("terrain index out of bounds".into());
+            }
             parts.push(Part::upload(
                 g,
                 Mesh {
-                    vertices,
                     indices,
-                    shapes: vec![],
+                    ..Mesh::default()
                 },
                 None,
                 false,
-                None,
+                Some(data),
             )?);
         }
-        self.assets.insert(id, Asset { rig, parts });
+        self.assets.insert(
+            id,
+            Asset {
+                sampled: None,
+                rig,
+                parts,
+            },
+        );
         Ok(())
     }
     fn build(&mut self, f: &mut Frame) {
+        let mut reusable = true;
         let frustum = Frustum::new(Mat4::from_cols_slice(&f.args));
         for batch in self.batches.values_mut() {
             batch.data.clear();
         }
         for n in self.scene.nodes.values().filter(|n| n.visible) {
             let u = n.state;
+            if u.time < 0. || u.shader == 11 {
+                reusable = false;
+            }
+            if u.shader == particles::FIRE || u.shader == particles::SIEGE {
+                if !frustum.visible(n.world.w_axis.truncate(), 3. + u.options[1]) {
+                    continue;
+                }
+                let emit = |p: particles::Particle| {
+                    let transparent = p.color[3] < 1.;
+                    let key = Key {
+                        pass: u8::from(transparent),
+                        shader: i32::from(!transparent),
+                        asset: u.asset,
+                        part: 0,
+                        cast: false,
+                    };
+                    self.batches.entry(key).or_default().data.push(Instance {
+                        matrix: (n.world * p.transform).to_cols_array(),
+                        tint: p.color,
+                        options: [0., 0.9, 0., 0.],
+                        weights: [0.; 4],
+                    });
+                };
+                if u.shader == particles::FIRE {
+                    particles::fire(f.args[19], u.options[0], emit);
+                } else {
+                    particles::siege(f.args[19], u.options[0], u.options[1], emit);
+                }
+                continue;
+            }
             if u.shader == 11 {
-                f.spot(n.world, u.options);
+                if frustum.visible(n.world.w_axis.truncate(), u.options[0]) {
+                    f.spot(n.world, u.options);
+                }
                 continue;
             }
             let Some(asset) = self.assets.get_mut(&u.asset) else {
@@ -437,7 +521,9 @@ impl Renderer {
             } else {
                 u.time.max(0.)
             };
-            if asset.parts.iter().any(|p| p.node.is_some()) {
+            if asset.sampled != Some((t, u.turret)) && asset.parts.iter().any(|p| p.node.is_some())
+            {
+                asset.sampled = Some((t, u.turret));
                 asset.rig.sample(t, u.turret);
             }
             for (i, p) in asset.parts.iter().enumerate() {
@@ -484,6 +570,7 @@ impl Renderer {
                 });
             }
         }
+        self.static_vp = reusable.then(|| f.args[..16].try_into().unwrap());
         self.instances.clear();
         for b in self.batches.values_mut() {
             b.offset = (self.instances.len() * std::mem::size_of::<Instance>()) as i32;
@@ -493,10 +580,15 @@ impl Renderer {
     pub unsafe fn render(&mut self, args: [f32; 48], updates: &[Update]) -> Result<usize> {
         self.scene.apply(updates);
         let mut f = Frame::new(args);
-        self.build(&mut f);
+        // An idle water animation only changes uniforms. Retain the previous
+        // visibility list and GPU instance stream until the scene or camera moves.
+        let rebuild = !updates.is_empty() || self.static_vp.is_none_or(|vp| vp != args[..16]);
+        if rebuild {
+            self.build(&mut f);
+        }
         let g = &self.gl;
         g.bind_buffer(gl::ARRAY_BUFFER, Some(self.stream));
-        if !self.instances.is_empty() {
+        if rebuild && !self.instances.is_empty() {
             g.buffer_data_u8_slice(
                 gl::ARRAY_BUFFER,
                 bytemuck::cast_slice(&self.instances),
@@ -504,18 +596,57 @@ impl Renderer {
             );
         }
         let mut draws = 0;
-        for depth in [true, false] {
+        if rebuild {
+            self.cached_sun = None;
+        }
+        // Powered mode uses a 1024² sun map. Mobile mode allocates only
+        // 128² tiles for local lights, and only while a lamp is visible.
+        let sun = args[39] > 0.;
+        let needs_atlas = sun || (args[39] < 0. && f.spots > 0);
+        if self
+            .shadow
+            .as_ref()
+            .is_some_and(|s| !needs_atlas || s.sun != sun)
+        {
+            let atlas = self.shadow.take().unwrap();
+            self.cached_sun = None;
+            g.delete_framebuffer(atlas.target);
+            g.delete_texture(atlas.texture);
+        }
+        if needs_atlas && self.shadow.is_none() {
+            self.shadow = Some(Shadow::new(g, sun)?);
+        }
+        let shadows = needs_atlas && (!sun || self.cached_sun != Some(f.shadow));
+        let sun_passes = usize::from(sun);
+        let passes = if shadows { sun_passes + f.spots } else { 0 };
+        for pass_index in 0..=passes {
+            let depth = pass_index < passes;
+            let matrix = if !depth {
+                None
+            } else if pass_index < sun_passes {
+                Some(&f.shadow)
+            } else {
+                Some(&f.spot_vp[pass_index - sun_passes])
+            };
+            let lamp_frustum = matrix
+                .filter(|_| pass_index >= sun_passes)
+                .map(|vp| Frustum::new(Mat4::from_cols_array(vp)));
+            g.depth_mask(true);
+            g.disable(gl::BLEND);
             if depth {
-                if f.args[39] <= 0. {
-                    continue;
+                if pass_index == 0 {
+                    self.cached_sun = sun.then_some(f.shadow);
+                    g.bind_texture(gl::TEXTURE_2D, None);
+                    g.bind_framebuffer(gl::FRAMEBUFFER, Some(self.shadow.as_ref().unwrap().target));
+                    g.clear(gl::DEPTH_BUFFER_BIT);
                 }
-                if self.shadow.is_none() {
-                    self.shadow = Some(Shadow::new(g)?);
+                if pass_index < sun_passes {
+                    g.viewport(0, 0, SIZE, SIZE);
+                } else {
+                    let i = (pass_index - sun_passes) as i32;
+                    let (tile, base) = if sun { (TILE, SIZE) } else { (MOBILE_TILE, 0) };
+                    g.viewport((i % 4) * tile, base + (i / 4) * tile, tile, tile);
                 }
-                let s = self.shadow.as_ref().unwrap();
-                g.bind_texture(gl::TEXTURE_2D, None);
-                g.bind_framebuffer(gl::FRAMEBUFFER, Some(s.target));
-                g.viewport(0, 0, SIZE, SIZE);
             } else {
                 g.bind_framebuffer(gl::FRAMEBUFFER, None);
                 if let Some(s) = &self.shadow {
@@ -523,15 +654,27 @@ impl Renderer {
                 }
                 g.viewport(0, 0, args[20] as i32, args[21] as i32);
                 g.clear_color(args[24], args[25], args[26], args[27]);
+                g.clear(gl::DEPTH_BUFFER_BIT | gl::COLOR_BUFFER_BIT);
             }
-            g.depth_mask(true);
-            g.disable(gl::BLEND);
-            g.clear(gl::DEPTH_BUFFER_BIT | gl::COLOR_BUFFER_BIT);
             let mut shader = -1;
             let mut pass = 0;
             for (key, b) in &self.batches {
                 if b.data.is_empty() || (depth && !key.cast) {
                     continue;
+                }
+                let part = &mut self.assets.get_mut(&key.asset).unwrap().parts[key.part];
+                if let Some(frustum) = &lamp_frustum {
+                    if !b.data.iter().any(|instance| {
+                        let m = Mat4::from_cols_array(&instance.matrix);
+                        let r = part.radius
+                            * m.x_axis
+                                .length()
+                                .max(m.y_axis.length())
+                                .max(m.z_axis.length());
+                        frustum.visible(m.transform_point3(part.center), r)
+                    }) {
+                        continue;
+                    }
                 }
                 if pass != key.pass {
                     pass = key.pass;
@@ -546,20 +689,34 @@ impl Renderer {
                     );
                     g.depth_mask(pass >= 3);
                 }
-                let kind = if depth { SHADOW } else { key.shader };
+                let kind = match key.shader {
+                    _ if depth => SHADOW,
+                    3 | 5 if args[22] > 0. => 4,
+                    shader => shader,
+                };
                 if shader != kind {
                     shader = kind;
                     if let std::collections::hash_map::Entry::Vacant(e) = self.programs.entry(kind)
                     {
                         e.insert(Program::compile(g, kind)?);
                     }
-                    self.programs[&kind].bind(g, &f, depth);
+                    self.programs[&kind].bind(g, &f, matrix);
                 }
-                let part = &self.assets[&key.asset].parts[key.part];
                 g.bind_vertex_array(Some(part.vao));
-                for j in 0..7 {
-                    attr(g, 5 + j, 4, 112, b.offset + 16 * j as i32);
-                    g.vertex_attrib_divisor(5 + j, 1);
+                // The same stream buffer survives orphaning. The VAO keeps its
+                // attribute offsets across frames, shadow passes and uploads.
+                if part.stream_offset != Some(b.offset) {
+                    for j in 0..7 {
+                        g.vertex_attrib_pointer_f32(
+                            5 + j,
+                            4,
+                            gl::FLOAT,
+                            false,
+                            std::mem::size_of::<Instance>() as i32,
+                            b.offset + 16 * j as i32,
+                        );
+                    }
+                    part.stream_offset = Some(b.offset);
                 }
                 g.draw_elements_instanced(
                     gl::TRIANGLES,

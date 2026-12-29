@@ -70,6 +70,7 @@ void main() {
         world = (model * vec4(p, 1.0)).xyz;
 
 #elif KIND == 9
+    localPoint = model[3].xyz;
     vec3 axis = model[0].xyz - 0.25 * model[1].xyz;
     vec3 side = cross(eye-model[3].xyz,axis);
     world = model[3].xyz + point.x*axis + side/max(length(side),0.001)*(uv.y-0.5);

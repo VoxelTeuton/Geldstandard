@@ -28,7 +28,7 @@ internal fun vorbereitetePfadkarte(
     }.value
 }
 
-/** Dieselbe perspektivische Projektion wie SceneView.worldToScreen, einmal pro Bild ausgelesen. */
+/** Dieselbe perspektivische Projektion wie CameraNode.worldToScreen, einmal pro Bild ausgelesen. */
 internal data class PfadBlick(val matrix: Transform, val breite: Int, val hoehe: Int, val nahgrenze: Float) {
     fun punkt(p: BrettPunkt, y: Float): Offset? = punkt(Float4(p.x, y, p.z, 1f))
     fun punkt(p: Position): Offset? = punkt(Float4(p, 1f))

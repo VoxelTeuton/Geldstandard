@@ -232,7 +232,7 @@ internal fun SceneScope.BrettObjektNodes(
                         val standort = ziel.belagerung
                         val halle = gleisplan.stationen[standort]?.halle
                         Belagerungsfeuer(anfang, ende, standort == objekt.position.anfang,
-                            basisHoehe, faktor, halle?.torAbstand ?: .42f, brettMaterialien)
+                            basisHoehe, faktor, halle?.torAbstand ?: .42f)
                     }
                     if (markierung || !modellSichtbar) {
                         CubeNode(

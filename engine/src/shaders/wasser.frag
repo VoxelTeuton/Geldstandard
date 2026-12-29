@@ -98,7 +98,7 @@ mat3 tangents(){
             float kamm = smoothstep(0.43, 0.87, duenung + 0.24*kraeuseln)
                 * smoothstep(0.70, 1.0, sin(c + 0.72*sin(b)));
             glanz = kamm * (1.0 - smoothstep(0.035, 0.11, pixelbreite));
-            farbe = mix(vec3(0.016, 0.155, 0.39), vec3(0.004, 0.032, 0.095), nacht)
+            farbe = mix(vec3(0.016, 0.155, 0.39), vec3(0.003, 0.039, 0.165), nacht)
                 * (1.0 + 0.27*welle);
         }
         vec3 bump = normalize(vec3(neigung * (0.25 + 0.75*detail), 1.0));

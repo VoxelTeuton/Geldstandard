@@ -120,7 +120,7 @@ gerichtete Normalen, nicht entartete Dreiecke, Bodenausrichtung, Skalierung,
 Drehung und GLB-Geometrie. Die beiden Dachgruppen werden zusätzlich mit
 verschiedenen rechteckigen Grundrissen auf exakte Maße, Zentrierung und Volumen geprüft.
 
-Die Android-Karte verwendet die Spielbrett-GLBs über SceneView/Filament in Spiel,
+Die Android-Karte verwendet die Spielbrett-GLBs über die Rust-Engine in Spiel,
 Editor und interaktiven Vorschauen. Gradle übernimmt die Laufzeitmodelle als
 `spielbrett/*.glb` in die App. Der typisierte Katalog `SpielbrettModellAsset` enthält
 Exportmaße und Typzuordnungen; seine Tests gleichen ihn mit diesem Manifest ab.
@@ -179,7 +179,7 @@ Trümmer des betroffenen Betriebs synchron. Für die vier Minen und 15
 anderen Betriebe gibt es eigene Unfallmodelle mit Absperrung.
 
 Für die Flutwelle unterteilt `Flutmeer.kt` die Dreiecke des Kartenausschnitts
-und teilt die Punkte an den Feldkanten. `materialien/flut.mat` hebt dieses
+und teilt die Punkte an den Feldkanten. `scene.vert` (Variante 7) hebt dieses
 Netz an, kippt den Kamm landeinwärts und lässt das Wasser anschließend
 zurückfließen. Die Küste liegt lokal bei X = 0, die Betriebsmitte bei
 X = 2/3. Bei Bild 62 erreicht die Lippe den Betrieb. `brecher.glb` enthält
@@ -450,7 +450,7 @@ Ein Wasserfeld gehört zum offenen Meer, wenn es über gemeinsame Dreieckskanten
 eine Außenkante des Bretts erreicht. Das Wasser außerhalb des Bretts und die
 offenen Wasserfelder bilden eine ebene Fläche mit durchlaufender Dünung.
 An flachen Küsten gehen Sandstrände in türkisfarbenes Flachwasser über.
-An Gebirgskanten brechen die Wellen vor Felsen. Das Material `brandung.mat`
+An Gebirgskanten brechen die Wellen vor Felsen. Das Material `brandung.frag`
 bewegt den Schaum auf einem Streifen entlang der Meeresküste. Die erste
 UV-Koordinate misst den Abstand vom Ufer, die zweite den Felsanteil.
 Ortsfestes Rauschen bestimmt, wo sich breite Gischt bildet. Zwei bewegte
@@ -462,29 +462,24 @@ Hafenpunkte für Import oder Export.
 
 Bei Dämmerung werden die Glasflächen von innen beleuchtet. Das Material
 `Fenster` trennt die Scheiben von Türen und anderen dunklen Flächen.
-Der Lichtschein entsteht durch Bloom auf den leuchtenden Modellflächen.
+Der Fragmentshader hellt die leuchtenden Flächen direkt auf.
 Gebäude ohne Fenster erhalten kein pauschales Punktlicht.
 Der Scheinwerfer der Dampflok sitzt auf der Vorderseite der Laterne
 und folgt der Lok auch in Kurven. Im verdeckten Hallenkern erlischt
 der Lichtkegel, sobald die Laterne die Halle erreicht.
 Ein Lichtkegel am Molenfeuer und der zugehörige Scheinwerfer drehen sich
-gemeinsam alle fünf Sekunden einmal um den Turm. Die Schattenkarte des
-Scheinwerfers begrenzt sowohl den sichtbaren Strahl als auch den Lichtfleck
+gemeinsam alle fünf Sekunden einmal um den Turm. Bei aktivierten Schatten
+begrenzt die Schattenkarte des
+Scheinwerfers sowohl den sichtbaren Strahl als auch den Lichtfleck
 auf dem Brett. So werfen Berge und Gebäude auch im Lichtkegel Schatten.
 Die Laterne sitzt so hoch, dass auch der untere Rand des Lichtkegels
 bei jeder Drehung über den beiden Kranauslegern des Großhafens bleibt.
 
-Die Filament-Materialien liegen in `materialien/`. Nach einer Änderung
-die Android-Dateien vom Projektstamm aus mit `matc` in der Filament-Version
-aus `gradle/libs.versions.toml` erzeugen.
-
-```bash
-for datei in assets/3d/spielbrett/materialien/*.mat; do
-    name=$(basename "$datei" .mat)
-    matc -p mobile -a opengl -a vulkan -V skinning,stereo,ssr,vsm,fog \
-        -o "apps/android/src/main/assets/licht/$name.filamat" "$datei"
-done
-```
+Die aktiven Materialien liegen als GLSL-Quelltext in
+[`engine/src/shaders`](../../../engine/src/shaders). Cargo bindet sie in
+die native Bibliothek ein. Der [Grafiktest](../../../engine/README.md)
+kompiliert alle Varianten und prüft gerenderte Pixel. Die früheren
+`.mat`-Dateien unter `materialien/` dienen nur als Referenz für den Export.
 
 #### Stege und Liegeplätze
 

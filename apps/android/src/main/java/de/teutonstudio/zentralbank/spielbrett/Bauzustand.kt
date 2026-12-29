@@ -200,7 +200,7 @@ internal fun anschluesse(stand: SpielZustand, letzte: KartenKante, pruefeAbbruch
         kante != letzte && kante !in requireNotNull(stand.karte).belegung.kantenNachPosition && bauauswahl(stand, KartenOrt.Kante(kante)).optionen.isNotEmpty()
     }
 
-/** Nur bis zum Ende der laufenden Phase. Keine SceneView-Objekte oder Activity-Referenzen halten. */
+/** Nur bis zum Ende der laufenden Phase. Keine Renderobjekte oder Activity-Referenzen halten. */
 @Stable
 class Bauzustand {
     internal var offen by mutableStateOf(false)

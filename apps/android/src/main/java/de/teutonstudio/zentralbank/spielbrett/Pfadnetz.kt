@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-// Die Kennungen entsprechen dem Attribut custom0.w in materialien/pfade.mat.
+// Die Kennungen entsprechen dem Attribut other.w in engine/src/shaders/path.vert.
 private enum class PfadForm(val id: Float) {
     LINIE(0f), PFEIL(1f), AUSSPARUNG(2f), KREIS(3f), SCHRAFFUR(4f), AUSWAHL(5f), FAHRTRICHTUNG(6f),
 }

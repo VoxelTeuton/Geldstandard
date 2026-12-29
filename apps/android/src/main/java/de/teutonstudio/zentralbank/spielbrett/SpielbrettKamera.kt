@@ -24,7 +24,7 @@ internal fun maximalerSpielbrettZoom(kameraAbstand: Float): Float =
     (kameraAbstand / (3f * GRUNDDREIECK_SEITENLAENGE)).coerceAtLeast(BetrachtungsTransformation.MIN_ZOOM)
 
 /**
- * 28 mm auf 24 mm Sensor an der kürzeren nutzbaren Seite. Filament bezieht die
+ * 28 mm auf 24 mm Sensor an der kürzeren nutzbaren Seite. Die Projektion bezieht die
  * Brennweite auf die volle Höhe. Beim Drehen tauschen dadurch die Bildwinkel
  * ihre Achsen, während der Maßstab am Fokus und die Zoomgrenzen gleich bleiben.
  */
@@ -46,7 +46,7 @@ internal class SpielbrettKameraKnoten : CameraNode() {
             updateProjection()
         }
 
-    // SceneView meldet die tatsächliche Renderfläche unabhängig von Compose.
+    // Android meldet die tatsächliche Renderfläche unabhängig von Compose.
     // Auch nach einer Änderung der Nah- oder Ferngrenze dieselbe Optik anwenden.
     override fun updateProjection(focalLength: Double, near: Float, far: Float, aspect: Double) {
         if (aspect.isFinite() && aspect > 0.0) {

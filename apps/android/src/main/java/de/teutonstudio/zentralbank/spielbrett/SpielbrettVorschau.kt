@@ -29,7 +29,7 @@ private val GrundFarbeDunkel = WasserRasterDunkel
 /**
  * Diese Vorschau projiziert dieselbe berechnete Brettgeometrie mit Compose Canvas aus
  * [transformation] in eine schräge Ansicht. Sie wird im Inspection Mode sowie für kleine,
- * nicht interaktive Kartenvorschauen verwendet; interaktive Ansichten rendern mit SceneView.
+ * nicht interaktive Kartenvorschauen verwendet; interaktive Ansichten rendern mit Rust.
  */
 @Composable
 internal fun SpielbrettVorschau(

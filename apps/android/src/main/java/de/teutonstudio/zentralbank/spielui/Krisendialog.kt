@@ -134,7 +134,7 @@ internal fun SceneScope.Krisenmodell(
     uhr: Ereignisuhr? = null, verzoegerung: Float = 0f,
     spielerfarbe: Color? = null, beiAnimationszeit: ((Float) -> Unit)? = null,
 ) {
-    val szene=remember(modelLoader,datei) { modelLoader.createModelInstance("ereignisse/$datei.glb") }
+    val szene=modelLoader.model("ereignisse/$datei.glb")
     ModelNode(szene, position, scale, autoAnimate = false) { dauer ->
         tint = spielerfarbe
         mode = if (spielerfarbe == null) 0f else 1f

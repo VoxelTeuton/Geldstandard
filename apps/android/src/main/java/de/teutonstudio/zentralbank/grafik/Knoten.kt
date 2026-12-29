@@ -72,8 +72,9 @@ internal class SceneScope(val engine: Engine, val modelLoader: ModelLoader,
         primitive(4, slices, stacks, materialInstance, position, rotation, scaled(scale, Scale(radius)), apply)
 
     @Composable
-    fun ModelNode(model: Geometry, position: Position, scale: Scale, autoAnimate: Boolean,
+    fun ModelNode(model: Geometry?, position: Position, scale: Scale, autoAnimate: Boolean,
                   apply: GeometryNode.(Float) -> Unit = {}) {
+        if (model == null) return
         val node = remember(model, autoAnimate) {
             GeometryNode(model, MaterialInstance(Shader.MODEL)).apply {
                 time = if (autoAnimate) -1f else 0f
@@ -85,6 +86,19 @@ internal class SceneScope(val engine: Engine, val modelLoader: ModelLoader,
             node.scale = scale
         }
         NodeLifecycle(node)
+    }
+
+    @Composable
+    fun Particles(type: Shader, position: Position, phase: Float, range: Float = 0f, yaw: Float = 0f) {
+        val n = remember(type, phase, range) {
+            val shape = engine.primitives.getOrPut(Triple(4,7,5)) { Geometry(4,7,5) }
+            GeometryNode(shape, MaterialInstance(type, metallic = phase, roughness = range)).apply { time = -1f }
+        }
+        SideEffect {
+            n.position = position
+            n.rotation = Rotation(y = yaw)
+        }
+        NodeLifecycle(n)
     }
 
     @Composable
