@@ -1,12 +1,60 @@
 # Rust und Filament auf dem Samsung SM-X920
 
+## Nachmessung der Globusdrehung
+
+**Die Optimierung erhöht die Bildrate beim Drehen von 57,7 auf 68,3 FPS.**
+Damit schrumpft der Rückstand gegenüber Filament von 17,1 auf 1,9 %.
+Gegenüber dem bisherigen Rust-Stand steigt die Bildrate um 18,3 %, der
+p95-Bildabstand sinkt um 24,5 %. Das Tablet benötigt beim Drehen im
+Mittel 4,06 W, also 28,0 % weniger als mit Filament und 5,0 % weniger
+als zuvor mit Rust.
+
+| Globus drehen | FPS | p95 | p99 | CPU-Kerne | Leistung | Energie in 32 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Filament `28ada4df` | 69,6 | 24,0 ms | 28,7 ms | 1,83 | 5,64 W | 50,09 mWh |
+| Rust `a4b457f8` | 57,7 | 25,0 ms | 30,9 ms | 1,43 | 4,27 W | 37,96 mWh |
+| Rust `cc48309b` | 68,3 | 18,9 ms | 26,1 ms | 1,43 | 4,06 W | 36,06 mWh |
+
+Die Kamera übernimmt die aktuelle Fingerbewegung vor jedem Bild. Bei
+aktiven Gesten fordert die App auf dem SM-X920 den nächsten Bildschirmtakt
+bereits während der Ausgabe an. Der Renderer verwendet bei unveränderter
+Sichtbarkeit die Instanzdaten weiter und überspringt abgewandte
+Meeresdreiecke. Auflösung und Detailstufen blieben gleich. Mit ruhender
+Kamera wurden in beiden Läufen weiterhin 15,0 FPS gemessen.
+
+Die [beiden neuen Läufe](sm-x920/globus-optimiert.csv) folgten nach zwei
+Zwischenständen mit demselben Testcode, denselben Szenen und derselben
+Fensterhelligkeit wie unten beschrieben. Die Läufe 07 und 08 ergaben
+68,35 und 68,25 FPS bei der Drehung. Die Zwischenstände 05 und 06 gehen
+nicht in die Mittelwerte ein. Die Vergleichswerte für Filament und das
+bisherige Rust stammen aus den vier ursprünglichen Läufen. Das sind
+zeitlich getrennte Stichproben auf einem Gerät. Die kleine Differenz von
+1,3 FPS zu Filament sollte man entsprechend vorsichtig interpretieren.
+Die Bildrate zählt Texturwechsel einschließlich der Wasseranimation.
+Die Testgeste sendet etwa 60 Bewegungen pro Sekunde.
+
+Über die drei gleich langen Szenen verbrauchte das Tablet im Mittel
+109,26 mWh, 33,5 % weniger als mit Filament und 2,5 % weniger als im
+ersten Rust-Test. Die Leistungsaufnahme bei ruhender Kamera stieg von
+3,23 auf 3,27 W. Beim Verschieben des großen Bretts sank sie von 5,11
+auf 4,97 W, die Bildrate von 68,6 auf 67,0 FPS. Der p95-Bildabstand
+blieb bei 16 ms. Alle 198 neuen Stichproben meldeten Akkubetrieb ohne
+Energiesparmodus und die thermische Stufe 0 bei 23,7 bis 23,8 °C.
+
+Nach beiden Messläufen bestanden drei weitere Gerätetests in `GlobusTabletTest`.
+Sie prüfen den Bildstillstand unter einem Vollbilddialog und bei pausierter
+Vorschau, die sichtbare Drehung nach der Wiederaufnahme sowie Zoom und
+Drehung nach einem App-Wechsel, auch bei einer Nahansicht mit Handelsweg.
+
+## Ursprünglicher Vergleich vor der Optimierung
+
 **Im Test mit drei gleich langen Szenen benötigte das Tablet mit Rust
 31,8 % weniger Energie.** Die größte Verbesserung zeigte das Verschieben
 der großen Karte. Rust lieferte dort 14,1 % mehr Bilder pro Sekunde und
 senkte die elektrische Leistungsaufnahme des Tablets um 44,9 %. Bei der
 Drehung des Globus blieb Filament schneller.
 
-## Ergebnisse auf Akku
+### Ergebnisse auf Akku
 
 Die Werte sind Mittel aus zwei Durchläufen je Engine. Die Differenz bezieht
 sich auf die Leistungsaufnahme mit Filament. Jede Szene lief pro Durchgang
@@ -31,7 +79,7 @@ Rust den Zielwert von 60 FPS in beiden Läufen (67,6 und 69,6 FPS). Die
 Bildsteuerung setzt auf diesem 120-Hz-Display damit keine harte Obergrenze.
 Die CPU-Zeit der App über alle drei Szenen sank um 40,8 %.
 
-## Energie pro Durchlauf
+### Energie pro Durchlauf
 
 Die Werte umfassen die drei Messfenster mit zusammen rund 96 Sekunden.
 
@@ -54,7 +102,7 @@ vom separat gemeldeten geglätteten Strom ab.
 - Physisches Samsung SM-X920 mit Android API 37. Die App nutzte 2.960 × 1.848
   Pixel bei gemeldeten 120 Hz. Die Helligkeit des Testfensters war auf 32 %
   festgelegt. Die systemweite Einstellung blieb erhalten.
-- Beide APKs stammen aus der Spielversion `3.3.0-mk3` mit Versionscode 8.
+- Die beiden ursprünglichen APKs stammen aus der Spielversion `3.3.0-mk3` mit Versionscode 8.
   Filament wurde aus `28ada4df` gebaut, Rust aus `a4b457f8`. Beide liefen
   als Variante `lasttest` mit Release-Einstellungen und deaktiviertem Debugging. Nur die Paketnamen der Testinstallationen und
   die zusätzliche Instrumentierung weichen vom jeweiligen Commit ab.
@@ -108,15 +156,18 @@ Shaders. Eine vollständige Spielpartie kann eine andere Mischung enthalten.
 
 [`EngineVergleichTest.kt`](EngineVergleichTest.kt) ist der für beide Engines
 identische Messcode. Die [Protokolle](sm-x920) enthalten die Einzelmessungen.
-Die [CSV-Datei](sm-x920/messwerte.csv) lässt sich aus dem Projektstamm
-ohne Android-Gerät mit folgendem Befehl erzeugen.
+Die folgenden Befehle geben aus dem Projektstamm die [ursprünglichen
+Messwerte](sm-x920/messwerte.csv) und die [Nachmessung](sm-x920/globus-optimiert.csv)
+als CSV aus. Dafür ist kein Android-Gerät erforderlich.
 
 ```sh
 python3 engine/tablet/auswerten.py
+python3 engine/tablet/auswerten.py engine/tablet/sm-x920 07-rust 08-rust
 ```
 
-[`bauen.sh`](bauen.sh) exportiert beide festgelegten Commits in neue
-Build-Ordner und erzeugt die Testpakete. Dafür gelten die
+[`bauen.sh`](bauen.sh) baut standardmäßig den ursprünglichen Vergleich.
+Mit `bash engine/tablet/bauen.sh --optimiert` baut es Filament und die
+optimierte Rust-Version `cc48309b` in separaten Ordnern. Dafür gelten die
 [Build-Voraussetzungen](../README.md) mit gesetztem `ANDROID_HOME`
 und `ANDROID_NDK_HOME`. Das Skript greift auf kein Gerät zu.
 Der Test heißt `de.teutonstudio.zentralbank.spielbrett.EngineVergleichTest`.

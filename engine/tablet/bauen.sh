@@ -2,6 +2,14 @@
 # Baut nur APKs. Das Tablet wird nicht automatisch angesprochen.
 set -euo pipefail
 
+rust_revision=a4b457f8cf6ad19a4587f9fae1c617226c83e4f3
+if [[ $# -eq 1 && $1 == --optimiert ]]; then
+    rust_revision=cc48309b65fa080c8bf3a725adc22201ae771ece
+elif [[ $# -ne 0 ]]; then
+    echo "Aufruf: $0 [--optimiert]" >&2
+    exit 2
+fi
+
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 : "${ANDROID_HOME:?Bitte ANDROID_HOME auf das Android SDK setzen}"
@@ -14,7 +22,7 @@ for engine in filament rust; do
     if [ "$engine" = filament ]; then
         revision=28ada4df0362e2fde8e2ef09bf096639895a4716
     else
-        revision=a4b457f8cf6ad19a4587f9fae1c617226c83e4f3
+        revision="$rust_revision"
         extra=(engine)
     fi
     dir="$ziel/$engine"
