@@ -21,6 +21,18 @@ class SpielbrettBildtaktTest {
         }
     }
 
+    @Test fun schnellerTaktNurBeiAktiverGlobusgesteOhneSparmodus() {
+        for (profil in listOf(PowerProfile.POWERED, PowerProfile.MOBILE)) {
+            for ((hz,ms) in listOf(60 to 16L,90 to 11L,120 to 8L,144 to 13L,240 to 8L)) {
+                assertEquals(ms,frameIntervalMs(profil,hz.toFloat(),true,false,globeDrag=true))
+            }
+            assertEquals(16L,frameIntervalMs(profil,120f,true,false))
+            assertEquals(frameIntervalMs(profil,120f,false,false),
+                frameIntervalMs(profil,120f,false,false,globeDrag=true))
+        }
+        assertEquals(33L,frameIntervalMs(PowerProfile.SAVER,120f,true,true,globeDrag=true))
+    }
+
     @Test fun fehlerhafteBildwiederholrateFaelltAuf60HzZurueck() {
         for (hz in listOf(0f,Float.NaN,Float.POSITIVE_INFINITY)) {
             assertEquals(66L,frameIntervalMs(PowerProfile.MOBILE,hz,false,false))

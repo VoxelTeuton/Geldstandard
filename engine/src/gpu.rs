@@ -118,7 +118,10 @@ struct Frame {
     beams: [f32; 32],
 }
 impl Frame {
-    fn new(args: [f32; 48]) -> Self {
+    fn sun_matrix(args: &[f32; 48]) -> Mat4 {
+        if args[39] <= 0. {
+            return Mat4::IDENTITY;
+        }
         let dir = Vec3::from_slice(&args[28..]).normalize_or(Vec3::Y);
         let target = Vec3::from_slice(&args[44..]);
         let radius = args[47].clamp(2., 2000.);
@@ -127,11 +130,12 @@ impl Frame {
             target,
             if dir.y.abs() > 0.97 { Vec3::Z } else { Vec3::Y },
         );
-        let shadow =
-            Mat4::orthographic_rh_gl(-radius, radius, -radius, radius, 0.01, radius * 4.) * view;
+        Mat4::orthographic_rh_gl(-radius, radius, -radius, radius, 0.01, radius * 4.) * view
+    }
+    fn new(args: [f32; 48]) -> Self {
         Self {
             args,
-            shadow: shadow.to_cols_array(),
+            shadow: Self::sun_matrix(&args).to_cols_array(),
             spots: 0,
             spot_vp: [[0.; 16]; 8],
             lamps: [0.; 32],
@@ -353,6 +357,7 @@ pub struct Renderer {
     batches: BTreeMap<Key, Batch>,
     instances: Vec<Instance>,
     static_vp: Option<[f32; 16]>,
+    visibility: Vec<(Vec3, f32, bool)>,
     cached_sun: Option<[f32; 16]>,
 }
 impl Renderer {
@@ -382,6 +387,7 @@ impl Renderer {
             batches: BTreeMap::new(),
             instances: Vec::new(),
             static_vp: None,
+            visibility: Vec::new(),
             cached_sun: None,
         })
     }
@@ -469,7 +475,29 @@ impl Renderer {
         );
         Ok(())
     }
+    // Both rejected and drawn parts matter. A camera move only needs a new
+    // stream if a part enters or leaves the frustum. Lights and animated
+    // instances have no static_vp and always rebuild.
+    fn reuse_instances(&mut self, vp: &[f32]) -> bool {
+        let Some(previous) = &mut self.static_vp else {
+            return false;
+        };
+        if previous != vp {
+            let frustum = Frustum::new(Mat4::from_cols_slice(vp));
+            if self
+                .visibility
+                .iter()
+                .any(|&(center, radius, visible)| frustum.visible(center, radius) != visible)
+            {
+                return false;
+            }
+            previous.copy_from_slice(vp);
+        }
+        true
+    }
+
     fn build(&mut self, f: &mut Frame) {
+        self.visibility.clear();
         let mut reusable = true;
         let frustum = Frustum::new(Mat4::from_cols_slice(&f.args));
         for batch in self.batches.values_mut() {
@@ -477,7 +505,7 @@ impl Renderer {
         }
         for n in self.scene.nodes.values().filter(|n| n.visible) {
             let u = n.state;
-            if u.time < 0. || u.shader == 11 {
+            if u.time < 0. || matches!(u.shader, 11 | particles::FIRE | particles::SIEGE) {
                 reusable = false;
             }
             if u.shader == particles::FIRE || u.shader == particles::SIEGE {
@@ -539,8 +567,14 @@ impl Renderer {
                 }
                 let center = world.transform_point3(p.center);
                 let radius = p.radius * scale;
-                if !matches!(u.shader, 7..=9) && !frustum.visible(center, radius) {
-                    continue;
+                if !matches!(u.shader, 7..=9) {
+                    let visible = frustum.visible(center, radius);
+                    if reusable {
+                        self.visibility.push((center, radius, visible));
+                    }
+                    if !visible {
+                        continue;
+                    }
                 }
                 let pass = match u.shader {
                     PATH => {
@@ -580,9 +614,7 @@ impl Renderer {
     pub unsafe fn render(&mut self, args: [f32; 48], updates: &[Update]) -> Result<usize> {
         self.scene.apply(updates);
         let mut f = Frame::new(args);
-        // An idle water animation only changes uniforms. Retain the previous
-        // visibility list and GPU instance stream until the scene or camera moves.
-        let rebuild = !updates.is_empty() || self.static_vp.is_none_or(|vp| vp != args[..16]);
+        let rebuild = !updates.is_empty() || !self.reuse_instances(&args[..16]);
         if rebuild {
             self.build(&mut f);
         }
@@ -656,6 +688,7 @@ impl Renderer {
                 g.clear_color(args[24], args[25], args[26], args[27]);
                 g.clear(gl::DEPTH_BUFFER_BIT | gl::COLOR_BUFFER_BIT);
             }
+            let mut cull = false;
             let mut shader = -1;
             let mut pass = 0;
             for (key, b) in &self.batches {
@@ -702,6 +735,17 @@ impl Renderer {
                     }
                     self.programs[&kind].bind(g, &f, matrix);
                 }
+                // Only the globe ocean has guaranteed outward winding and
+                // an exterior camera. Skip the far hemisphere before shading.
+                let ocean = key.shader == 5;
+                if cull != ocean {
+                    cull = ocean;
+                    if cull {
+                        g.enable(gl::CULL_FACE);
+                    } else {
+                        g.disable(gl::CULL_FACE);
+                    }
+                }
                 g.bind_vertex_array(Some(part.vao));
                 // The same stream buffer survives orphaning. The VAO keeps its
                 // attribute offsets across frames, shadow passes and uploads.
@@ -726,6 +770,9 @@ impl Renderer {
                     b.data.len() as i32,
                 );
                 draws += 1;
+            }
+            if cull {
+                g.disable(gl::CULL_FACE);
             }
         }
         g.bind_vertex_array(None);

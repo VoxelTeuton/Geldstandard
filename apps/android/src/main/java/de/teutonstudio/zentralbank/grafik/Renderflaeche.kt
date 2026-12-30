@@ -65,8 +65,9 @@ private class Window(surface: Surface) {
 internal enum class PowerProfile { POWERED, MOBILE, SAVER }
 
 /** Target rates are rounded down to whole display periods, including 90 and 120 Hz. */
-internal fun frameIntervalMs(profile: PowerProfile, hz: Float, input: Boolean, motion: Boolean): Long {
-    val rate = when (profile) {
+internal fun frameIntervalMs(profile: PowerProfile, hz: Float, input: Boolean, motion: Boolean,
+                             globeDrag: Boolean = false): Long {
+    val rate = if (input && globeDrag && profile != PowerProfile.SAVER) 120 else when (profile) {
         PowerProfile.POWERED -> if (input || motion) 60 else 30
         PowerProfile.MOBILE -> if (input) 60 else if (motion) 30 else 15
         PowerProfile.SAVER -> if (input) 30 else if (motion) 20 else 10
@@ -79,7 +80,8 @@ internal fun frameIntervalMs(profile: PowerProfile, hz: Float, input: Boolean, m
  * A slow GPU can drop a frame but cannot grow the queue. */
 private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreographer.FrameCallback {
     private val choreographer = Choreographer.getInstance()
-    private val ui = Handler(Looper.getMainLooper())
+    // A traversal barrier must not hold back the completed EGL swap.
+    private val ui = Handler.createAsync(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var window: Window? = null
@@ -91,11 +93,15 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     private var scheduled = false
     private var dirty = true
     private var initial = 2
+    private var pendingVsync = 0L
+    private var delayed = false
     private var lastTouch = 0L
+    private var dragUntil = 0L
     private var lastFrame = 0L
     private var profile = PowerProfile.MOBILE
     private var display: Display? = null
     private var displayHz = 60f
+    var fastGlobeDrag = false
     var continuous = false
     var moving: () -> Boolean = { false }
     var tick: (Long) -> Unit = {}
@@ -125,6 +131,7 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     }
     fun detach() {
         stopScheduling()
+        dragUntil = 0L
         generation++
         val h = handler ?: return
         handler = null
@@ -152,36 +159,59 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         wake()
     }
     fun input(e: MotionEvent): Boolean {
+        val handled = touch?.invoke(e) ?: false
         lastTouch = SystemClock.uptimeMillis()
-        stopScheduling()
+        // Only bridge short gaps between accepted moves, never a stationary finger.
+        dragUntil = if (fastGlobeDrag && handled && e.actionMasked == MotionEvent.ACTION_MOVE)
+            lastTouch + 50L else 0L
+        if (scheduled && delayed) stopScheduling()
         wake()
-        return touch?.invoke(e) ?: false
+        return handled
     }
     fun wake() {
         dirty = true
         schedule()
     }
+    private fun fastDrag(now: Long) = now < dragUntil && profile != PowerProfile.SAVER &&
+        displayHz.roundToInt() in 61..120
+
     private fun stopScheduling() {
+        pendingVsync = 0L
         if (scheduled) choreographer.removeFrameCallback(this)
         scheduled = false
     }
     private fun schedule() {
         if (handler == null || !active || !resumed || camera.viewport.width <= 0 || camera.viewport.height <= 0) {
             stopScheduling()
+            dragUntil = 0L
             return
         }
         if (scheduled || running || !(dirty || initial > 0 || continuous || moving() || engine.animated.isNotEmpty())) return
         val now = SystemClock.uptimeMillis()
-        val delay = frameIntervalMs(profile,displayHz,now-lastTouch < 350,moving() || engine.animated.isNotEmpty())
-        val wait = if (initial > 0) 0 else
+        val delay = frameIntervalMs(profile, displayHz, now - lastTouch < 350,
+            moving() || engine.animated.isNotEmpty(), now < dragUntil)
+        val wait = if (initial > 0 || fastDrag(now)) 0 else
             (lastFrame + delay - now - (800 / displayHz).toLong()).coerceAtLeast(0)
+        delayed = wait > 0
         scheduled = true
         choreographer.postFrameCallbackDelayed(this,wait)
     }
     override fun doFrame(nanos: Long) {
         scheduled = false
         val worker = handler ?: return
-        if (!active || !resumed || running) return
+        if (!active || !resumed) return
+        if (running) {
+            pendingVsync = nanos
+            return
+        }
+        // Request the next display tick before swapping. If EGL is still
+        // busy on that tick, remember only its time. No second packet or
+        // stale camera state is queued behind the running frame.
+        if (fastDrag(SystemClock.uptimeMillis())) {
+            delayed = false
+            scheduled = true
+            choreographer.postFrameCallback(this)
+        }
         running = true
         dirty = false
         lastFrame = nanos/1_000_000L
@@ -243,10 +273,16 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
             ui.post complete@{
                 if (version != generation) return@complete
                 running = false
+                val pending = pendingVsync
+                pendingVsync = 0L
                 if (ok) {
                     retry = true
-                    schedule()
+                    if (pending != 0L && fastDrag(SystemClock.uptimeMillis()) &&
+                        System.nanoTime() - pending < 1_000_000_000L / displayHz.roundToInt()) {
+                        doFrame(pending)
+                    } else schedule()
                 } else {
+                    stopScheduling()
                     // A recreated context needs the full scene. Bound retries to
                     // avoid spinning on a lost window or a persistent GL failure.
                     packet = Packet()
@@ -267,7 +303,7 @@ internal fun RustScene(
     modifier: Modifier, engine: Engine, modelLoader: ModelLoader,
     cameraNode: CameraNode, isRendering: Boolean, texture: Boolean,
     opaque: Boolean = false, continuous: Boolean = false, moving: () -> Boolean = { false },
-    onTouchEvent: ((MotionEvent) -> Boolean)? = null, onFrame: (Long) -> Unit = {},
+    fastGlobeDrag: Boolean = false, onTouchEvent: ((MotionEvent) -> Boolean)? = null, onFrame: (Long) -> Unit = {},
     content: @Composable SceneScope.() -> Unit,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -312,6 +348,7 @@ internal fun RustScene(
     SideEffect {
         loop.active = isRendering
         loop.continuous = continuous
+        loop.fastGlobeDrag = fastGlobeDrag
         loop.tick = onFrame
         loop.moving = moving
         loop.touch = onTouchEvent

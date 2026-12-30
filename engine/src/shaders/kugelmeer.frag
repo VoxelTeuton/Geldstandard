@@ -1,8 +1,3 @@
-mat3 tangents(){
-    vec3 n=normalize(norm);
-    vec3 t=normalize(cross(n,abs(n.z)<0.98 ? vec3(0.,0.,1.) : vec3(1.,0.,0.)));
-    return mat3(t,cross(n,t),n);
-}
 // Vier Eckwerte einer Schicht des räumlichen Rauschfelds.
     highp vec4 ecken(highp uvec4 h) {
         h = (h ^ (h >> 16u)) * 2246822519u;
@@ -50,16 +45,22 @@ mat3 tangents(){
 
         // Die Drift schließt nach 48 Sekunden. Alle drei Felder durchziehen die
         // ganze Kugel ohne Längengradnaht oder bevorzugte Richtung an den Polen.
-        vec4 see = wellen(p, mat3(1.13, 0.64, -0.81, -0.28, 0.49, 0.0, 0.24, 0.14, 0.45),
-            vec3(3.2*drift.x, 1.1*drift.y, 0.7*drift.y)) * seeAnteil;
-        vec4 wind = wellen(p, mat3(-0.74, 1.62, 1.55, 1.13, 0.52, 0.0, 0.36, -0.79, 1.0),
-            vec3(3.9*drift.y, -1.6*drift.x, 0.9*drift.x)) * windAnteil;
+        vec4 see = vec4(0.0);
+        vec4 wind = vec4(0.0);
+        if (seeAnteil > 0.0) {
+            see = wellen(p, mat3(1.13, 0.64, -0.81, -0.28, 0.49, 0.0, 0.24, 0.14, 0.45),
+                vec3(3.2*drift.x, 1.1*drift.y, 0.7*drift.y)) * seeAnteil;
+        }
+        if (windAnteil > 0.0) {
+            wind = wellen(p, mat3(-0.74, 1.62, 1.55, 1.13, 0.52, 0.0, 0.36, -0.79, 1.0),
+                vec3(3.9*drift.y, -1.6*drift.x, 0.9*drift.x)) * windAnteil;
+        }
         // In der Ferne bleibt anstelle des Kräuselns die lange Dünung sichtbar.
         vec4 kraeuseln = vec4(0.0);
         if (detail > 0.0) {
             kraeuseln = wellen(p, mat3(3.2, -2.1, 4.1, 1.52, 2.31, 0.0, -1.2, 0.79, 1.34),
                 vec3(-5.3*drift.x, 2.7*drift.y, -1.8*drift.y)) * detail;
-        } else {
+        } else if (pixelbreite < 2.5) {
             vec4 lang = wellen(p, mat3(0.18, 0.33, -0.25, -0.19, 0.10, 0.0, 0.06, 0.11, 0.19),
                 vec3(1.7*drift.y, 0.8*drift.x, -0.6*drift.x));
             see += lang * smoothstep(0.21, 0.75, pixelbreite) * (1.0 - smoothstep(1.2, 2.5, pixelbreite));
@@ -69,10 +70,11 @@ mat3 tangents(){
         vec3 gradient = 0.095*see.xyz + 0.050*wind.xyz + 0.016*kraeuseln.xyz;
         // Kettenregel für den Strömungsversatz mit den vertauschten Achsen.
         gradient += (gradient * staerke * frequenz * cos(phase)).zxy;
-        // Neigung im Tangentenraum des jeweiligen Dreiecks.
-        vec2 neigung = (gradient * tangents()).xy;
-        vec3 bump = normalize(vec3(-neigung * (0.30 + 0.70*detail), 1.0));
-
+        // Direkt auf die Tangentialebene projizieren. So entfällt der
+        // Basiswechsel in den Tangentenraum und zurück.
+        vec3 n = normalize(norm);
+        vec3 neigung = gradient - n*dot(n, gradient);
+        vec3 bump = normalize(n - neigung * (0.30 + 0.70*detail));
 
         float glanz = smoothstep(0.37, 0.80, duenung) * smoothstep(0.22, 0.68, kraeuseln.w)
             * (1.0 - smoothstep(0.035, 0.11, pixelbreite));
@@ -82,5 +84,5 @@ mat3 tangents(){
         float rough = 0.32 + 0.15*(1.0-detail);
 
         vec4 emissive = vec4(farbe*0.16 + vec3(0.22, 0.39, 0.44)*glanz*(0.4 - 0.31*nacht), 0.0);
-    pixel=displayColor(vec4(light(baseColor.rgb,tangents()*bump,0.,rough)+emissive.rgb,1.));
+    pixel=displayColor(vec4(light(baseColor.rgb,bump,0.,rough)+emissive.rgb,1.));
 }

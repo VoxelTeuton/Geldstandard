@@ -100,6 +100,24 @@ class KugelLandschaftTest {
         assertEquals(1,kamera(44f).detailstufe(gebiet,2))
     }
 
+    @Test fun meerZeigtAuchAnDenGrenzenDerPufferNachAussen() {
+        val welt = Kugelnetz.R60
+        var anzahl = 0
+        kugelLandschaft(Kugelboden(welt, emptyList())) { typ, mesh ->
+            assertEquals(Kugelmeer, typ)
+            fun punkt(i: Int) = mesh.ecken[mesh.indizes[i]].position.let {
+                Kugelpunkt(it.x.toDouble(), it.y.toDouble(), it.z.toDouble())
+            }
+            for (i in mesh.indizes.indices step 3) {
+                val a = punkt(i)
+                val normale = (punkt(i+1) - a) kreuz (punkt(i+2) - a)
+                assertTrue((normale mal a) > 0.0)
+                anzahl++
+            }
+        }
+        assertEquals(welt.anzahl, anzahl)
+    }
+
     @Test fun innenwasserHatEigeneOberflaecheOhneBrandung() {
         val see = netz.feld(3)
         val inseln = see.kanten().map { k -> land(angrenzendeFelder(k).first { it != see }, GelaendeTyp.EBENE) }

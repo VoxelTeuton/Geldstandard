@@ -63,20 +63,26 @@ internal class Kugelkamera(val blick: BetrachtungsTransformation, private val gr
 
     // Die Nahgrenze mitführen, damit die Tiefe bei großer Entfernung nicht
     // auf den Hintergrund gerundet wird. Reserve für Modelle und schräge Sicht.
-    val nah = max(.01, (auge.laenge() - radius)*.1).toFloat()
-    val fern = (auge.laenge() + 2*radius).toFloat()
+    private val augenabstand = auge.laenge()
+    val nah = max(.01, (augenabstand - radius)*.1).toFloat()
+    val fern = (augenabstand + 2*radius).toFloat()
 
     // Sichtkegel mit Reserve für die Ausdehnung eines Abschnitts und hohe Gipfel.
     fun detailstufe(gebiet: Kugelausschnitt, bisher: Int = 0): Int {
         val radiusMitReserve = gebiet.reichweite + 2.0
         val rand = radiusMitReserve + if (bisher != 0) 3.0 else 0.0
-        val ziel = gebiet.mitte * radius
-        val v = ziel - auge
-        val tiefe = -(v mal achse)
-        if (tiefe < -rand || (gebiet.mitte mal auge) + rand * auge.laenge() / radius < radius) return 0
-        if (abs(v mal rechts) > rand + (tiefe + rand) * mitte.x / brennweite ||
-            abs(v mal auf) > rand + (tiefe + rand) * mitte.y / brennweite) return 0
-        val entfernung = v.laenge() - radiusMitReserve
+        val zentrum = gebiet.mitte
+        if ((zentrum mal auge) + rand * augenabstand / radius < radius) return 0
+        // Keine temporären Kugelpunkte für jeden Abschnitt einer Kamerabewegung.
+        val x = zentrum.x * radius - auge.x
+        val y = zentrum.y * radius - auge.y
+        val z = zentrum.z * radius - auge.z
+        fun skalar(richtung: Kugelpunkt) = x*richtung.x + y*richtung.y + z*richtung.z
+        val tiefe = -skalar(achse)
+        if (tiefe < -rand ||
+            abs(skalar(rechts)) > rand + (tiefe + rand) * mitte.x / brennweite ||
+            abs(skalar(auf)) > rand + (tiefe + rand) * mitte.y / brennweite) return 0
+        val entfernung = sqrt(x*x + y*y + z*z) - radiusMitReserve
         return when {
             entfernung < 36 || bisher==2 && entfernung < 43 -> 2
             entfernung < 125 || bisher>0 && entfernung < 138 -> 1

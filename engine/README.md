@@ -42,6 +42,16 @@ Bildwiederholfrequenz und Szenenlast ab.
 | Auf Akku | 15 | 30 | 60 |
 | Android-Energiesparmodus oder erhöhte Temperatur | 10 | 20 | 30 |
 
+Bei aktiven Wischgesten auf dem Globus kann die Engine bis zu 120 Bilder
+pro Sekunde anfordern. Bei 90 Hz ist das Ziel 90 FPS, bei 120 Hz 120 FPS.
+Der schnellere Takt endet beim Loslassen oder nach 50 ms ohne weitere
+Bewegung. Das Sparprofil, der Ruhetakt und andere Szenen behalten ihre
+bisherigen Ziele. Vor jedem Bild übernimmt der Renderer die letzte
+Kamerabewegung zusammen mit der passenden Lichtrichtung. Bei 61 bis
+120 Hz merkt er während der Geste schon beim Zeichnen den nächsten
+Bildschirmtakt vor. Ist die GPU noch beschäftigt, behält er nur den
+Zeitpunkt und verwirft ihn nach einer Displayperiode.
+
 Ab Androids Temperaturstufe `THERMAL_STATUS_MODERATE` hat das sparsamste
 Profil Vorrang, auch am Ladegerät. Es ersetzt die mehrschichtige
 Wasserberechnung durch zwei Wellenzüge mit gleicher Umlaufzeit. Bewegungen
@@ -75,10 +85,15 @@ direkt im Material. Ein bildschirmfüllender Bloom-Pass entfällt.
   Morph-Ziele der Ereignisse werden zur Laufzeit ausgewertet.
   [particles.rs](src/particles.rs) erzeugt Feuer und Belagerungseffekte.
 - [gpu.rs](src/gpu.rs) bündelt gleiche Geometrien mit individuellen
-  Transformationen und Farben zu instanzierten Zeichenaufrufen. Bei reiner
-  Wasserbewegung bleiben Sichtliste und Instanzdaten auf der GPU nutzbar.
-  Die [Shader](src/shaders) werden pro Kontext bei der ersten Verwendung
-  kompiliert.
+  Transformationen und Farben zu instanzierten Zeichenaufrufen. Bei einer
+  Kamerabewegung prüft der Renderer die Begrenzungskugeln aller statischen
+  Teile, auch der ausgeblendeten. Solange sich die Sichtbarkeit und die
+  Szene nicht ändern, verwendet er den Instanzpuffer weiter. Laufende
+  Modellanimationen, Partikel und Scheinwerfer werden neu ausgewertet.
+  Beim Ozean auf dem Globus überspringt die GPU abgewandte Dreiecke.
+  Der [Wassershader](src/shaders/kugelmeer.frag) projiziert die Neigung
+  direkt auf die Tangentialebene und überspringt vollständig ausgeblendete
+  Wellen. Die Shader werden pro Kontext bei der ersten Verwendung kompiliert.
 
 ## Prüfen
 

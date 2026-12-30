@@ -161,12 +161,14 @@ internal fun SpielbrettSzene.Kugelbrett() {
     val modelle = remember(loader,materialLoader) { SpielbrettModelle(materialLoader) }
 
 
-    val licht = engine.main
-    val fuellung = engine.fill
     var groesse by remember { mutableStateOf(IntSize(1,1)) }
     val netz = modell.hexagon.kugelnetz
-    val transformation = betrachtungsStatus.transformation
-    val blick = remember(transformation,groesse,netz) { Kugelkamera(transformation,groesse,netz) }
+    // Nur Verbraucher der Blickrichtung beobachten die Geste. Der Aufbau
+    // der Oberfläche und der Landschaft bleibt bei Kamerabewegungen bestehen.
+    val kamerasicht = remember(betrachtungsStatus, groesse, netz) {
+        derivedStateOf { Kugelkamera(betrachtungsStatus.transformation, groesse, netz) }
+    }
+    val blick by kamerasicht
     val steuerung = rememberKartenSteuerung()
     val drehung = steuerung.drehung
     val ebenen = steuerung.ebenen.takeIf { zeigeAnsichtsmodi }
@@ -214,19 +216,20 @@ internal fun SpielbrettSzene.Kugelbrett() {
     }
     val ringe = if (zeigeErtragsringe || ebenen?.wirtschaftlich == true) modell.wirtschaftsringe else emptyList()
     val flaechen = remember(ringe) { kugelErtragsringe(ringe) }
-    val position = blick.auge.position()
-    val fokus = blick.fokus.position()
-    val oben = blick.auf.position()
-    val steuerkamera = SpielbrettKamera(position,fokus,oben,blick.maxZoom,null,kugel = blick)
+    val projektion = if (strecke != null) blick else null
     SideEffect {
-        licht.intensity = 14000f
-        fuellung.intensity = 4500f
+        engine.main.intensity = 14000f
+        engine.fill.intensity = 4500f
         drehung.zoomGrenze = blick.maxZoom
-        licht.lightDirection = ((blick.fokus-blick.auge).normiert() - blick.auf*.55).normiert().position()
-        fuellung.lightDirection = ((blick.fokus-blick.auge).normiert() + blick.auf*.9).normiert().position()
-        strecke?.projizieren { blick.randpixel(Kugelnetz.punkt(it),false) }
+        if (projektion != null) strecke?.projizieren { projektion.randpixel(Kugelnetz.punkt(it),false) }
     }
-    val aktuell by rememberUpdatedState(steuerkamera)
+    val neuesteSicht by rememberUpdatedState(kamerasicht)
+    val aktuell by remember {
+        derivedStateOf {
+            val k = neuesteSicht.value
+            SpielbrettKamera(k.auge.position(), k.fokus.position(), k.auf.position(), k.maxZoom, null, kugel = k)
+        }
+    }
     val szene by rememberUpdatedState(this)
     val ziele by rememberUpdatedState(objekte)
     fun treffer(p: Offset): DreieckTreffer? {
@@ -268,26 +271,22 @@ internal fun SpielbrettSzene.Kugelbrett() {
     val sichtbar = linien.filter { it.sichtbar(blick.auge) }
     val pfade = remember(sichtbar) { sichtbar.pfadnetz() }
     val fahrweg = if (eingabeAktiv && strecke == null) verkehr.markiert else null
-    val fahrmarkierung = remember(fahrweg, blick.auge) { fahrweg?.markierung(blick.auge) }
+    val fahrmarkierung = fahrweg?.let { remember(it, blick.auge) { it.markierung(blick.auge) } }
     val griff = with(LocalDensity.current) { 22.dp.toPx() }
     Box(modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().sternenhimmel())
+        Box(Modifier.matchParentSize().then(remember { Modifier.sternenhimmel() }))
         // Kamera und Renderfläche gemeinsam neu binden. Blick, Landschaftspuffer und
         // geladene Modelle bleiben erhalten, ebenso die Auswahl in der Kartenleiste.
         key(generation) {
             val kamera = rememberSpielbrettKameraKnoten(engine)
-            SideEffect {
-                kamera.far = blick.fern
-                kamera.near = blick.nah
-                kamera.position = position
-                kamera.lookAt(targetWorldPosition = fokus, upDirection = oben)
-            }
+            val ansicht = remember(kamera, netz, groesse) { Kugelansicht(kamera, engine) }
             RustScene(
                 modifier = Modifier.matchParentSize().onSizeChanged { groesse = it }.semantics {
                     contentDescription = "Drehbarer Kugelglobus mit ${netz.anzahl} Dreiecken"
                 },
                 texture = true,
                 continuous = true,
+                fastGlobeDrag = true,
                 moving = { bewegteModelle || verkehr.hatVerkehr },
                 isRendering = spielebeneSichtbar() && vorschauAktiv?.value != false,
 
@@ -295,6 +294,7 @@ internal fun SpielbrettSzene.Kugelbrett() {
                 engine = engine, modelLoader = loader,
                 cameraNode = kamera,
                 onFrame = {
+                    ansicht.ausrichten(blick)
                     verkehr.bild(it)
                     wasser.aktualisieren(if (de.teutonstudio.zentralbank.BuildConfig.DEBUG)
                         Spielbrett3DInstrumentierung.festeWasserzeitNanos ?: it else it)
@@ -319,7 +319,7 @@ internal fun SpielbrettSzene.Kugelbrett() {
                             else -> material.auflage(typ)
                         })
                     }
-                    Detailgebiete(welt, blick, bau, material, wasser)
+                    Detailgebiete(welt, kamerasicht, bau, material, wasser)
                 }
                 for ((farbe,mesh) in flaechen) key(farbe) {
                     AbgeschraegtesGelaendeNode(mesh,material.unbeleuchtet(farbe),false)
@@ -337,10 +337,29 @@ internal fun SpielbrettSzene.Kugelbrett() {
         if (pfade.hatFront) Box(Modifier.matchParentSize().semantics {
             contentDescription = "Frontlinie zwischen den Einflussgebieten"
         })
-        landschaft?.let { Kugelanzeigen(blick,objekte,it.boden,Modifier.matchParentSize()) }
+        landschaft?.let { Kugelanzeigen(kamerasicht,objekte,it.boden,Modifier.matchParentSize()) }
         if (ebenen != null && eingabeAktiv && LocalKartenleiste.current == null) {
             EigeneKartenleiste(steuerung, Modifier.align(Alignment.BottomCenter).padding(kartenOverlayFreiraum(bauwerkInfoFreiraum)))
         }
+    }
+}
+
+/** Der Bildtakt kann vor Compose laufen. Den neuesten Blick samt Licht
+ * gemeinsam übernehmen, auch wenn seit der letzten Komposition mehrere
+ * Gesten angekommen sind. Reine Wasserbilder brauchen keine neue Kamera. */
+private class Kugelansicht(private val kamera: CameraNode, private val engine: Engine) {
+    private var zuletzt: BetrachtungsTransformation? = null
+
+    fun ausrichten(blick: Kugelkamera) {
+        if (blick.blick == zuletzt) return
+        kamera.far = blick.fern
+        kamera.near = blick.nah
+        kamera.position = blick.auge.position()
+        kamera.lookAt(targetWorldPosition = blick.fokus.position(), upDirection = blick.auf.position())
+        val richtung = (blick.fokus - blick.auge).normiert()
+        engine.main.lightDirection = (richtung - blick.auf*.55).normiert().position()
+        engine.fill.lightDirection = (richtung + blick.auf*.9).normiert().position()
+        zuletzt = blick.blick
     }
 }
 
@@ -358,14 +377,13 @@ private val kugelBerechnung = Dispatchers.Default.limitedParallelism(2)
  * die neueste Kamera, auch wenn noch Gebiete der letzten Ansicht ausstehen. */
 @Composable
 private fun SceneScope.Detailgebiete(
-    welt: Kugellandschaft, blick: Kugelkamera, bau: KugelBau, material: SpielbrettMaterialien, wasser: WasserAnimation,
+    welt: Kugellandschaft, sicht: State<Kugelkamera>, bau: KugelBau, material: SpielbrettMaterialien, wasser: WasserAnimation,
 ) {
-    val aktuell by rememberUpdatedState(blick)
     val aktiv = remember(welt) { mutableStateMapOf<Kugelausschnitt,Int>() }
-    LaunchedEffect(welt) {
-        snapshotFlow { aktuell }.collect {
+    LaunchedEffect(welt, sicht) {
+        snapshotFlow { sicht.value }.collect {
             do {
-                val kamera = aktuell
+                val kamera = sicht.value
                 val wechsel = welt.gebiete.mapNotNull { gebiet ->
                     val alt = aktiv[gebiet] ?: 0
                     val neu = kamera.detailstufe(gebiet,alt)
@@ -450,8 +468,9 @@ private fun SceneScope.Kugelmodelle(
 }
 
 @Composable
-private fun SpielbrettSzene.Kugelanzeigen(blick: Kugelkamera, objekte: List<Kugelobjekt>, boden: Kugelboden, flaeche: Modifier) {
+private fun SpielbrettSzene.Kugelanzeigen(sicht: State<Kugelkamera>, objekte: List<Kugelobjekt>, boden: Kugelboden, flaeche: Modifier) {
     if (!eingabeAktiv) return
+    val blick by sicht
     val bau = bauEbene
     if (bau != null) {
         val orte = buildSet {

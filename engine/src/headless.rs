@@ -97,6 +97,17 @@ fn headless() {
         assert!(r.render(f, &[]).unwrap() < single);
         assert_eq!(r.instances.as_ptr(), ptr);
         assert!(r.static_vp.is_some() && r.cached_sun.is_some());
+        // A small pan must keep the existing batches and sun map. Move
+        // completely off screen and back to verify both visibility changes.
+        let mut pan = f;
+        pan[12] += 0.01;
+        assert!(r.render(pan, &[]).unwrap() < single);
+        assert_eq!(r.static_vp.unwrap(), pan[..16]);
+        assert!(!r.instances.is_empty());
+        pan[12] += 1000.;
+        assert_eq!(r.render(pan, &[]).unwrap(), 0);
+        assert!(r.instances.is_empty());
+        assert_eq!(r.render(f, &[]).unwrap(), single);
         // A lamp uses a second tile of the depth atlas, without rebinding
         // per-instance colors or shadowing the light source itself.
         let lamp = Update {
@@ -170,6 +181,7 @@ fn headless() {
         let water = Update { shader: 5, ..red };
         let draws = r.render(f, &[water]).unwrap();
         assert!(r.programs.contains_key(&5));
+        assert!(!r.gl.is_enabled(gl::CULL_FACE));
         f[22] = 1.;
         assert_eq!(r.render(f, &[]).unwrap(), draws);
         assert!(r.programs.contains_key(&4));
