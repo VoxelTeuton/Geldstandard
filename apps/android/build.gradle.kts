@@ -34,7 +34,7 @@ android {
         ndk { abiFilters += rustAbis }
         minSdk = 33
         targetSdk = 33
-        versionCode = 8
+        versionCode = 9
         versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -1,4 +1,11 @@
-# Geldstandard 3.3.0-mk3
+# Geldstandard 3.4.0-mk3
+
+## 3D-Darstellung auf Android
+
+Seit Version 3.4.0-mk3 zeichnet die [Rust-Engine Brett3D](../engine/README.md)
+das Spielbrett, den Globus, die Vorschauen und die Kapitelszenen mit OpenGL ES 3.0.
+Die Bildrate passt sich an Eingaben, Ladezustand und Gerätetemperatur an.
+Spielregeln und Speicherformat bleiben gegenüber 3.3.0-mk3 unverändert.
 
 ## Lokaler Spielstand
 
