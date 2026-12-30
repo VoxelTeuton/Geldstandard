@@ -287,6 +287,7 @@ internal fun KapitelPlan(z: SpielZustand, s: Spieler, plan: KapitelZugplan, fehl
                 }
             }
         }
+        stickyHeader("spaltenkopf") { PlanSpaltenkopf() }
         item("fixkosten") {
             PlanZeile("Fixkosten",Zeichen.Pruefen,kosten.values.map { it.bedarf }.summieren(),orte.count { !it.imBau },
                 warnung=plan.engpaesse.isNotEmpty()) {
@@ -415,9 +416,6 @@ private fun PlanBetrieb(b: Bau, z: SpielZustand, k: Kapitelstand, plan: KapitelZ
             Spieltext(grund,style=MaterialTheme.typography.bodySmall)
             k.foerderdauer(b)?.let { Spieltext(it,style=MaterialTheme.typography.bodySmall) }
             if (b.typ==BauteilTyp.GOLDMINE && (b.grubengold>0 || ziel==null)) Grubenbestand(b,plan)
-            if (laeufe.isNotEmpty() || b.id in plan.diesel) {
-                SollUndHaben(plan.betriebsverbrauch(listOf(b)),laeufe.map { it.ertrag }.summieren())
-            }
             if (b.typ.produktionsArt==ProduktionsArt.VERARBEITUNG && !b.zerstoert && !b.imBau && !b.werksausfall && !b.pausiert) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     FilterChip(manuell==null,{ senden(Auftrag(if(manuell==null) AUTO_AUS else AUTO_AN,b.id)) },{ Text("Auto") })
@@ -435,6 +433,9 @@ private fun PlanBetrieb(b: Bau, z: SpielZustand, k: Kapitelstand, plan: KapitelZ
                     }
                 }
             }
+        }
+        if (laeufe.isNotEmpty() || b.id in plan.diesel) {
+            Betriebssummen(plan.betriebsverbrauch(listOf(b)),laeufe.map { it.ertrag }.summieren())
         }
     }
 }

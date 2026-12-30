@@ -154,6 +154,8 @@ wie viele weitere Gebäude du mit einem freien Bonusfeld und genügend
 Baumstämmen noch im selben Zug bauen kannst. Bei den Ritterübungen
 kannst du eine Kutschenroute verlängern, die Wache versetzen und das
 Abfangen eines Pyromanen mit verschiedenen Eskorten durchspielen.
+**Krieg und Eroberung** erklärt an zwei Beispielen, wer bei einer **Annektion**
+den Standort übernimmt und wann das Spiel einen **Genozid** meldet.
 
 **Fortsetzen** öffnet die zuletzt angelegte, ladbare Partie. Unter **Spielstände**
 kannst du eine andere Partie auswählen und deine Spielstände verwalten.

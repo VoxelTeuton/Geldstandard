@@ -1,4 +1,11 @@
-# Geldstandard 3.4.0-mk3
+# Geldstandard 3.5.0
+
+## Zugplan und Strategiebuch
+
+Der Zugplan zeigt Waren und Zahlungen in getrennten Soll- und Haben-Spalten.
+Die Überschriften bleiben beim Scrollen sichtbar. Im Strategiebuch erklärt
+[Krieg und Eroberung](KAPITEL.md) an zwei Beispielen, wann ein Standort
+den Besitzer wechselt und wann ein Reich ausscheidet.
 
 ## 3D-Darstellung auf Android
 

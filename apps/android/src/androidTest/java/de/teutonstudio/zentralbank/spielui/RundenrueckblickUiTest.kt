@@ -1,9 +1,14 @@
 package de.teutonstudio.zentralbank.spielui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.height
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.fachlogik.ablauf.*
 import de.teutonstudio.zentralbank.fachlogik.kapitel.*
@@ -39,6 +44,31 @@ class RundenrueckblickUiTest {
         InstrumentationRegistry.getInstrumentation().targetContext.cacheDir.resolve("$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
         }
+    }
+
+    @Test fun vierStartaufstellungenBehaltenBeimAnsichtswechselDieFensterhoehe() {
+        val start=r.copy(runde=1,zuege=r.zuege.map { z ->
+            z.copy(runde=0,bot=z.spieler!=ich,aktionen=startgebaeude.mapIndexed { i,typ -> bau(typ,i+1) })
+        })
+        compose.setContent {
+            CZBTheme {
+                Box(Modifier.fillMaxSize().testTag("brett"))
+                Rundenwechsel(start,true,lokal=true) { fail("Kein Kartensprung") }
+            }
+        }
+        compose.onNodeWithText("4 Züge · 28 Aktionen",substring=true).assertIsDisplayed()
+        val hoehe=compose.onNodeWithTag("brett").getUnclippedBoundsInRoot().height
+        val fenster=compose.onNode(isDialog())
+        fenster.assertHeightIsAtLeast(hoehe)
+        val weiter=compose.onNodeWithText("Zum Zug")
+        val position=weiter.assertIsDisplayed().getUnclippedBoundsInRoot()
+        compose.onNode(hasText("Carlos") and hasClickAction()).performClick()
+        compose.onNodeWithText("Einzelzüge").assertIsDisplayed()
+        fenster.assertHeightIsAtLeast(hoehe)
+        compose.onNodeWithText("Vergleich").performClick()
+        assertEquals(position,weiter.getUnclippedBoundsInRoot())
+        weiter.performClick()
+        fenster.assertDoesNotExist()
     }
 
     @Test fun vergleichFilterScrollenUndStandort() {

@@ -62,6 +62,8 @@ internal fun Strategiebuch() {
                         }
                         val zeitraum = when (auswahl) {
                             Strategie.WACHE, Strategie.ABFANGEN -> "Rohstoff- und Goldstandard"
+                            Strategie.ANNEKTION -> "Industrieszenario"
+                            Strategie.GENOZID -> "Kapitelspiel · Goldstandard"
                             else -> "Rohstoffstandard"
                         }
                         Text(zeitraum, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -99,11 +101,29 @@ private fun ColumnScope.Strategieseite(seite: Strategie) {
                 else -> Unit
             }
         }
+        seite.vergleich?.let { Fallvergleich(it) }
         Surface(color = blattFarben.auswahl, contentColor = blattFarben.text, shape = MaterialTheme.shapes.small) {
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Symbol(Zeichen.Pruefen)
                 Text(seite.tipp, style = MaterialTheme.typography.bodyLarge)
             }
+        }
+    }
+}
+
+@Composable
+private fun Fallvergleich(vergleich: Strategievergleich) {
+    var auswahl by rememberSaveable { mutableIntStateOf(0) }
+    Surface(color = blattFarben.urkunde, contentColor = blattFarben.text, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(vergleich.frage, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                vergleich.faelle.forEachIndexed { index, (titel, _) ->
+                    FilterChip(auswahl == index, { auswahl = index }, { Text(titel) })
+                }
+            }
+            Text(vergleich.faelle[auswahl].second, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

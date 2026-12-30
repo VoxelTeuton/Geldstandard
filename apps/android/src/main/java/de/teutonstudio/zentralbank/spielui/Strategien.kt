@@ -2,8 +2,10 @@ package de.teutonstudio.zentralbank.spielui
 
 import androidx.annotation.DrawableRes
 import de.teutonstudio.zentralbank.R
+import de.teutonstudio.zentralbank.fachlogik.modell.EckGebaeudeTyp
 
 internal data class Strategieschritt(@param:DrawableRes val bild: Int, val titel: String, val text: String)
+internal data class Strategievergleich(val frage: String, val faelle: List<Pair<String, String>>)
 
 internal enum class Strategie(
     val gruppe: String,
@@ -12,6 +14,7 @@ internal enum class Strategie(
     val antwort: String,
     val schritte: List<Strategieschritt>,
     val tipp: String,
+    val vergleich: Strategievergleich? = null,
 ) {
     BAUFOLGE(
         "Aufbau und Versorgung", "Die richtige Baufolge",
@@ -108,5 +111,44 @@ internal enum class Strategie(
                 "Gegen eine Panzereskorte können Ritter den Pyromanen nicht abfangen. Stelle deine Ritter stattdessen an die bedrohten Betriebe. Eine Wache schützt schon, bevor der Pyromane Feuer legt."),
         ),
         "Ab dem Goldstandard kann ein Pyromane mehrere unbewachte Gebäude an derselben Ecke treffen. Sichere zuerst die Ecke, an der ein einziger Brand die meisten Betriebe treffen würde.",
+    ),
+    ANNEKTION(
+        "Krieg und Eroberung", "Annektion",
+        "Wie übernimmst du einen gegnerischen Bahnhof oder Hafen?",
+        "Gewinne die Belagerung und baue anschließend den Bahnhof oder Hafen wieder auf. Erst mit dem Wiederaufbau gehört der Standort dir.",
+        listOf(
+            Strategieschritt(R.drawable.verwaltungsstandort_bahnhof, "Die Zufahrten sperren",
+                "Besetze im Krieg mit Panzern direkt am Standort alle Gleise, die zu einem anderen Bahnhof führen. Gibt es keine solche Verbindung, genügt ein Panzer auf einer beliebigen angrenzenden Kante."),
+            Strategieschritt(R.drawable.verwaltungsstandort_hafen, "Die Belagerung aufrechterhalten",
+                "Nach ${EckGebaeudeTyp.BAHNHOF.belagerungsRunden} vollen Runden wird der Bahnhof oder Hafen zur neutralen Ruine. Bei einem Großbahnhof oder Großhafen dauert es ${EckGebaeudeTyp.GROSSBAHNHOF.belagerungsRunden} volle Runden. Jede Plünderung verlängert die Belagerung um eine Runde. Der Hauptbahnhof bleibt beim Gegner."),
+            Strategieschritt(R.drawable.rohstoff_ziegel, "Den Standort wiederaufbauen",
+                "Plane vor dem Sieg eine eigene Handelsroute zur Ruine ein. Ist der Weg frei, wähle „Reparieren“ für 3 Ziegel und 2 Kohle. Wer zuerst wiederaufbaut, übernimmt den Standort."),
+        ),
+        "Im Kapitelspiel kannst du ab dem Goldstandard im Krieg einen Panzer auf die unbewachte Standortecke ziehen und „Belagern“ wählen. Bei Erfolg übernimmst du den Bahnhof oder Hafen direkt, ohne Wiederaufbau.",
+        Strategievergleich("Wer baut den Hafen nach deinem Sieg zuerst wieder auf?", listOf(
+            "Niemand" to "Die Ruine ist neutral. Der Hafen gehört noch niemandem.",
+            "Du" to "Der Hafen gehört jetzt dir. Die Annektion ist abgeschlossen.",
+            "Der Gegner" to "Der bisherige Besitzer gewinnt den Hafen zurück, obwohl du die Belagerung gewonnen hast.",
+            "Ein Dritter" to "Der Hafen gehört dem dritten Spieler. Auch wer am Krieg unbeteiligt war, darf die Ruine wiederaufbauen.",
+        )),
+    ),
+    GENOZID(
+        "Krieg und Eroberung", "Genozid",
+        "Wann meldet das Spiel einen Genozid?",
+        "Erobert dein Panzer im Krieg den letzten Standort eines Reichs ohne Hauptbahnhof, scheidet der Gegner aus. Du übernimmst auch seine übrigen Gebäude.",
+        listOf(
+            Strategieschritt(R.drawable.katalog_panzer, "Der letzte Standort",
+                "Am Ende der Belagerung zählt jeder Standort. Schon ein weiterer Marktplatz oder Steg hält das Reich im Spiel. Ein Hauptbahnhof bleibt auch bei einer Niederlage im Besitz des Gegners."),
+            Strategieschritt(R.drawable.katalog_marktplatz, "Die internationale Allianz",
+                "Verdrängst du ein Reich, warnt dich die internationale Gemeinschaft. Die übrigen Bots verbünden sich sofort gegen dich. Menschliche Spieler wählen „Allianz beitreten“ oder „Ablehnen“."),
+            Strategieschritt(R.drawable.verwaltungsstandort_hauptbahnhof, "Das Ende des Allianzkriegs",
+                "Die Allianz hat keinen Anführer. Frieden und Austritt sind ausgeschlossen. Du musst jedes Mitglied einzeln besiegen. Ein Sieg am Hauptbahnhof eines Mitglieds beendet den Krieg nur für dieses Reich. Siegt die Allianz an deinem Hauptbahnhof, endet der Allianzkrieg für alle."),
+        ),
+        "Auch während der Belagerung kannst du deinen Hauptbahnhof einrichten. Wähle unter „Reich“ einen geeigneten Marktplatz und tippe vor Rundenende auf „Reichszentrale bestätigen“.",
+        Strategievergleich("Dein Marktplatz wird belagert. Was besitzt du bei Rundenende?", listOf(
+            "Nur den Markt" to "Mit dem Markt verlierst du deinen letzten Standort. Du scheidest aus und die übrigen Reiche können sich gegen den Angreifer verbünden.",
+            "Markt und Steg" to "Du verlierst den Markt, behältst aber den Steg. Du bleibst in der Partie.",
+            "Hauptbahnhof" to "Du hast den Markt rechtzeitig zum Hauptbahnhof umgebaut. Er bleibt in deinem Besitz und du spielst weiter.",
+        )),
     ),
 }

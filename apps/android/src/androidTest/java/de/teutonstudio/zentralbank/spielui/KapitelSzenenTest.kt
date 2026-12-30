@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.SemanticsActions
@@ -485,6 +486,32 @@ class KapitelSzenenTest {
         compose.onNodeWithText("Panzer").performScrollTo().performClick()
         compose.onNodeWithText("Kein Zugriff möglich").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Abfangen üben").assertDoesNotExist()
+    }
+
+    @Test fun annektionZeigtDenBesitzerNachDemWiederaufbau() {
+        compose.setContent { CZBTheme(darkTheme=false) { Strategiebuch() } }
+        compose.onNodeWithTag("strategie-ANNEKTION").performScrollTo().performClick()
+        compose.onNodeWithText("Industrieszenario").assertIsDisplayed()
+        compose.onNodeWithText("Die Ruine ist neutral.", substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Du").performScrollTo().performClick()
+        compose.onNodeWithText("Der Hafen gehört jetzt dir.", substring=true).performScrollTo().assertIsDisplayed()
+        bild("strategie-annektion")
+        compose.onNodeWithText("Der Gegner").performScrollTo().performClick()
+        compose.onNodeWithText("Der bisherige Besitzer gewinnt den Hafen zurück", substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Ein Dritter").performScrollTo().performClick()
+        compose.onNodeWithText("Der Hafen gehört dem dritten Spieler.", substring=true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun genozidVergleichtLetztenStandortMitStegUndHauptbahnhof() {
+        compose.setContent { CZBTheme(darkTheme=false) { Strategiebuch() } }
+        compose.onNodeWithTag("strategie-GENOZID").performScrollTo().performClick()
+        compose.onNodeWithText("Kapitelspiel · Goldstandard").assertIsDisplayed()
+        compose.onNodeWithText("Du scheidest aus", substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Markt und Steg").performScrollTo().performClick()
+        compose.onNodeWithText("Du bleibst in der Partie.", substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Hauptbahnhof").performScrollTo().performClick()
+        compose.onNodeWithText("Er bleibt in deinem Besitz", substring=true).performScrollTo().assertIsDisplayed()
+        bild("strategie-genozid")
     }
 
     @Test fun schmalesStrategiebuchZeigtAlleSeitenMitRueckweg() {
@@ -1724,6 +1751,54 @@ class KapitelSzenenTest {
         compose.onNodeWithTag("plan-Kooperation").performClick()
         compose.onNodeWithTag("konfrontation-1").assertExists()
         compose.onNodeWithTag("buchung-1").assertDoesNotExist()
-        compose.onNodeWithText("8",useUnmergedTree=true).assertExists()
+        compose.onNode(hasText("8") and hasAnyAncestor(hasTestTag("buchung-0")),useUnmergedTree=true).assertExists()
+    }
+
+    @Test fun zugplanRichtetBeideSpaltenAuchBeiEinseitigenBuchungenRechtsAus() {
+        val tausch=Auftrag(DIREKTTAUSCH,partner=b,geben=LEHM,nehmen=ZIEGEL,menge=4,gegenmenge=2)
+        val reich=Reich(zugbuch=listOf(tausch,tausch,tausch.copy(vorgang=ANGEBOT)))
+        val felder=angrenzendeFelder(links)
+        val betriebe=listOf(LEHMINE,FOERSTER,SCHREINER,BRAUEREI,ZIEGELBRENNER).mapIndexed { i,typ ->
+            Bau(10+i,a,typ,feld=felder[i])
+        }
+        val stand=z.copy(kapitel=k.copy(reiche=k.reiche+(a to reich),bauten=listOf(k.bau(1))+betriebe))
+        val rezepte=betriebe.zip(listOf(4,5,2,1,1)).associate { (bau,n) -> bau.id to List(n) { bau.typ.rezepte.first() } }
+        val plan=KapitelZugplan(emptyMap(),emptyMap(),rezepte,emptyMap(),
+            mapOf(LEHM to 3,ZIEGEL to 1,BRETTER to 1,STAMM to 2),emptyList(),null,
+            standortkosten=mapOf(1 to Standortkosten(mapOf(NAHRUNG to 1,STAMM to 2))))
+        var breite by mutableStateOf(600.dp)
+        compose.setContent {
+            CZBTheme(darkTheme=true) {
+                androidx.compose.material3.Surface(Modifier.width(breite)) {
+                    KapitelPlan(stand,stand.spieler.first(),plan,"",{}) {}
+                }
+            }
+        }
+        fun spalte(titel: String, seite: String, wert: String): Rect {
+            compose.onNodeWithTag("kapitel-zugplan").performScrollToNode(hasTestTag("plan-$titel"))
+            val spalte=hasTestTag("plan-$seite") and hasAnyAncestor(hasTestTag("plan-$titel"))
+            val feld=compose.onNode(spalte,useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val zahl=compose.onNode(hasText(wert) and hasAnyAncestor(spalte),useUnmergedTree=true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(feld.right,zahl.right,1f)
+            return feld
+        }
+        for (dp in listOf(580,300)) {
+            compose.runOnIdle { breite=(dp+20).dp }
+            val soll=spalte("Kooperation","Soll","8")
+            val haben=spalte("Kooperation","Haben","4")
+            for ((titel,feld) in listOf("Soll" to soll,"Haben" to haben)) {
+                val kopf=compose.onNodeWithText(titel,useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                assertEquals(feld.right,kopf.right,1f)
+                assertTrue(kopf.bottom<feld.top)
+            }
+            assertEquals(soll.width,haben.width,1f)
+            assertTrue(soll.right<haben.left)
+            assertEquals(soll.right,spalte("Fixkosten","Soll","2").right,1f)
+            assertEquals(haben.right,spalte("Erträge","Haben","5").right,1f)
+            assertEquals(soll.right,spalte("Verarbeitung","Soll","1").right,1f)
+            assertEquals(haben.right,spalte("Saldo","Haben","2").right,1f)
+            bild("zugplan-spalten-$dp",ausschnitt="kapitel-zugplan")
+        }
     }
 }

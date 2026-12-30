@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.fachlogik.kapitel.*
@@ -124,52 +125,112 @@ internal fun Plantaste(titel: String, zeichen: Zeichen, kompakt: Boolean, modifi
 @Composable
 internal fun PlanWaren(mengen: Map<Rohstoff,Int>, abzug: Boolean=false, zahlfarbe: Color=LocalContentColor.current) {
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        for ((art,n) in mengen) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Image(rememberSpielIcon(art.rohstoffIconPfad(),28.dp),art.titel(),Modifier.size(28.dp))
-                Text((if (abzug) "−" else "") + n,color=zahlfarbe,style=MaterialTheme.typography.labelLarge)
-            }
-        }
+        for ((art,n) in mengen) PlanWare(art,n,zahlfarbe,abzug)
+    }
+}
+
+@Composable
+private fun PlanWare(art: Rohstoff, n: Int, zahlfarbe: Color, abzug: Boolean=false) {
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Image(rememberSpielIcon(art.rohstoffIconPfad(),28.dp),art.titel(),Modifier.size(28.dp))
+        Text((if (abzug) "−" else "") + n,color=zahlfarbe,style=MaterialTheme.typography.labelLarge)
     }
 }
 
 internal val sollFarbe: Color
     @Composable get() = if (MaterialTheme.colorScheme.surface.luminance()<0.5f) Color(0xFFFFA79F) else Color(0xFFAF221D)
 
+private val habenFarbe: Color
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance()<0.5f) Color(0xFF85E5A8) else Color(0xFF10683A)
+
+private val planeinzug=10.dp
+
 @Composable
-internal fun SollUndHaben(soll: Map<Rohstoff,Int>, haben: Map<Rohstoff,Int>,
-                          geldSoll: String? = null, geldHaben: String? = null) {
-    val gruen = if (MaterialTheme.colorScheme.surface.luminance()<0.5f) Color(0xFF85E5A8) else Color(0xFF10683A)
-    val hatSoll=soll.isNotEmpty() || geldSoll!=null
-    val hatHaben=haben.isNotEmpty() || geldHaben!=null
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        if (hatSoll || !hatHaben) Planspalte("Soll",soll,sollFarbe,geldSoll)
-        if (hatSoll==hatHaben) VerticalDivider(Modifier.height(20.dp))
-        if (hatHaben || !hatSoll) Planspalte("Haben",haben,gruen,geldHaben)
+private fun Planspalten(soll: @Composable ()->Unit, haben: @Composable ()->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) { soll() }
+        VerticalDivider(Modifier.height(20.dp))
+        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) { haben() }
     }
 }
 
 @Composable
-private fun Planspalte(titel: String, waren: Map<Rohstoff,Int>, farbe: Color, geld: String?) {
-    Row(Modifier.testTag("plan-$titel"),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text(titel,style=MaterialTheme.typography.labelMedium)
-        if (waren.isEmpty() && geld==null) Text("–",style=MaterialTheme.typography.labelLarge)
-        if (waren.isNotEmpty()) PlanWaren(waren,zahlfarbe=farbe)
-        if (geld!=null) Text(geld,color=farbe,style=MaterialTheme.typography.labelLarge)
+internal fun PlanSpaltenkopf() {
+    Surface(Modifier.fillMaxWidth()) {
+        Planraster(Modifier.padding(horizontal=planeinzug),spalten={
+            Planspalten(
+                soll={ Text("Soll",Modifier.semantics { heading() },color=sollFarbe,style=MaterialTheme.typography.labelLarge) },
+                haben={ Text("Haben",Modifier.semantics { heading() },color=habenFarbe,style=MaterialTheme.typography.labelLarge) })
+        })
     }
+}
+
+@Composable
+private fun SollUndHaben(soll: Map<Rohstoff,Int>, haben: Map<Rohstoff,Int>,
+                         geldSoll: String? = null, geldHaben: String? = null) {
+    val hatSoll=soll.isNotEmpty() || geldSoll!=null
+    val hatHaben=haben.isNotEmpty() || geldHaben!=null
+    Planspalten(
+        soll={ if (hatSoll || !hatHaben) Planspalte("Soll",soll,sollFarbe,geldSoll) },
+        haben={ if (hatHaben || !hatSoll) Planspalte("Haben",haben,habenFarbe,geldHaben) })
+}
+
+@Composable
+private fun Planspalte(titel: String, waren: Map<Rohstoff,Int>, farbe: Color, geld: String?) {
+    FlowRow(Modifier.fillMaxWidth().testTag("plan-$titel").semantics { contentDescription=titel },
+        itemVerticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.End)) {
+        if (waren.isEmpty() && geld==null) Text("–",style=MaterialTheme.typography.labelLarge)
+        for ((art,n) in waren) PlanWare(art,n,farbe)
+        if (geld!=null) Text(geld,color=farbe,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.End)
+    }
+}
+
+/** Dieselben Spaltenkanten für Überschrift, Gruppen, Betriebsdetails und Saldo. */
+@Composable
+private fun Planraster(modifier: Modifier=Modifier, offen: Boolean?=null, spalten: (@Composable ()->Unit)?,
+                       titel: (@Composable RowScope.()->Unit)?=null) {
+    val zeile=if (titel==null) modifier else modifier.padding(horizontal=planeinzug).heightIn(min=48.dp)
+    Row(zeile.fillMaxWidth().padding(vertical=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val skala=LocalDensity.current.fontScale
+            if (spalten==null || maxWidth < 400.dp * skala) {
+                Column {
+                    if (titel!=null) Planinhalt(inhalt=titel)
+                    spalten?.invoke()
+                }
+            } else {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    val platz=Modifier.width(172.dp * skala)
+                    if (titel==null) Spacer(platz) else Planinhalt(platz,titel)
+                    spalten()
+                }
+            }
+        }
+        Box(Modifier.width(16.dp),contentAlignment=Alignment.Center) {
+            if (offen!=null) Text(if (offen) "▴" else "▾")
+        }
+    }
+}
+
+@Composable
+internal fun Betriebssummen(soll: Map<Rohstoff,Int>, haben: Map<Rohstoff,Int>) {
+    Planraster(spalten={ SollUndHaben(soll,haben) })
 }
 
 @Composable
 internal fun Saldozeile(saldo: Zugsaldo?, standard: Standard) {
     OutlinedCard(Modifier.fillMaxWidth().testTag("plan-Saldo"),border=BorderStroke(1.dp,Gold)) {
-        Planinhalt(Modifier.fillMaxWidth().padding(horizontal=10.dp).heightIn(min=48.dp)) {
+        Planraster(spalten=if (saldo==null) null else ({
+            SollUndHaben(saldo.soll,saldo.haben,
+                geldSoll=if (saldo.geld<Geld.NULL) (-saldo.geld).anzeige(standard) else null,
+                geldHaben=if (saldo.geld>Geld.NULL) saldo.geld.anzeige(standard) else null)
+        })) {
             Symbol(Zeichen.Finanzen,24.dp)
             Text("Saldo",Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
             if (saldo==null) Text("Abrechnung noch nicht möglich.",style=MaterialTheme.typography.bodySmall)
-            else SollUndHaben(saldo.soll,saldo.haben,
-                geldSoll=if (saldo.geld<Geld.NULL) (-saldo.geld).anzeige(standard) else null,
-                geldHaben=if (saldo.geld>Geld.NULL) saldo.geld.anzeige(standard) else null)
         }
     }
 }
@@ -224,22 +285,23 @@ internal fun Planereignis(
 @Composable
 internal fun PlanZeile(titel: String, symbol: Zeichen, soll: Map<Rohstoff,Int>, anzahl: Int,
                        warnung: Boolean=false, haben: Map<Rohstoff,Int> = emptyMap(),
+                       geldSoll: String?=null, geldHaben: String?=null,
                        detailsBeiNull: Boolean=false, vorschau: (@Composable ()->Unit)?=null, kurztext: String?=null,
                        details: @Composable ColumnScope.(kompakt: Boolean)->Unit) {
     var offen by rememberSaveable { mutableStateOf(false) }
+    val belegt=soll.isNotEmpty() || haben.isNotEmpty() || geldSoll!=null || geldHaben!=null
     ElevatedCard(modifier=Modifier.fillMaxWidth()) {
-        Planeintrag(Modifier.testTag("plan-$titel").clickable { offen=!offen }.padding(horizontal=10.dp),
-            aktionen={ Text(if (offen) "▴" else "▾") }) {
+        Planraster(Modifier.testTag("plan-$titel").clickable { offen=!offen },offen,
+            spalten=if (!belegt) null else ({ SollUndHaben(soll,haben,geldSoll,geldHaben) })) {
             Symbol(symbol,24.dp)
             Text("$titel ($anzahl)",style=MaterialTheme.typography.titleMedium,
                 color=if (warnung) MaterialTheme.colorScheme.error else LocalContentColor.current)
             if (!offen && kurztext!=null) Text(kurztext,style=MaterialTheme.typography.titleSmall)
             else vorschau?.invoke()
-            if (soll.isNotEmpty() || haben.isNotEmpty()) SollUndHaben(soll,haben)
         }
         if (offen && (anzahl>0 || detailsBeiNull)) {
             HorizontalDivider()
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=planeinzug,vertical=4.dp)) {
                 val kompakt=maxWidth < 460.dp * LocalDensity.current.fontScale
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)) { details(kompakt) }
             }

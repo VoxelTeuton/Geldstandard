@@ -107,9 +107,12 @@ private fun RueckblickDialog(r: Rundenrueckblick, zeigen: ((KartenOrt)->Unit)?, 
     val zurueck={ index=-1; filter=RueckblickFilter.ALLE }
     val ortZeigen: ((KartenOrt)->Unit)?=zeigen?.let { kamera -> { ort -> fertig(); kamera(ort) } }
     val vergleich=rememberLazyListState()
-    Dialog(onDismissRequest={ if (zug==null) fertig() else zurueck() },
-        properties=DialogProperties(usePlatformDefaultWidth=false,dismissOnClickOutside=false)) {
-        Surface(Modifier.padding(8.dp).widthIn(max=930.dp).fillMaxWidth().testTag("rueckblick"),
+    SpielDialog(onDismissRequest={ if (zug==null) fertig() else zurueck() },
+        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
+        // Das Fenster bleibt bildschirmfüllend. Sonst kann die Tabellenhöhe beim
+        // Nachmessen selbst den Wechsel zwischen kompakter und hoher Ansicht auslösen.
+        Surface(Modifier.fillMaxSize().safeDrawingPadding().wrapContentSize()
+            .padding(8.dp).widthIn(max=930.dp).fillMaxWidth().testTag("rueckblick"),
             shape=RoundedCornerShape(19.dp),color=Papier,contentColor=Tannengruen) {
             BoxWithConstraints {
                 val fensterbreite=maxWidth

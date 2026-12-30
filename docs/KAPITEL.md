@@ -333,6 +333,17 @@ ausprobieren.
   Vergleiche den Bedarf an Rittern und Nahrung und prüfe das Kriegsrisiko.
   Mit **Abfangen üben** siehst du, wie der Zugriff ausgeht.
 
+Unter **Krieg und Eroberung** kannst du zwei Fälle vergleichen.
+
+* **Annektion** – Wähle, wer im Industrieszenario den Hafen nach der
+  Belagerung wiederaufbaut. Wer die neutrale Ruine zuerst repariert,
+  übernimmt den Standort. Im Kapitelspiel wechselt ein eroberter Bahnhof
+  oder Hafen direkt nach der Belagerung den Besitzer.
+* **Genozid** – Vergleiche, was bei der Belagerung deines letzten
+  Marktplatzes passiert, wenn du noch einen Steg besitzt oder den Markt
+  rechtzeitig zum Hauptbahnhof umbaust. Die Seite erklärt auch, wie die
+  internationale Allianz auf das Ausscheiden eines Reichs reagiert.
+
 Das **Regelbuch** öffnet den **Wirtschaftsgraph**. In der Aufstellung und im
 Rohstoffstandard ist **Primitiv** ausgewählt, im Goldstandard und im
 Fiatstandard **Industriell**. Der Graph fasst beide als **Währungsstandard** zusammen.

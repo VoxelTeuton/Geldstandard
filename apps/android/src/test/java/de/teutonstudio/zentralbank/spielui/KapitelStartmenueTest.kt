@@ -452,6 +452,16 @@ class KapitelStartmenueTest {
         assertEquals(0,neu.rohstoffKopfleiste(ich,1).mitPlan.getOrDefault(Rohstoff.BRETTER,0))
     }
 
+    @Test fun kooperationTrenntZahlungenUndWarenAuchBeiGegenlaeufigenGeschaeften() {
+        val kauf=Auftrag(Vorgang.DIREKTTAUSCH,nehmen=Rohstoff.ZIEGEL,gegenmenge=3,betrag=Geld.mark(7))
+        val verkauf=Auftrag(Vorgang.ANNEHMEN,geben=Rohstoff.ZIEGEL,menge=2,betrag=Geld.mark(5))
+        val posten=listOf(kauf,verkauf,kauf.copy(vorgang=Vorgang.IMPORT),verkauf.copy(vorgang=Vorgang.EXPORT),
+            kauf.copy(vorgang=Vorgang.ANGEBOT),verkauf.copy(vorgang=Vorgang.STORNO),
+            Auftrag(Vorgang.UMLAGERN,geben=Rohstoff.ZIEGEL,menge=5))
+        assertEquals(Kooperationssummen(mapOf(Rohstoff.ZIEGEL to 4),mapOf(Rohstoff.ZIEGEL to 6),
+            Geld.mark(14),Geld.mark(10)),Kapitelstand().kooperationssummen(posten))
+    }
+
     @Test fun verarbeitungZeigtAlleZutatenUndDenTransportJeBetriebEinmal() {
         val z=spiel()
         val schreiner=z.kapitel!!.bau(2)

@@ -123,27 +123,79 @@ private fun List<Planposten>.handelsgruppen(): List<List<Planposten>> {
     return gruppen
 }
 
+internal data class Kooperationssummen(
+    val soll: Map<Rohstoff,Int> = emptyMap(), val haben: Map<Rohstoff,Int> = emptyMap(),
+    val geldSoll: Geld = Geld.NULL, val geldHaben: Geld = Geld.NULL,
+) {
+    val leer get() = soll.isEmpty() && haben.isEmpty() && geldSoll.istNull() && geldHaben.istNull()
+}
+
+/** Das Zugbuch enthält die tatsächlichen Paketmengen aus Sicht des Zugspielers.
+ * Angebote, Stornos und Umlagerungen ändern den Gesamtbestand nicht. */
+internal fun Kapitelstand.kooperationssummen(posten: List<Auftrag>): Kooperationssummen {
+    val soll=linkedMapOf<Rohstoff,Int>()
+    val haben=linkedMapOf<Rohstoff,Int>()
+    var geldSoll=Geld.NULL
+    var geldHaben=Geld.NULL
+    fun MutableMap<Rohstoff,Int>.buche(ware: Rohstoff?, menge: Int) {
+        if (ware!=null && menge>0) this[ware]=getOrDefault(ware,0)+menge
+    }
+    for (a in posten) when (a.vorgang) {
+        STEGTAUSCH,DIREKTTAUSCH,ANNEHMEN,IMPORT,EXPORT,VERKAUFEN,EINLOESEN,PRAEGEN -> {
+            // Nur bei Kredit und Anleihe bleibt die Richtung des ursprünglichen Angebots erhalten.
+            val vertrag=if (a.vorgang==ANNEHMEN)
+                bauverlauf?.anfang?.angebote?.find { it.id==a.id }?.angebot?.vorgang else null
+            when (vertrag) {
+                KREDIT -> {
+                    if (a.geben==null) geldHaben+=a.betrag else haben.buche(a.geben,a.menge)
+                }
+                ANLEIHE -> {
+                    if (a.geben==null) geldSoll+=a.betrag else soll.buche(a.geben,a.menge)
+                }
+                else -> {
+                    soll.buche(a.geben,a.menge)
+                    haben.buche(a.nehmen,a.gegenmenge)
+                    if (a.geben==null && a.nehmen!=null) geldSoll+=a.betrag
+                    if (a.nehmen==null && a.geben!=null) geldHaben+=a.betrag
+                }
+            }
+        }
+        EINLAGERN,SCHENKEN,FREIGEBEN -> soll.buche(a.geben,a.menge)
+        AUSLAGERN -> haben.buche(a.nehmen,a.gegenmenge)
+        TILGEN,SCHMELZEN -> geldSoll+=a.betrag
+        ANLEIHE -> if (a.bestaetigt) geldHaben+=a.betrag
+        else -> Unit
+    }
+    return Kooperationssummen(soll,haben,geldSoll,geldHaben)
+}
+
 @Composable
 internal fun Buchungsgruppe(z: SpielZustand, eintraege: List<Planposten>, militaer: Boolean,
                             zeigen: (KartenOrt)->Unit = {}, senden: ((Auftrag)->Unit)? = null, fehler: String = "") {
     val k = requireNotNull(z.kapitel)
     val gruppen=eintraege.handelsgruppen()
     val posten=eintraege.map { it.auftrag }
+    val summen=if (militaer) Kooperationssummen() else k.kooperationssummen(posten)
     fun name(id: SpielerId) = z.spieler.firstOrNull { it.id==id }?.name ?: id.wert
     val gegner=posten.filter { it.erklaertKrieg }.mapNotNull { it.partner }
     val kurztext=if (gegner.isEmpty()) null else "Krieg erklärt · "+gegner.joinToString { name(it) }
     PlanZeile(if (militaer) "Konfrontation" else "Kooperation",if (militaer) Zeichen.Schild else Zeichen.Handel,
-        emptyMap(),gruppen.size,kurztext=kurztext,vorschau={
-        val waren = posten.flatMap { listOfNotNull(it.geben,it.nehmen) }.distinct()
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-            if (waren.isEmpty()) {
-                for (symbol in posten.map { it.zeichen }.distinct().filterNot { it==Zeichen.Schild }.take(3)) Symbol(symbol)
-            } else {
-                for (w in waren.take(3)) WarenBild(w)
-                if (waren.size>3) Text("+${waren.size-3}")
+        summen.soll,gruppen.size,haben=summen.haben,
+        geldSoll=summen.geldSoll.takeUnless { it.istNull() }?.anzeige(k),
+        geldHaben=summen.geldHaben.takeUnless { it.istNull() }?.anzeige(k),
+        kurztext=kurztext,vorschau={
+            if (summen.leer) {
+                val waren=if (militaer) posten.flatMap { listOfNotNull(it.geben,it.nehmen) }.distinct() else emptyList()
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                    if (waren.isEmpty()) {
+                        for (symbol in posten.map { it.zeichen }.distinct().filterNot { it==Zeichen.Schild }.take(3)) Symbol(symbol)
+                    } else {
+                        for (w in waren.take(3)) WarenBild(w)
+                        if (waren.size>3) Text("+${waren.size-3}")
+                    }
+                }
             }
-        }
-    }) { kompakt ->
+        }) { kompakt ->
         if (fehler.isNotBlank()) Planhinweis(fehler)
         for ((i,zeilen) in gruppen.withIndex()) {
             val gruppe=zeilen.map { it.auftrag }
