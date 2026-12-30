@@ -5,8 +5,10 @@ set -euo pipefail
 rust_revision=a4b457f8cf6ad19a4587f9fae1c617226c83e4f3
 if [[ $# -eq 1 && $1 == --optimiert ]]; then
     rust_revision=cc48309b65fa080c8bf3a725adc22201ae771ece
+elif [[ $# -eq 2 && $1 == --revision ]]; then
+    rust_revision=$(git rev-parse --verify --end-of-options "$2^{commit}")
 elif [[ $# -ne 0 ]]; then
-    echo "Aufruf: $0 [--optimiert]" >&2
+    echo "Aufruf: $0 [--optimiert | --revision COMMIT]" >&2
     exit 2
 fi
 
