@@ -76,16 +76,27 @@ internal fun frameIntervalMs(profile: PowerProfile, hz: Float, input: Boolean, m
     return (ceil(display.toDouble()/rate).toLong() * 1000 / display).coerceAtLeast(1)
 }
 
-internal enum class DragRate(val fps: Int) { DEFAULT(60), BOARD(90), GLOBE(120) }
+internal enum class DragRate(val fps: Int) {
+    DEFAULT(60), BOARD(100), GLOBE(120);
+
+    fun enabled(profile: PowerProfile, hz: Float, size: IntSize): Boolean {
+        if (this == DEFAULT || profile == PowerProfile.SAVER || !hz.isFinite() || hz.roundToInt() !in 61..120) return false
+        // Keep the existing cadence on small battery-powered screens where
+        // reducing the board buffer would sacrifice too much detail.
+        return this != BOARD || profile != PowerProfile.MOBILE || size.canScaleBoard()
+    }
+}
+
+private fun IntSize.canScaleBoard() = min(width, height) >= 1200
 
 // On battery, spend at most the former 60 Hz pixel budget on fast pans.
 // UI and picking always use layout pixels. Small displays stay at native size.
 internal fun boardBuffer(size: IntSize, profile: PowerProfile, fast: Boolean): IntSize {
-    if (!fast || profile != PowerProfile.MOBILE || min(size.width, size.height) < 1200) return size
+    if (!fast || profile != PowerProfile.MOBILE || !size.canScaleBoard()) return size
     return IntSize(size.width * 3 / 4, size.height * 3 / 4)
 }
 
-/** Keep the fractional display periods, e.g. three board frames per four
+/** Keep the fractional display periods, e.g. five board frames per six
  * ticks at 120 Hz. Do not accumulate missed frames during a slow swap. */
 internal class DragClock {
     private var next = 0L
@@ -226,8 +237,8 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         dirty = true
         schedule()
     }
-    private fun fastDrag(now: Long) = now < dragUntil && profile != PowerProfile.SAVER &&
-        displayHz.roundToInt() in 61..120
+    private fun fastDrag(now: Long) = now < dragUntil &&
+        dragRate.enabled(profile, displayHz, camera.viewport)
 
     private fun stopScheduling() {
         pendingVsync = 0L

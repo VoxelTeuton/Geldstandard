@@ -43,8 +43,8 @@ Bildwiederholfrequenz und Szenenlast ab.
 | Android-Energiesparmodus oder erhöhte Temperatur | 10 | 20 | 30 |
 
 Bei aktiven Wischgesten auf Displays mit 61 bis 120 Hz zeichnet die Engine
-den Globus mit bis zu 120 FPS und das flache Brett mit bis zu 90 FPS.
-Auf einem 120-Hz-Display nutzt das Brett drei von vier Displaytakten.
+den Globus mit bis zu 120 FPS und das flache Brett mit bis zu 100 FPS.
+Auf einem 120-Hz-Display nutzt das Brett fünf von sechs Displaytakten.
 Die Engine reicht das nächste Globusbild erst nach der Aktualisierung der
 TextureView an den Grafikthread weiter. So kann Android das vorherige Bild
 übernehmen, bevor EGL einen neuen Puffer liefert. Ist der Grafikthread
@@ -55,7 +55,9 @@ ohne Bewegung. Das Sparprofil, der Ruhetakt und eingebettete Brettvorschauen
 behalten ihre Ziele. Beim schnellen Verschieben des flachen Bretts auf Akku
 nutzt die Engine zwei Wellenzüge. Ab 1200 Pixeln auf der kürzeren Seite
 rendert sie die 3D-Fläche vorübergehend mit 75 % der Breite und Höhe.
-Bei 90 FPS entspricht das 84,4 % der Pixel pro Sekunde eines 60-FPS-Bildes
+Kleinere Displays behalten auf Akku beim Verschieben des Bretts den
+bisherigen Takt und die volle Auflösung.
+Bei 100 FPS entspricht der reduzierte Puffer 93,75 % der Pixel pro Sekunde eines 60-FPS-Bildes
 in voller Auflösung. Projektion, Antippen und Bedienelemente beziehen sich
 immer auf die volle Größe. Die Pixelzahl allein erlaubt keine Aussage über
 den Akkuverbrauch. Der [Emulatortest](emulator/README.md) dokumentiert

@@ -34,12 +34,12 @@ class SpielbrettBildtaktTest {
         assertEquals(33L,frameIntervalMs(PowerProfile.SAVER,120f,true,true,globeDrag=true))
     }
 
-    @Test fun brettVerteiltNeunzigBilderAuf120HzOhneNachholschleife() {
+    @Test fun brettVerteiltHundertBilderAuf120HzOhneNachholschleife() {
         val takt = DragClock()
         val start = 10_000_000_000L
         fun bild(i: Int) = takt.due(start + i * 1_000_000_000L / 120, DragRate.BOARD, 120f)
         val bilder = (0 until 120).filter(::bild)
-        assertEquals(90, bilder.size)
+        assertEquals(100, bilder.size)
         assertTrue(bilder.zipWithNext().all { (a,b) -> b-a in 1..2 })
         assertTrue(bild(360))
         assertFalse(bild(361))
@@ -51,13 +51,19 @@ class SpielbrettBildtaktTest {
 
     @Test fun nurBeiSchnellerBrettgesteAufAkkuWirdDerPufferKleiner() {
         for (size in listOf(IntSize(2560,1600), IntSize(1600,2560), IntSize(2960,1848))) {
+            assertTrue(DragRate.BOARD.enabled(PowerProfile.MOBILE, 120f, size))
+            assertFalse(DragRate.BOARD.enabled(PowerProfile.SAVER, 120f, size))
+            assertFalse(DragRate.BOARD.enabled(PowerProfile.MOBILE, 60f, size))
             val klein = boardBuffer(size, PowerProfile.MOBILE, true)
-            assertTrue(klein.width * klein.height * 90L <= size.width * size.height * 60L)
+            assertTrue(klein.width * klein.height.toLong() * DragRate.BOARD.fps <= size.width * size.height * 60L)
             assertEquals(size.width * klein.height, size.height * klein.width)
             assertEquals(size, boardBuffer(size, PowerProfile.MOBILE, false))
             assertEquals(size, boardBuffer(size, PowerProfile.POWERED, true))
         }
         val handy = IntSize(1920,1080)
+        assertFalse(DragRate.BOARD.enabled(PowerProfile.MOBILE, 120f, handy))
+        assertTrue(DragRate.GLOBE.enabled(PowerProfile.MOBILE, 120f, handy))
+        assertTrue(DragRate.BOARD.enabled(PowerProfile.POWERED, 120f, handy))
         assertEquals(handy, boardBuffer(handy, PowerProfile.MOBILE, true))
     }
 
