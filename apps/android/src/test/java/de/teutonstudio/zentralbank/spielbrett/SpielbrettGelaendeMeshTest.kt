@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenHexagon
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenEcke
 import de.teutonstudio.zentralbank.fachlogik.modell.felder
+import de.teutonstudio.zentralbank.fachlogik.modell.kanten
+import de.teutonstudio.zentralbank.fachlogik.modell.angrenzendeFelder
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
@@ -43,6 +45,24 @@ class SpielbrettGelaendeMeshTest {
             }
             val aussen = hex.anzahlFelder - land.size - binnenmeerDreiecke(g,land).size
             assertEquals(aussen * GRUNDDREIECK_SEITENLAENGE.toDouble() * GRUNDDREIECK_HOEHE / 2, flaeche, .001)
+        }
+    }
+
+    @Test fun innenwaendeEntfallenUeberPuffergrenzenAberJedeKuesteBleibt() {
+        val hex = KartenHexagon(KartenEcke(5,-6), 7)
+        val g = berechneSpielbrettGeometrie(hex)
+        val land = hex.felder().filterIndexed { i, _ -> i % 7 != 0 }.toSet()
+        val positionen = land.mapTo(hashSetOf()) { it.zu3DPosition() }
+        for (f in land) {
+            val p = f.zu3DPosition()
+            val auflagen = listOf(DreieckAuflage(p,typ))
+            val vorher = erstelleAbgeschraegteGelaendeMeshes(g,auflagen).getValue(typ)
+            val danach = erstelleAbgeschraegteGelaendeMeshes(g,auflagen,geschlossenesLand = positionen).getValue(typ)
+            assertEquals(vorher.ecken.filter { it.normale.y > 0f }, danach.ecken.filter { it.normale.y > 0f })
+            val rand = f.kanten().indices.filter { k -> angrenzendeFelder(f.kanten()[k]).any { it !in land } }
+            val waende = vorher.ecken.filter { it.normale.y == 0f }.chunked(4)
+            assertEquals(rand.flatMap { waende[it] }, danach.ecken.filter { it.normale.y == 0f })
+            assertEquals(21 + 6 * rand.size, danach.indizes.size)
         }
     }
 

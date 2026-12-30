@@ -286,7 +286,7 @@ internal fun SpielbrettSzene.Kugelbrett() {
                 },
                 texture = true,
                 continuous = true,
-                fastGlobeDrag = true,
+                dragRate = DragRate.GLOBE,
                 moving = { bewegteModelle || verkehr.hatVerkehr },
                 isRendering = spielebeneSichtbar() && vorschauAktiv?.value != false,
 

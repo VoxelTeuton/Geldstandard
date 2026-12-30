@@ -90,7 +90,10 @@ impl Program {
         g.uniform_matrix_4_f32_slice(u("vp"), false, &f.args[..16]);
         g.uniform_matrix_4_f32_slice(u("shadowVP"), false, &f.shadow);
         g.uniform_3_f32_slice(u("eye"), &f.args[16..19]);
-        g.uniform_2_f32(u("resolution"), f.args[20], f.args[21]);
+        // Screen-space paths use the full layout size even when the board
+        // buffer is temporarily smaller during a mobile gesture.
+        let scale = f.args[23].max(1.);
+        g.uniform_2_f32(u("resolution"), f.args[20] * scale, f.args[21] * scale);
         for (name, start) in [("sun", 28), ("fill", 32), ("daylight", 36), ("clock", 40)] {
             g.uniform_4_f32_slice(u(name), &f.args[start..start + 4]);
         }

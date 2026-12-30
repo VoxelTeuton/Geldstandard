@@ -163,14 +163,21 @@ internal const val BODEN_GRUPPE = 2048
 
 private fun bodenPuffer(
     geometrie: SpielbrettGeometrie, auflagen: List<DreieckAuflage>, pruefen: () -> Unit,
-): Map<DreieckTyp,List<LandschaftsPuffer>> = auflagen.asSequence()
-    .filter { it.ebene == AuflagenEbene.LAND }.map { it.mitBodenton() }.groupBy { it.typ }
-    .mapValues { (typ, felder) ->
+): Map<DreieckTyp,List<LandschaftsPuffer>> {
+    val gruppen = auflagen.asSequence().filter { it.ebene == AuflagenEbene.LAND }
+        .map { it.mitBodenton() }.groupBy { it.typ }
+    // Über Material- und Puffergrenzen hinweg prüfen. GLB-Sockel und
+    // durchscheinende Felder garantieren keine geschlossene Seitenwand.
+    val land = gruppen.asSequence().filter { it.key.farbe.alpha == 1f }
+        .flatMap { it.value }.mapTo(hashSetOf()) { it.position }
+    return gruppen.mapValues { (typ, felder) ->
         felder.chunked(BODEN_GRUPPE) { gruppe ->
             pruefen()
-            LandschaftsPuffer(erstelleAbgeschraegteGelaendeMeshes(geometrie, gruppe).getValue(typ))
+            val mesh = erstelleAbgeschraegteGelaendeMeshes(geometrie, gruppe, geschlossenesLand = land)
+            LandschaftsPuffer(mesh.getValue(typ))
         }
     }
+}
 
 @SuppressLint("RestrictedApi")
 @Composable

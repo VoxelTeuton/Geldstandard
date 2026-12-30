@@ -56,6 +56,7 @@ internal fun erstelleAbgeschraegteGelaendeMeshes(
     oberkante: Float = OBERFLAECHEN_ABSTAND + AUFLAGEN_HOEHE,
     bevelHoehe: Float = GELAENDE_BEVEL_HOEHE,
     bevelBreite: Float = GELAENDE_BEVEL_BREITE,
+    geschlossenesLand: Set<DreieckPosition> = emptySet(),
 ): Map<DreieckTyp, GelaendeMeshDaten> = auflagen
     .asSequence()
     .filter { it.ebene == AuflagenEbene.LAND }
@@ -68,7 +69,7 @@ internal fun erstelleAbgeschraegteGelaendeMeshes(
             bevelHoehe = bevelHoehe,
         ).apply {
             landauflagen.forEach { auflage ->
-                fuegeDreieckHinzu(geometrie.dreieck(auflage.position))
+                fuegeDreieckHinzu(geometrie.dreieck(auflage.position), geschlossenesLand)
             }
         }.baue()
     }
@@ -201,6 +202,17 @@ internal fun GrundDreieck.eingerueckteEcken(breite: Float): List<BrettPunkt> {
     }
 }
 
+// Kantenfolge wie in grundDreieck: (a,b,c) unten und (b,d,c) oben.
+private fun DreieckPosition.nachbar(kante: Int): DreieckPosition {
+    return if (ausrichtung == DreieckAusrichtung.UNTEN) {
+        DreieckPosition(if (kante == 0) zeile - 1 else zeile,
+            if (kante == 2) spalte - 1 else spalte, DreieckAusrichtung.OBEN)
+    } else {
+        DreieckPosition(if (kante == 1) zeile + 1 else zeile,
+            if (kante == 0) spalte + 1 else spalte, DreieckAusrichtung.UNTEN)
+    }
+}
+
 internal class GelaendeMeshErsteller(
     private val basisY: Float,
     private val obenY: Float,
@@ -210,10 +222,11 @@ internal class GelaendeMeshErsteller(
     private val ecken = mutableListOf<GelaendeMeshEcke>()
     private val indizes = mutableListOf<Int>()
 
-    fun fuegeDreieckHinzu(dreieck: GrundDreieck) {
+    fun fuegeDreieckHinzu(dreieck: GrundDreieck, geschlossenesLand: Set<DreieckPosition> = emptySet()) {
         val aussen = dreieck.ecken
         val innen = dreieck.eingerueckteEcken(bevelBreite)
         val bevelBeginnY = obenY - bevelHoehe
+        val geschlossen = dreieck.position in geschlossenesLand
 
         fuegeDreiecksflaecheHinzu(
             punkte = innen.map { punkt -> GelaendeMeshVektor(punkt.x, obenY, punkt.z) },
@@ -230,7 +243,9 @@ internal class GelaendeMeshErsteller(
             val deltaZ = b.z - a.z
             val aussenNormale = normalisiere(deltaZ, 0f, -deltaX)
 
-            fuegeViereckHinzu(
+            // Nur die senkrechten, von gleich hohem Land verdeckten
+            // Innenflächen entfallen. Die Schrägen bleiben erhalten.
+            if (!geschlossen || dreieck.position.nachbar(index) !in geschlossenesLand) fuegeViereckHinzu(
                 punkte = listOf(
                     GelaendeMeshVektor(a.x, basisY, a.z),
                     GelaendeMeshVektor(b.x, basisY, b.z),

@@ -39,6 +39,7 @@ pub struct Node {
     local: Mat4,
     pub world: Mat4,
     pub visible: bool,
+    attached_leaf: bool,
 }
 
 #[derive(Default)]
@@ -53,22 +54,39 @@ impl Scene {
             return;
         }
         let mut reorder = false;
+        let mut only_leaves = true;
         for u in updates {
             if u.shader < 0 {
                 self.nodes.remove(&u.id);
                 reorder = true;
                 continue;
             }
-            let node = Node {
-                state: *u,
-                local: u.local(),
-                world: Mat4::IDENTITY,
-                visible: false,
-            };
-            reorder |= self
-                .nodes
-                .insert(u.id, node)
-                .is_none_or(|old| old.state.parent != u.parent);
+            if let Some(old) = self.nodes.get_mut(&u.id) {
+                reorder |= old.state.parent != u.parent;
+                only_leaves &= old.attached_leaf;
+                old.state = *u;
+                old.local = u.local();
+            } else {
+                reorder = true;
+                self.nodes.insert(
+                    u.id,
+                    Node {
+                        state: *u,
+                        local: u.local(),
+                        world: Mat4::IDENTITY,
+                        visible: false,
+                        attached_leaf: false,
+                    },
+                );
+            }
+        }
+        // A camera move also moves the sky and sun on the flat board.
+        // Changes to leaves cannot affect any other world transform.
+        if !reorder && only_leaves {
+            for u in updates {
+                Self::refresh(&mut self.nodes, u.id);
+            }
+            return;
         }
         if reorder {
             self.order.clear();
@@ -76,29 +94,34 @@ impl Scene {
             for (&id, n) in &self.nodes {
                 children.entry(n.state.parent).or_default().push(id);
             }
+            for n in self.nodes.values_mut() {
+                n.visible = false;
+                n.attached_leaf = false;
+            }
             let mut stack = vec![0];
             while let Some(id) = stack.pop() {
                 if id != 0 {
                     self.order.push(id);
+                    self.nodes.get_mut(&id).unwrap().attached_leaf = !children.contains_key(&id);
                 }
                 if let Some(sub) = children.remove(&id) {
                     stack.extend(sub);
                 }
             }
-            for n in self.nodes.values_mut() {
-                n.visible = false;
-            }
         }
         for &id in &self.order {
-            let parent = self.nodes[&id].state.parent;
-            let (world, visible) = self
-                .nodes
-                .get(&parent)
-                .map_or((Mat4::IDENTITY, true), |p| (p.world, p.visible));
-            let n = self.nodes.get_mut(&id).unwrap();
-            n.world = world * n.local;
-            n.visible = visible && n.state.options[3] >= 0. && n.world.is_finite();
+            Self::refresh(&mut self.nodes, id);
         }
+    }
+
+    fn refresh(nodes: &mut BTreeMap<i32, Node>, id: i32) {
+        let parent = nodes[&id].state.parent;
+        let (world, visible) = nodes
+            .get(&parent)
+            .map_or((Mat4::IDENTITY, true), |p| (p.world, p.visible));
+        let n = nodes.get_mut(&id).unwrap();
+        n.world = world * n.local;
+        n.visible = visible && n.state.options[3] >= 0. && n.world.is_finite();
     }
 }
 
@@ -173,11 +196,23 @@ mod tests {
         };
         s.apply(&[b, a]);
         assert_eq!(s.nodes[&1].world.w_axis.x, 3.);
+        assert!(s.nodes[&1].attached_leaf && !s.nodes[&3].attached_leaf);
+        b.position[0] = 4.;
+        s.apply(&[b]);
+        assert_eq!(s.nodes[&1].world.w_axis.x, 9.);
+        a.position[0] = 2.;
+        s.apply(&[a]);
+        assert_eq!(s.nodes[&1].world.w_axis.x, 10.);
         a.options[3] = -1.;
         s.apply(&[a]);
         assert!(!s.nodes[&1].visible);
-        b.parent = 0;
+        s.apply(&[b]);
+        assert!(!s.nodes[&1].visible);
         a.shader = -1;
+        s.apply(&[a]);
+        s.apply(&[b]);
+        assert!(!s.nodes[&1].visible && !s.nodes[&1].attached_leaf);
+        b.parent = 0;
         s.apply(&[a, b]);
         assert!(s.nodes[&1].visible);
         assert_eq!(s.nodes.len(), 1);

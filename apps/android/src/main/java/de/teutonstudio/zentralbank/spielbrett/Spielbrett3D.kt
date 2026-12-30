@@ -958,6 +958,7 @@ private fun SpielbrettSzene.Zeichnen() {
         if (vorschauAktiv != null) SpielbrettVorschau(modell, transformation, Modifier.matchParentSize())
         RustScene(
             texture = eingebetteteVorschau,
+            dragRate = if (eingebetteteVorschau) DragRate.DEFAULT else DragRate.BOARD,
             opaque = true,
             continuous = wasser != null || bewegteEffekte,
             moving = { bewegteEffekte || verkehr.hatVerkehr },

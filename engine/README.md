@@ -42,15 +42,24 @@ Bildwiederholfrequenz und Szenenlast ab.
 | Auf Akku | 15 | 30 | 60 |
 | Android-Energiesparmodus oder erhöhte Temperatur | 10 | 20 | 30 |
 
-Bei aktiven Wischgesten auf dem Globus kann die Engine bis zu 120 Bilder
-pro Sekunde anfordern. Bei 90 Hz ist das Ziel 90 FPS, bei 120 Hz 120 FPS.
-Der schnellere Takt endet beim Loslassen oder nach 50 ms ohne weitere
-Bewegung. Das Sparprofil, der Ruhetakt und andere Szenen behalten ihre
-bisherigen Ziele. Vor jedem Bild übernimmt der Renderer die letzte
-Kamerabewegung zusammen mit der passenden Lichtrichtung. Bei 61 bis
-120 Hz merkt er während der Geste schon beim Zeichnen den nächsten
-Bildschirmtakt vor. Ist die GPU noch beschäftigt, behält er nur den
-Zeitpunkt und verwirft ihn nach einer Displayperiode.
+Bei aktiven Wischgesten auf Displays mit 61 bis 120 Hz zeichnet die Engine
+den Globus mit bis zu 120 FPS und das flache Brett mit bis zu 90 FPS.
+Auf einem 120-Hz-Display nutzt das Brett drei von vier Displaytakten.
+Die Engine reicht das nächste Globusbild erst nach der Aktualisierung der
+TextureView an den Grafikthread weiter. So kann Android das vorherige Bild
+übernehmen, bevor EGL einen neuen Puffer liefert. Ist der Grafikthread
+beschäftigt, bleibt höchstens der jüngste Bildschirmtakt vorgemerkt.
+
+Der schnellere Takt endet beim Loslassen, beim Abbruch oder nach 50 ms
+ohne Bewegung. Das Sparprofil, der Ruhetakt und eingebettete Brettvorschauen
+behalten ihre Ziele. Beim schnellen Verschieben des flachen Bretts auf Akku
+nutzt die Engine zwei Wellenzüge. Ab 1200 Pixeln auf der kürzeren Seite
+rendert sie die 3D-Fläche vorübergehend mit 75 % der Breite und Höhe.
+Bei 90 FPS entspricht das 84,4 % der Pixel pro Sekunde eines 60-FPS-Bildes
+in voller Auflösung. Projektion, Antippen und Bedienelemente beziehen sich
+immer auf die volle Größe. Die Pixelzahl allein erlaubt keine Aussage über
+den Akkuverbrauch. Der [Emulatortest](emulator/README.md) dokumentiert
+Bildrate und Rechenaufwand getrennt von den Messungen auf dem Tablet.
 
 Ab Androids Temperaturstufe `THERMAL_STATUS_MODERATE` hat das sparsamste
 Profil Vorrang, auch am Ladegerät. Es ersetzt die mehrschichtige
