@@ -116,5 +116,6 @@ durch die Wellen animiert.
 | Pausierte Vorschau, 0,6 s | 0/s | 0/s |
 
 Die kurze Messung nach der Drehgeste enthält auch die Rückkehr zum Ruhetakt.
-Diese Stichprobe prüft die Bildsteuerung. Für Aussagen zu Energieverbrauch
-und Akkulaufzeit sind Vergleichsmessungen auf echter Hardware nötig.
+Diese Stichprobe prüft die Bildsteuerung. Der [Vergleich auf dem Samsung
+SM-X920](tablet/README.md) dokumentiert Bildraten, CPU-Zeit und den
+gemessenen Energiebedarf mit Filament und Rust auf echter Hardware.
