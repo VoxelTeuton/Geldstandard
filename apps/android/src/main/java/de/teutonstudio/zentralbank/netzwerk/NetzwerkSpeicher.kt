@@ -1,6 +1,7 @@
 package de.teutonstudio.zentralbank.netzwerk
 
 import android.content.Context
+import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.protokoll.*
 import java.io.File
 import java.util.UUID
@@ -20,6 +21,14 @@ internal data class Beitritt(
     val menschen: List<String>,
 )
 
+internal data class LiveEintrag(
+    val spiel: SpielstandUebersicht,
+    val eigeneNamen: List<String>,
+    val gastPartie: String? = null,
+) {
+    val meinZug get() = spiel.istLadbar && !spiel.beendet && spiel.spielerAmZug in eigeneNamen
+}
+
 @Serializable
 private data class NetzwerkSicherung(
     val beitritt: Beitritt,
@@ -30,6 +39,16 @@ private data class NetzwerkSicherung(
 /** Getrennt von lokalen Spielnummern. Hier gibt es keinen Weg zum Einzelspiel oder zum Export. */
 internal class NetzwerkSpeicher(private val ordner: File) {
     private val json = Json { classDiscriminator = "art"; encodeDefaults = true }
+
+    fun spielstaende(spiele: List<SpielstandUebersicht>, netzwerk: Boolean): List<SpielstandUebersicht> {
+        // Auch ein beschädigter Host-Spielstand bleibt an die gemeinsame Partie gebunden.
+        val dateien = ordner.list().orEmpty().toHashSet()
+        return spiele.filter { spiel ->
+            val gebunden = spiel.id >= 0 && PartieAbgleich.datei(ordner, spiel.id).name in dateien
+            gebunden == netzwerk
+        }
+    }
+
     private fun datei(partie: String): File {
         require(UUID.fromString(partie).toString() == partie) { "Ungültige Partiekennung." }
         return File(ordner, "beitritt-$partie.json")
@@ -45,10 +64,35 @@ internal class NetzwerkSpeicher(private val ordner: File) {
         return daten
     }
 
-    fun gaeste() = ordner.listFiles().orEmpty().filter {
+    private fun teilnahmen() = ordner.listFiles().orEmpty().filter {
         it.name.startsWith("beitritt-") && it.extension == "json"
-    }.sortedByDescending { it.lastModified() }.mapNotNull { datei ->
-        runCatching { lesen(datei).beitritt }.getOrNull()?.takeIf { it.gast }
+    }
+
+    private fun gast(datei: File) = runCatching { lesen(datei).beitritt }.getOrNull()?.takeIf { it.gast }
+
+    fun gaeste() = teilnahmen().sortedByDescending { it.lastModified() }.mapNotNull(::gast)
+
+    fun livePartien(gastgeber: List<SpielstandUebersicht>): List<LiveEintrag> {
+        val plaetze = mutableMapOf<String, List<String>>()
+        val gaeste = mutableListOf<LiveEintrag>()
+        for (datei in teilnahmen().sortedByDescending { it.lastModified() }) {
+            val daten = runCatching { lesen(datei) }.getOrNull() ?: continue
+            val eintrag = daten.beitritt
+            if (!eintrag.gast) {
+                plaetze[eintrag.stand.partie] = eintrag.namen
+                continue
+            }
+            val sicht = daten.sicht.beobachtung
+            val aktiv = sicht.spieler.firstOrNull { it.id == sicht.zug?.aktiverSpieler || it.amZug }
+            val spiel = SpielstandUebersicht(eintrag.stand.spielId, sicht.spieler.map { it.name },
+                eintrag.stand.runde, spielerAmZug = aktiv?.name, beendet = sicht.ergebnis != null)
+            gaeste += LiveEintrag(spiel, eintrag.namen, eintrag.stand.partie)
+        }
+        return gastgeber.map { spiel ->
+            // Spielnummern sind nur auf genau einem Gastgeber eindeutig und können wiederverwendet werden.
+            val partie = runCatching { PartieAbgleich.partienkennung(ordner, spiel.id) }.getOrNull()
+            LiveEintrag(spiel, plaetze[partie].orEmpty())
+        } + gaeste
     }
 
     @Synchronized

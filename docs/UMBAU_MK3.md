@@ -1,4 +1,16 @@
-# Geldstandard 3.5.0
+# Geldstandard 3.6.0
+
+## Zeitversetztes Netzwerkspiel
+
+Seit 3.6.0 könnt ihr eure Züge zu unterschiedlichen Zeiten spielen. Gründet
+eine neue Partie oder erstellt unter **Spielstände** eine zeitversetzte Kopie
+eurer lokalen Partie. Das Original bleibt erhalten. Verschickt für jeden
+freien Platz eine eigene Einladung.
+
+Unter **Aktive Partien** seht ihr bei jeder Netzwerkpartie die Runde und
+den Spieler am Zug. Eure eigenen Züge stehen oben. Auf Wunsch erinnert euch
+eine Benachrichtigung an euren nächsten Zug. Die [Anleitung zum Zeitspiel](ZEITSPIEL.md)
+erklärt den Beitritt, die Zugübergabe und die Bindung an das jeweilige Gerät.
 
 ## Zugplan und Strategiebuch
 

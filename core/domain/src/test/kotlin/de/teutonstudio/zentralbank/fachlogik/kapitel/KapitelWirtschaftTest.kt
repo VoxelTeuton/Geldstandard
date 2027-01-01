@@ -47,6 +47,37 @@ class KapitelWirtschaftTest {
         assertTrue(schwach.tue(Auftrag(VERWERFEN)).kapitel!!.bauten.isEmpty())
     }
 
+    @Test fun startvorschlagLaesstDenInnerenAckerFreiUndWeichtBeiBedarfNachAussenAus() {
+        val felder = ringFelder(mitte)
+        val innen = felder.first { mitte.ring(it) == 1 }
+        val (wald, acker, lehm) = felder.filter { mitte.ring(it) == 2 }
+        fun vorschlag(zweiterLehm: Boolean): Map<BauteilTyp, KartenFeld> {
+            val karte = welt.copy(
+                formatVersion = AKTUELLE_KARTEN_FORMAT_VERSION,
+                gelaendefelder = felder.map {
+                    GelaendeFeld(it, when (it) {
+                        innen, acker -> GelaendeTyp.EBENE
+                        wald -> GelaendeTyp.WALD
+                        else -> GelaendeTyp.GEBIRGE
+                    })
+                },
+                vorkommen = (if (zweiterLehm) listOf(innen, lehm) else listOf(innen))
+                    .map { RohstoffVorkommen(it, VorkommensArt.LEHM) },
+            )
+            return karte.startalternativen(emptyList()).first { it.ecke == mitte }.felder
+        }
+        val bevorzugt = vorschlag(true)
+        assertEquals(innen, bevorzugt[ACKERBAU])
+        assertEquals(lehm, bevorzugt[LEHMINE])
+        val ausweichplatz = vorschlag(false)
+        assertEquals(acker, ausweichplatz[ACKERBAU])
+        assertEquals(innen, ausweichplatz[LEHMINE])
+        for (plan in listOf(bevorzugt, ausweichplatz)) {
+            assertEquals(wald, plan[FOERSTER])
+            assertEquals(gruendung.size, plan.values.toSet().size)
+        }
+    }
+
     @Test fun gruendungUndVorschlagLassenAuchFreieFelderDesNachbarmarktsAus() {
         val nachbar = KartenEcke(6,0)
         val geteilt = ringFelder(mitte).first { nachbar.ring(it)==2 }

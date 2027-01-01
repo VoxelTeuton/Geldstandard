@@ -34,9 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerActivity
+import de.teutonstudio.zentralbank.netzwerk.ZeitspielActivity
 import de.teutonstudio.zentralbank.netzwerk.istNetzwerkspiel
-import de.teutonstudio.zentralbank.netzwerk.netzwerkOrdner
-import de.teutonstudio.zentralbank.netzwerk.WlanSpielBeitretenActivity
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
 
 @Composable
@@ -78,10 +77,6 @@ fun SpielLaden(
                 exportieren = { id, ziel -> exportieren(id.toLong(), ziel) },
                 nachImport = { auswahl = it },
             )
-            if (context.netzwerkOrdner.listFiles()?.any { it.name.startsWith("beitritt-") } == true)
-                TextButton(onClick = { context.startActivity(Intent(context, WlanSpielBeitretenActivity::class.java)) }) {
-                    Text("Netzwerkbeitritte")
-                }
             if (beiVerwalten != null) TextButton(onClick = beiVerwalten, enabled = !laedt) { Text("Verwalten") }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -96,6 +91,10 @@ fun SpielLaden(
                     context.startActivity(Intent(context, WlanMehrspielerActivity::class.java)
                         .putExtra(WlanMehrspielerActivity.SPIELSTAND, spielstand.id))
                 }) { Text("Als Netzwerkpartie fortsetzen") }
+                if (!context.istNetzwerkspiel(spielstand.id)) TextButton(enabled = !laedt, onClick = {
+                    context.startActivity(Intent(context, ZeitspielActivity::class.java)
+                        .putExtra(ZeitspielActivity.KOPIE,spielstand.id))
+                }) { Text("Zeitversetzte Kopie") }
             }
             if (gespeichert == null || !context.istNetzwerkspiel(gespeichert.id))
             Button(enabled = !laedt && spielstand?.istLadbar == true, onClick = {
@@ -113,11 +112,12 @@ fun SpielstaendeVerwalten(
     beiNeustart: ((Long) -> Unit)? = null,
     laedt: Boolean = false,
 ) {
-    var spielstand by remember { mutableStateOf<SpielstandUebersicht?>(null) }
-    var zuLoeschenderSpielstand by remember { mutableStateOf<SpielstandUebersicht?>(null) }
+    var auswahlId by remember { mutableStateOf<Long?>(null) }
+    val spielstand = spielstaende.firstOrNull { it.id == auswahlId }
+    var loeschen by remember(spielstand?.id) { mutableStateOf(false) }
     Titel(
         beiLöschen = {
-            if (!laedt) zuLoeschenderSpielstand = spielstand?.takeIf { auswahl -> auswahl.id >= 0 }
+            if (!laedt && spielstand != null && spielstand.id >= 0) loeschen = true
         },
         beiZurück = beiAbbruch,
         anleitung = remember { mutableStateOf(false) },
@@ -125,35 +125,30 @@ fun SpielstaendeVerwalten(
         SpielstandListe(
             spielstaende = spielstaende,
             auswahl = spielstand,
-            beiAuswahl = { spielstand = it },
+            beiAuswahl = { auswahlId = it.id },
             beiNeustart = beiNeustart,
             laedt = laedt,
         )
     }
 
-    zuLoeschenderSpielstand?.let { auswahl ->
-        SpielHinweis(
-            onDismissRequest = { zuLoeschenderSpielstand = null },
-            title = { Text("Spielstand löschen?") },
-            text = { Text("Spielstand ${auswahl.id} wird dauerhaft gelöscht.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        beiLoeschen(auswahl.id)
-                        spielstand = null
-                        zuLoeschenderSpielstand = null
-                    },
-                ) {
-                    Text("Löschen")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { zuLoeschenderSpielstand = null }) {
-                    Text("Abbrechen")
-                }
-            },
-        )
+    if (loeschen && spielstand != null) {
+        SpielstandLoeschen(spielstand.id, { loeschen = false }) {
+            beiLoeschen(spielstand.id)
+            auswahlId = null
+            loeschen = false
+        }
     }
+}
+
+@Composable
+internal fun SpielstandLoeschen(id: Long, abbrechen: () -> Unit, loeschen: () -> Unit) {
+    SpielHinweis(
+        onDismissRequest = abbrechen,
+        title = { Text("Spielstand löschen?") },
+        text = { Text("Spielstand $id wird dauerhaft gelöscht.") },
+        confirmButton = { TextButton(onClick = loeschen) { Text("Löschen") } },
+        dismissButton = { TextButton(onClick = abbrechen) { Text("Abbrechen") } },
+    )
 }
 
 @Composable

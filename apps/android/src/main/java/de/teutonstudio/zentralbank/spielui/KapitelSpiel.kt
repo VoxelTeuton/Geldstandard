@@ -50,6 +50,7 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
                           rueckblick: de.teutonstudio.zentralbank.fachlogik.ablauf.Rundenrueckblick?=null,
                           netzZug: NetzwerkZug?=null, botMenue: (@Composable (schliessen: () -> Unit) -> Unit)?=null) {
     val wlan = netzZug != null
+    val wartet = netzZug?.wartetImZeitspiel == true
     val k = requireNotNull(z.kapitel)
     val s = z.spieler.first { it.id==ich }
     val aufbau = z.spielabschnitt==Spielabschnitt.RUNDE_NULL
@@ -59,7 +60,7 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
     val modell = remember(z.karte,z.zugStatus?.zugId,z.spieler.map { Triple(it.id,it.farbe,it.rohstoffe) },k.bauten,k.fahrten,k.offeneGleise,k.truppen,k.standard,k.kriege,k.erinnerungen,k.goldfelder) { z.kapitelbrett() }
     var abriss by remember(ich,z.zugStatus?.zugId,aktiv,k.bauten,k.reiche[ich]?.pausierteBauten,k.fahrten,k.offeneGleise) { mutableStateOf<Auftrag?>(null) }
     val buchen: (Auftrag)->Unit = { a ->
-        if (!aktiv && wlan && k.angebote.any { g -> z.darfTauschAntworten(ich,g) &&
+        if (!aktiv && wlan && !wartet && k.angebote.any { g -> z.darfTauschAntworten(ich,g) &&
                 a.handelsbezug==g.id }) {
             // Der Host kennt auch die verbindlich geplanten Erträge des Gegenübers.
             senden(SpielAktion.Kapitel(ich,requireNotNull(z.zugStatus).zugId,a))
@@ -166,6 +167,8 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
                 return@KapitelBrett
             }
         }
+        // Live-Partien erlauben sofortige Antworten, Zeitpartien erst im eigenen Zug.
+        if (wartet) return@KapitelBrett
         if (wlan && z.ergebnis==null) Handelsdialog(z,ich,wechseln,ausfuehren)
         val angebot=k.vertraege.firstOrNull { it.an==ich }
         if (aktiv && angebot!=null && k.reiche[ich]?.aufrufe.isNullOrEmpty()) Vertragsdialog(z,angebot,ausfuehren)

@@ -74,6 +74,15 @@ Rohstoffvorkommen zeigt die Kartenprüfung eine Warnung zum Kapitelverlauf.
 
 ### Netzwerkpartien
 
+Unter **Zeitversetztes Netzwerkspiel** gründest du eine Partie oder trittst
+per Einladung bei. Unter **Aktive Partien** neben **Spielstände** öffnest
+du deine zeitversetzten Partien wieder. Dort siehst du die Runde und wer
+am Zug ist. Deine Züge stehen farbig hervorgehoben ganz oben.
+Die App übergibt den Stand beim Zugwechsel und kann den
+nächsten Spieler per Push benachrichtigen. Dafür braucht die App eine
+konfigurierte Worker-Adresse. [Einrichtung, Spielablauf und Grenzen](docs/ZEITSPIEL.md)
+beschreiben diesen Modus für private Gruppen.
+
 Unter **Partie gründen → Netzwerkpartie** legst du deinen Namen, dein
 Spielerpasswort und das Platzlimit fest. Nach **Lobby öffnen** kannst du mit
 **Bot hinzufügen** ein Profil wählen und Bots vor dem Start wieder entfernen.
@@ -89,8 +98,9 @@ Wähle nach dem Öffnen deinen Namen und **Mitspielen**.
 
 Ab **3.3.0-mk3** speichern die Android-Geräte die Teilnahme zusammen mit
 dem jeweiligen Spielerstand. Nach dem ersten Beitritt sind Geräte und Plätze
-fest zugeordnet. Auf dem Gastgebergerät führt **Fortsetzen** wieder zur
-Netzwerkpartie. Gäste wählen unter **Spiel beitreten → Gespeicherte Teilnahmen**
+fest zugeordnet. Auf dem Gastgebergerät führt **Aktive Partien → Hosten**
+wieder zur Netzwerkpartie. Gäste wählen unter
+**Spiel beitreten → Gespeicherte Teilnahmen**
 ihren Platz und verbinden sich über den aktuellen Spielcode oder das WLAN.
 Alle sehen, wer noch fehlt und auf welchen Geräten der gemeinsame Stand
 gespeichert ist. Jeder bestätigt **Diesen Spielstand fortsetzen**.
@@ -158,7 +168,8 @@ Abfangen eines Pyromanen mit verschiedenen Eskorten durchspielen.
 den Standort übernimmt und wann das Spiel einen **Genozid** meldet.
 
 **Fortsetzen** öffnet die zuletzt angelegte, ladbare Partie. Unter **Spielstände**
-kannst du eine andere Partie auswählen und deine Spielstände verwalten.
+kannst du deine lokalen Spielstände auswählen und verwalten. Netzwerkpartien
+findest du unter **Aktive Partien**.
 Ältere Partien aus der Zeit vor den Kapiteln bleiben als Archiv erhalten.
 
 ## Bisherige Industriepartien und Lerninhalte
@@ -436,7 +447,7 @@ Browser gespeichert.
 
 ## Spielstände und Lebensräume auf Android
 
-Unter **Spielstände** wählst du eine gespeicherte Partie aus. **Weiter** lädt
+Unter **Spielstände** wählst du eine lokale Partie aus. **Weiter** lädt
 den letzten Stand. Mit **Runde laden** wählst du den Beginn einer vorhandenen
 Runde. Die App öffnet dafür eine neue Partie mit der bisherigen Besetzung
 und dem Verlauf bis zu diesem Zeitpunkt. Der ursprüngliche Spielstand bleibt

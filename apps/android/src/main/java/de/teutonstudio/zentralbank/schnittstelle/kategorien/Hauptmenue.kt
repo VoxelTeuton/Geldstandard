@@ -38,6 +38,7 @@ import de.teutonstudio.zentralbank.netzwerk.WlanMehrspielerActivity
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.netzwerk.WlanSpielBeitretenActivity
 import de.teutonstudio.zentralbank.netzwerk.WlanSpielErstellenActivity
+import de.teutonstudio.zentralbank.netzwerk.ZeitspielActivity
 import de.teutonstudio.zentralbank.spielui.BuecherDialog
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
 
@@ -57,6 +58,7 @@ fun Hauptmenü(
     beiFortsetzen: (Long) -> Unit = {},
     beiVorlagen: () -> Unit = beiLebensraeume,
     beiLernen: () -> Unit = {},
+    beiAktivePartien: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var auswahl by rememberSaveable { mutableStateOf<Auswahl?>(null) }
@@ -117,6 +119,9 @@ fun Hauptmenü(
                     SpielTaste("Spiel beitreten", Zeichen.Welt, Modifier.fillMaxWidth(), aktiv = aktiv, menue = true) {
                         context.startActivity(Intent(context, WlanSpielBeitretenActivity::class.java))
                     }
+                    SpielTaste("Zeitversetztes Netzwerkspiel", Zeichen.Welt, Modifier.fillMaxWidth(), aktiv = aktiv, menue = true) {
+                        context.startActivity(Intent(context, ZeitspielActivity::class.java))
+                    }
                     SpielTaste("Verbindung testen", Zeichen.Welt, Modifier.fillMaxWidth(), aktiv = aktiv, menue = true) {
                         auswahl = Auswahl.TEST
                     }
@@ -135,17 +140,19 @@ fun Hauptmenü(
         }
         HorizontalDivider(color = Gold.copy(alpha = .8f))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val schmal = maxWidth.value / LocalDensity.current.fontScale < 630f
+            val breite = maxWidth.value / LocalDensity.current.fontScale.coerceAtLeast(1f)
             val ziele = listOf(
                 Triple("Spielstände", Zeichen.Blatt, beiLade),
+                Triple("Aktive Partien", Zeichen.Wechsel, beiAktivePartien),
                 Triple("Lebensräume", Zeichen.Karte, beiLebensraeume),
                 Triple("Vorlagen", Zeichen.Ebenen, beiVorlagen),
                 Triple("Bücher", Zeichen.Buch, { auswahl = Auswahl.BUECHER }),
             )
-            if (schmal && maxWidth < 600.dp) {
+            if (breite < 730f) {
+                val zeilen = if (breite < 450f) ziele.chunked(2) else listOf(ziele.take(2), ziele.drop(2))
                 Column {
-                    ziele.chunked(2).forEach { zeile ->
-                        Row(Modifier.fillMaxWidth()) {
+                    zeilen.forEach { zeile ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             zeile.forEach { (titel, symbol, aktion) ->
                                 SpielTaste(titel, symbol, Modifier.weight(1f), aktiv = aktiv, beiKlick = aktion)
                             }
@@ -178,6 +185,11 @@ fun Hauptmenü(
                         auswahl = null
                         context.startActivity(Intent(context, WlanSpielErstellenActivity::class.java))
                     }, modifier = Modifier.fillMaxWidth()) { Text("Netzwerkpartie") }
+                    OutlinedButton(onClick = {
+                        auswahl = null
+                        context.startActivity(Intent(context, ZeitspielActivity::class.java)
+                            .putExtra(ZeitspielActivity.NEU, true))
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Zeitversetztes Netzwerkspiel") }
                 }
             },
             confirmButton = { TextButton(onClick = { auswahl = null }) { Text("Abbrechen") } },

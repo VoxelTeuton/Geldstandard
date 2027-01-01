@@ -65,7 +65,7 @@ class SpielDienst(
             val sitzung = gespeichert.sitzung(engine)
             val ergebnis = sitzung.planungsAktionAnwenden(aktion).getOrThrow()
             val neu = sitzung.alsGespeichertesSpiel(id, gespeichert.seed, gespeichert.arbeitsbereiche)
-            val mitBeleg = if (auftrag == null) neu else neu.copy(auftraege = neu.auftraege + (auftrag to
+            val mitBeleg = if (auftrag == null) neu else neu.mitMetadaten(auftraege = neu.auftraege + (auftrag to
                 Auftragsbeleg(requireNotNull(akteur), aktion, erwartet, neu.revision,
                     gespeichert.ereignisse.size, neu.ereignisse.size)))
             spielAblage.speichernFallsAktuell(gespeichert, mitBeleg)
@@ -126,7 +126,7 @@ class SpielDienst(
             inhalt = inhalt,
         )
         spielAblage.speichernFallsAktuell(gespeichert,
-            gespeichert.copy(arbeitsbereiche = gespeichert.arbeitsbereiche + (spieler.wert to neu)),
+            gespeichert.mitMetadaten(arbeitsbereiche = gespeichert.arbeitsbereiche + (spieler.wert to neu)),
         )
         neu
     }

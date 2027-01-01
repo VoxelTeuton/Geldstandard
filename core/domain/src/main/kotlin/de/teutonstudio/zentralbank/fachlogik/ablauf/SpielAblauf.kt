@@ -22,6 +22,19 @@ class SpielAblauf(
     fun rueckblickFuer(spieler: SpielerId) = rueckblick.fuer(zustand, spieler, angewandteEreignisse)
     private var aktuellerZustand = rekonstruiere(angewandteEreignisse, merkeVerlauf = true)
 
+    /** Wie ein Laden aus den angewandten Ereignissen, ohne den lokalen Wiederholen-Stapel.
+     * Nur unveränderliche Zustände werden geteilt, alle veränderlichen Indizes sind eigenständig. */
+    fun kopieFuerSitzung(): SpielAblauf = SpielAblauf(startzustand).also { kopie ->
+        kopie.angewandteEreignisse.addAll(angewandteEreignisse)
+        kopie.gezahlteBankzinsen.putAll(gezahlteBankzinsen)
+        kopie.staendeJeRunde.putAll(staendeJeRunde)
+        kopie.phasenStartZustand = phasenStartZustand
+        kopie.rueckblick = rueckblick.kopie()
+        kopie.aktuellerZustand = aktuellerZustand
+    }
+
+    fun hatVerlauf(ereignisse: List<SpielEreignis>) = angewandteEreignisse == ereignisse
+
     /** Letzter autoritativer Stand jeder Runde, ohne erneutes Abspielen der Historie. */
     fun rundenZustaende(): List<SpielZustand> = rundenSnapshot
         ?: staendeJeRunde.values.toList().also { rundenSnapshot = it }

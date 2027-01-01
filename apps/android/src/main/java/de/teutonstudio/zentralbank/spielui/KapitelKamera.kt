@@ -94,8 +94,8 @@ internal fun Kapitelstand.reichsblick(
 }
 
 @Composable
-internal fun KameraZumReich(kamera: BetrachtungsTransformationsStatus, z: SpielZustand) {
-    val spieler = z.aktiverSpieler ?: return
+internal fun KameraZumReich(kamera: BetrachtungsTransformationsStatus, z: SpielZustand, spieler: SpielerId? = z.aktiverSpieler) {
+    if (spieler == null) return
     val zug = z.zugStatus?.zugId ?: return
     if (z.ergebnis!=null) return
 

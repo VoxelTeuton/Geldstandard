@@ -1,5 +1,13 @@
 import java.util.Properties
 
+buildscript {
+    if (file("google-services.json").isFile &&
+        !project.hasProperty("uiLasttest") && !project.hasProperty("uiPerformanceTest")) {
+        repositories { google(); mavenCentral() }
+        dependencies { classpath("com.google.gms:google-services:4.4.4") }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -9,10 +17,24 @@ plugins {
 val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
 val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 val geldstandard = providers.gradleProperty("geldstandard").orNull == "true"
+val mitPush = file("google-services.json").isFile &&
+    !project.hasProperty("uiLasttest") && !project.hasProperty("uiPerformanceTest")
+if (mitPush) apply(plugin = "com.google.gms.google-services")
+
+val localSettings = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+val zeitWorker = providers.gradleProperty("zeitspiel.worker").orNull
+    ?: localSettings.getProperty("zeitspiel.worker", "")
+require(zeitWorker.isBlank() || zeitWorker.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/?"))) {
+    "zeitspiel.worker muss die HTTPS-Adresse ohne Pfad oder Zugangsdaten sein."
+}
 
 if (geldstandard) layout.buildDirectory.set(layout.projectDirectory.dir("build/geldstandard"))
 
 android {
+    sourceSets.getByName("main").kotlin.srcDir(if (mitPush) "src/push/kotlin" else "src/ohnePush/kotlin")
     if (geldstandard) {
         sourceSets.getByName("debug").res.srcDir("src/geldstandard/res")
         sourceSets.getByName("release").res.srcDir("src/geldstandard/res")
@@ -30,11 +52,13 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("String", "ZEITSPIEL_WORKER", "\"${zeitWorker.trimEnd('/')}\"")
+        manifestPlaceholders["zeitPush"] = mitPush.toString()
         applicationId = if (geldstandard) "de.teutonstudio.geldstandard" else "de.teutonstudio.zentralbank"
         ndk { abiFilters += rustAbis }
         minSdk = 33
         targetSdk = 33
-        versionCode = 10
+        versionCode = 11
         versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -79,12 +103,14 @@ android {
 }
 
 dependencies {
+    if (mitPush) implementation("com.google.firebase:firebase-messaging:26.0.3")
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
     implementation(project(":adapters:persistence-room"))
     implementation(project(":adapters:persistence-json"))
     implementation(project(":adapters:protocol-json"))
     implementation(project(":adapters:network-game"))
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.material)
     implementation("dev.romainguy:kotlin-math-jvm:1.8.0")
     implementation(libs.androidx.appcompat)
@@ -136,10 +162,6 @@ abstract class RustEngineTask : Exec() {
     @get:OutputDirectory abstract val jniLibs: DirectoryProperty
 }
 
-val localSettings = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) file.inputStream().use { load(it) }
-}
 val rustNdk = providers.environmentVariable("ANDROID_NDK_HOME").orNull ?: localSettings.getProperty("rust.ndk")
 val rustEngine = tasks.register<RustEngineTask>("rustEngine") {
     workingDir(rootProject.file("engine"))

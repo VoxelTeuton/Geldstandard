@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import de.teutonstudio.zentralbank.anwendung.SpielSitzung
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
+import de.teutonstudio.zentralbank.netzwerk.ZeitEintrag
+import de.teutonstudio.zentralbank.netzwerk.ZeitVorschau
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBTheme
 import de.teutonstudio.zentralbank.spielui.PhasenPlanUebersicht
 import de.teutonstudio.zentralbank.spielui.VertragsUnterschriften
@@ -418,23 +420,48 @@ class TabletMenueTest {
 
     @Test fun hauptmenueSchmalUndDunkel() {
         var geladen = -1L
+        var aktivGeoeffnet = false
         compose.setContent {
             CZBTheme(darkTheme = true) {
                 Box(Modifier.size(360.dp, 640.dp)) {
                     Hauptmenü({}, {}, {}, {}, letzte = SpielstandUebersicht(7, listOf("Ada", "Bruno"), 12),
-                        beiFortsetzen = { geladen = it })
+                        beiFortsetzen = { geladen = it }, beiAktivePartien = { aktivGeoeffnet = true })
                 }
             }
         }
         bild("schmal")
         compose.onNodeWithText("Fortsetzen").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(7L, geladen) }
-        listOf("Vorlagen", "Lebensräume", "Bücher", "Spielstände").forEach {
+        listOf("Vorlagen", "Lebensräume", "Bücher", "Spielstände", "Aktive Partien").forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
+        val lokal = compose.onNodeWithText("Spielstände").fetchSemanticsNode().boundsInRoot
+        val aktiv = compose.onNodeWithText("Aktive Partien").fetchSemanticsNode().boundsInRoot
+        assertTrue(lokal.right <= aktiv.left && lokal.top < aktiv.bottom && aktiv.top < lokal.bottom)
+        compose.onNodeWithText("Aktive Partien").performClick()
+        compose.runOnIdle { assertTrue(aktivGeoeffnet) }
         compose.onNodeWithText("Partie gründen").performScrollTo().performClick()
         compose.onNodeWithText("Auf diesem Gerät").assertIsDisplayed()
         compose.onNodeWithText("Netzwerkpartie").assertIsDisplayed()
+    }
+
+    @Test fun aktivePartienOeffnenDieGewaehlteZeitpartieAuchBeiGleichenSpielern() {
+        val stand = ZeitVorschau(0, 3, 1, listOf("Ada", "Bruno"))
+        val spiele = listOf(ZeitEintrag("123456-abc", "Ada, Bruno", 0, 0, stand),
+            ZeitEintrag("abcdef-123", "Ada, Bruno", 1, 0, stand.copy(revision = 1, runde = 4, amZug = 0)))
+        var geoeffnet: String? = null
+        compose.setContent {
+            CZBTheme {
+                PartienListe(spiele, emptyList(), {}, {}, { geoeffnet = it }, {})
+            }
+        }
+        compose.onNodeWithText("Deine Züge").assertIsDisplayed()
+        val meinZug = compose.onNodeWithText("Runde 4  ·  Du bist am Zug (Ada)").assertIsDisplayed()
+        val anderer = compose.onNodeWithText("Runde 3  ·  Bruno ist am Zug").assertIsDisplayed()
+        assertTrue(meinZug.fetchSemanticsNode().boundsInRoot.bottom < anderer.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithText("abcdef", substring = true).performClick()
+        compose.runOnIdle { assertEquals(spiele.last().id, geoeffnet) }
+        compose.onNodeWithText("Live-Netzwerkspiele").assertDoesNotExist()
     }
 
     @Test fun aufDemBlattZeichnenUndDurchKuerzelErsetzen() {

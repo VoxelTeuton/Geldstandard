@@ -119,7 +119,7 @@ internal fun PartieEinrichtung(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (this@BoxWithConstraints.maxWidth >= 630.dp * LocalDensity.current.fontScale) {
                     MarkSiegel(klein = true)
-                    Text(if (wlan) "Netzwerkpartie" else "Partie gründen", Modifier.weight(1f),
+                    Text(if (entwurf.zeitversetzt) "Zeitversetztes Netzwerkspiel" else if (wlan) "Netzwerkpartie" else "Partie gründen", Modifier.weight(1f),
                         color = Elfenbein, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(titel, color = Gold, style = MaterialTheme.typography.titleMedium)
@@ -152,7 +152,8 @@ internal fun PartieEinrichtung(
         }
         if (!wartet) {
             if (seite == SPIELER && !aktiv) {
-                Text(if (wlan) "Lobbyname, Spielername und Passwort ausfüllen." else "Bitte die Spielernamen prüfen.",
+                Text(if (entwurf.zeitversetzt) "Mindestens zwei Menschen wählen und Namen prüfen."
+                    else if (wlan) "Lobbyname, Spielername und Passwort ausfüllen." else "Bitte die Spielernamen prüfen.",
                     Modifier.padding(top = 6.dp), color = Gold, style = MaterialTheme.typography.bodyMedium)
             }
             FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -163,6 +164,7 @@ internal fun PartieEinrichtung(
                     seite == SPIELER -> "Weiter"
                     warnungen.isNotEmpty() -> "Trotzdem starten"
                     wlan -> "Lobby öffnen"
+                    entwurf.zeitversetzt -> "Partie anlegen"
                     else -> "Partie starten"
                 }
                 SpielTaste(aktion, if (detail) Zeichen.Ende else Zeichen.Weiter, betont = true, aktiv = aktiv) {

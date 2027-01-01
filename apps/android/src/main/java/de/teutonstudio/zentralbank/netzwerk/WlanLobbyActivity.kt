@@ -70,6 +70,8 @@ class WlanSpielErstellenActivity : AppCompatActivity() {
 }
 
 class WlanSpielBeitretenActivity : AppCompatActivity() {
+    companion object { const val PARTIE = "wlan.partie" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         spielVollbild()
@@ -78,7 +80,7 @@ class WlanSpielBeitretenActivity : AppCompatActivity() {
             CZBOracleRechnerTheme {
                 val zustand by WlanLobbyLaufzeit.zustand.collectAsState()
                 KatalogRahmen {
-                    WlanSpielBeitretenBildschirm(zustand = zustand, beiZurueck = ::finish)
+                    WlanSpielBeitretenBildschirm(zustand, intent.getStringExtra(PARTIE), ::finish)
                 }
             }
         }
@@ -159,6 +161,7 @@ private fun WlanSpielErstellenBildschirm(
 @Composable
 private fun WlanSpielBeitretenBildschirm(
     zustand: WlanLobbyZustand,
+    vorauswahl: String?,
     beiZurueck: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -201,7 +204,7 @@ private fun WlanSpielBeitretenBildschirm(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                GespeicherteTeilnahmen(auswahl) { neu ->
+                GespeicherteTeilnahmen(auswahl, vorauswahl) { neu ->
                     auswahl = neu
                     name = neu?.namen?.firstOrNull().orEmpty()
                     passwort = ""

@@ -1,12 +1,16 @@
 package de.teutonstudio.zentralbank.spielui
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -22,13 +26,18 @@ import de.teutonstudio.zentralbank.fachlogik.planung.PhasenPlan
 import de.teutonstudio.zentralbank.schnittstelle.theme.Elfenbein
 import de.teutonstudio.zentralbank.schnittstelle.theme.Gold
 import de.teutonstudio.zentralbank.schnittstelle.theme.Tannengruen
+import de.teutonstudio.zentralbank.schnittstelle.theme.Symbol
+import de.teutonstudio.zentralbank.schnittstelle.theme.Zeichen
 
 internal data class NetzwerkZug(
     val text: String,
     val spieler: SpielerId? = null,
     val zugId: Long? = null,
     val eigenerZug: Boolean = false,
-)
+    val zeitspielAktualisieren: (() -> Unit)? = null,
+) {
+    val wartetImZeitspiel get() = zeitspielAktualisieren != null
+}
 
 /** Eine geplante Übergabe kann in der Vorschau schon den nächsten Spieler zeigen.
  * Der Host liefert nur dem tatsächlich aktiven Spieler seinen eigenen Phasenplan. */
@@ -49,16 +58,22 @@ internal fun SpielBeobachtung.netzwerkZug(plan: PhasenPlan? = null, veraltet: Bo
 
 @Composable
 internal fun Zuganzeige(zug: NetzwerkZug, modifier: Modifier = Modifier) {
+    val aktualisieren = zug.zeitspielAktualisieren
     Surface(
-        modifier.widthIn(max = 280.dp),
+        modifier.widthIn(max = 280.dp).then(if (aktualisieren == null) Modifier else
+            Modifier.testTag("zeitspiel-aktualisieren")
+                .clickable(onClickLabel = "Spielstand aktualisieren", onClick = aktualisieren)),
         shape = MaterialTheme.shapes.small,
         color = if (zug.eigenerZug) Gold else Elfenbein.copy(alpha = .12f),
         contentColor = if (zug.eigenerZug) Tannengruen else Elfenbein,
     ) {
-        Text(zug.text, Modifier.testTag("netzwerk-zug").semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (aktualisieren != null) Symbol(Zeichen.RechtsDrehen, 18.dp)
+            Text(zug.text, Modifier.testTag("netzwerk-zug").semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

@@ -54,6 +54,12 @@ internal class Zugverlauf {
     private var ende=0
     private var ausgabe: Rundenrueckblick?=null
 
+    fun kopie() = Zugverlauf().also {
+        it.letzte.addAll(letzte)
+        it.beginn = beginn
+        it.ende = ende
+    }
+
     fun erfasse(vorher: SpielZustand, nachher: SpielZustand) {
         ende++
         if (vorher.zugStatus?.zugId==nachher.zugStatus?.zugId && vorher.aktiverSpieler==nachher.aktiverSpieler) return

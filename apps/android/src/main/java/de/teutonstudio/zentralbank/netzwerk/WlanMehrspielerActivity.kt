@@ -93,12 +93,14 @@ class WlanMehrspielerActivity : AppCompatActivity() {
 }
 
 @Composable
-private fun WlanMehrspielerBildschirm(
+internal fun WlanMehrspielerBildschirm(
     zustand: WlanMehrspielerZustand,
     spielstaende: List<SpielstandUebersicht>,
     vorauswahl: Long,
     uebergangsScope: kotlinx.coroutines.CoroutineScope,
     beiZurueck: () -> Unit,
+    zeitversetzt: Boolean = false,
+    zeitspielAktualisieren: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,7 +120,7 @@ private fun WlanMehrspielerBildschirm(
     var passwortErgebnis by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
     LaunchedEffect(zustand.sitzung?.sessionToken) {
-        if (zustand.sitzung == null) return@LaunchedEffect
+        if (zustand.sitzung == null || zeitversetzt) return@LaunchedEffect
         while (isActive) {
             delay(AKTUALISIERUNGSINTERVALL_MS)
             WlanMehrspielerLaufzeit.aktualisieren()
@@ -209,6 +211,7 @@ private fun WlanMehrspielerBildschirm(
         ) return
         WlanPartieHud(
             ui = spielUiZustand,
+            zeitspielAktualisieren = zeitspielAktualisieren,
             beiAktion = { interaktion ->
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
                     passwortFreigabeStarten(interaktion.aktion)
@@ -408,7 +411,8 @@ private fun WlanMehrspielerBildschirm(
                         spiel.ladeFehler ?: "Der Spielstand kann nicht rekonstruiert werden.",
                         color = MaterialTheme.colorScheme.error,
                     )
-                    Text("Der Spielstand kann unter „Spielstände verwalten“ gelöscht werden.")
+                    val ort = if (context.istNetzwerkspiel(spiel.id)) "Aktive Partien" else "Spielstände → Verwalten"
+                    Text("Du kannst den Spielstand unter „$ort“ löschen.")
                 }
             }
         }

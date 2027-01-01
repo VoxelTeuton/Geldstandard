@@ -30,16 +30,26 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Verwaltet genau eine geladene, UI-unabhängige Spielsitzung. */
-class SpielSitzung(
-    startzustand: SpielZustand,
-    ereignisse: List<SpielEreignis> = emptyList(),
-    private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
-    planungen: Map<String, PhasenPlan> = emptyMap(),
-    einigungen: List<PhasenEinigung> = emptyList(),
-    planungsRevision: Long = 0L,
-    private val auftraege: Map<String, Auftragsbeleg> = emptyMap(),
-    private val herkunft: Herkunft? = null,
+class SpielSitzung internal constructor(
+    private val ablauf: SpielAblauf,
+    private val engine: SpielEngine,
+    planungen: Map<String, PhasenPlan>,
+    einigungen: List<PhasenEinigung>,
+    planungsRevision: Long,
+    private val auftraege: Map<String, Auftragsbeleg>,
+    private val herkunft: Herkunft?,
 ) {
+    constructor(
+        startzustand: SpielZustand,
+        ereignisse: List<SpielEreignis> = emptyList(),
+        engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
+        planungen: Map<String, PhasenPlan> = emptyMap(),
+        einigungen: List<PhasenEinigung> = emptyList(),
+        planungsRevision: Long = 0L,
+        auftraege: Map<String, Auftragsbeleg> = emptyMap(),
+        herkunft: Herkunft? = null,
+    ) : this(SpielAblauf(startzustand, ereignisse), engine, planungen, einigungen, planungsRevision, auftraege, herkunft)
+
     var botFortschritt: BotFortschritt = BotFortschritt()
         internal set
 
@@ -55,7 +65,6 @@ class SpielSitzung(
     val einigungen: List<PhasenEinigung> get() = vereinbarungen.toList()
     val revision: Long get() = fachEreignisse.size.toLong() + planungsRevision
 
-    private val ablauf = SpielAblauf(startzustand, ereignisse)
     private val _zustand = MutableStateFlow(vorschauZustand)
     private val _anwendungsEreignisse = MutableSharedFlow<SpielAnwendungsEreignis>(
         extraBufferCapacity = 16,
@@ -811,7 +820,7 @@ class SpielSitzung(
             planungsRevision = planungsRevision,
             auftraege = auftraege,
             herkunft = herkunft,
-        )
+        ).also { it.merkeAblauf(ablauf) }
 }
 
 sealed interface SpielAnwendungsEreignis {

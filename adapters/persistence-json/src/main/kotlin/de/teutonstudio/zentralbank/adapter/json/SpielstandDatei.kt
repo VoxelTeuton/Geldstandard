@@ -20,7 +20,7 @@ object SpielstandDatei {
 
     fun lesen(quelle: InputStream): GespeichertesSpiel {
         val spiel = json.decodeFromStream<GespeichertesSpielFormat>(quelle)
-            .zuGespeichertemSpiel().fuerAktuelleRegeln()
+            .zuGespeichertemSpiel().fuerAktuelleRegeln().copy(id = 0L)
         spiel.kompatibilitaetsFehler()?.let { throw IllegalArgumentException(it) }
         val start = spiel.startzustand
         val sitze = start.spieler.map { it.id }.toSet()
@@ -37,6 +37,6 @@ object SpielstandDatei {
                 "Die Karte oder der aktuelle Zug fehlt."
             }
         }
-        return spiel.copy(id = 0L)
+        return spiel
     }
 }

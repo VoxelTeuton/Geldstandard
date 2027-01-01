@@ -97,6 +97,36 @@ class KapitelSzenenTest {
         compose.onNodeWithText("Ansicht: Bert").assertIsDisplayed()
     }
 
+    @Test fun zeitspielZeigtBeimWartenDieEigeneKarteUndAngeboteOhneAntwortrecht() {
+        val auftrag = Auftrag(ANGEBOT,partner=b,geben=BRETTER,menge=2,nehmen=ZIEGEL,gegenmenge=3,unterschrift="AA")
+        val gebot = Gebot(12,a,1,auftrag)
+        val stand = z.copy(kapitel=k.copy(angebote=listOf(gebot)))
+        assertTrue(stand.darfTauschAntworten(b,gebot))
+        val sicht = de.teutonstudio.zentralbank.fachlogik.auswertung.BeobachtungsAuswertung.fuerSpieler(stand,b)
+        var abrufe = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CZBTheme {
+                WlanPartieHud(SpielUiZustand(sicht), { fail("Fremder Zug") }, {},
+                    geraeteSpieler=listOf(b.wert), zeitspielAktualisieren={ abrufe++ })
+            }
+        }
+        warte(hasTestTag("zeitspiel-aktualisieren"))
+        compose.onNodeWithText("Ansicht: Bert").assertIsDisplayed()
+        compose.onNodeWithTag("zeitspiel-aktualisieren").assertTextEquals("Anna ist am Zug").performClick()
+        compose.runOnIdle { assertEquals(1,abrufe) }
+        compose.onNodeWithText("Zug beenden").assertDoesNotExist()
+        compose.onNodeWithText("Karte").performScrollTo().performClick()
+        compose.onNodeWithText("Handel").performScrollTo().performClick()
+        warte(hasTestTag("handel-angebote"))
+        compose.onNodeWithTag("handel-angebote").performClick()
+        warte(hasTestTag("angebot-12"))
+        compose.onNodeWithTag("angebot-12").performClick()
+        warte(hasTestTag("markt-gegenangebot"))
+        for (tag in listOf("markt-buchen","markt-ablehnen","markt-gegenangebot"))
+            compose.onNodeWithTag(tag).assertIsNotEnabled()
+    }
+
     @Test fun handelsseitenVomBrettBisZumZurueckgezogenenAngebot() {
         val kurs=Kurs(BRETTER,Bruch.von(2),ZIEGEL,Bruch.von(1))
         var stand by mutableStateOf(z.copy(spieler=z.spieler.map { if (it.id==a) it.copy(rohstoffe=lager) else it },

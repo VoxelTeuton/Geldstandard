@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,15 +66,19 @@ internal fun SpielstandAbgleich(zustand: WlanMehrspielerZustand, verlassen: () -
 }
 
 @Composable
-internal fun GespeicherteTeilnahmen(auswahl: Beitritt?, waehlen: (Beitritt?) -> Unit) {
+internal fun GespeicherteTeilnahmen(auswahl: Beitritt?, vorauswahl: String?, waehlen: (Beitritt?) -> Unit) {
     val context = LocalContext.current
     val spiel by WlanMehrspielerLaufzeit.zustand.collectAsState()
     var eintraege by remember { mutableStateOf(emptyList<Beitritt>()) }
-    var offen by remember { mutableStateOf(false) }
+    var offen by rememberSaveable { mutableStateOf(false) }
+    var initial by rememberSaveable { mutableStateOf(vorauswahl) }
     LaunchedEffect(spiel.sitzung?.sessionToken) {
         if (spiel.sitzung == null) {
             eintraege = withContext(Dispatchers.IO) { NetzwerkSpeicher(context.netzwerkOrdner).gaeste() }
-            auswahl?.let { alt -> waehlen(eintraege.firstOrNull { it.stand.partie == alt.stand.partie }) }
+            (auswahl?.stand?.partie ?: initial)?.let { id ->
+                waehlen(eintraege.firstOrNull { it.stand.partie == id })
+                initial = null
+            }
         }
     }
     if (eintraege.isEmpty()) return

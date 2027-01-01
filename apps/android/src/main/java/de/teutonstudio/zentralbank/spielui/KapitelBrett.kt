@@ -584,7 +584,7 @@ internal fun KapitelBrett(
         seiten=seiten,netzZug=netzZug,anderePlaetze=wechseln.filter { it!=ich.wert },uebergeben=wechsel,
     ) { rand ->
         val kamera = LocalPartieKamera.current ?: rememberBetrachtungsTransformationsStatus()
-        KameraZumReich(kamera,z)
+        KameraZumReich(kamera,z,if (netzZug?.wartetImZeitspiel == true) ich else z.aktiverSpieler)
         val zeigen = rememberPlankamera(kamera,requireNotNull(z.karte).hexagon,zug)
         val ereignisZeigen: (KartenOrt)->Unit = { ziel ->
             seiten.offen=null
@@ -790,7 +790,8 @@ internal fun KapitelBrett(
                             marktseiten.SaveableStateProvider("${ich.wert}:$zug:${k.standard}:$handelsseite:${partner?.wert.orEmpty()}") {
                                 when (handelsseite) {
                                     Handelsseite.ARCHIV -> KapitelHandelsarchiv(z,ich)
-                                    Handelsseite.ANGEBOTE -> KapitelAngebote(z,ich,aktiv,fehler,geraet,senden) {
+                                    Handelsseite.ANGEBOTE -> KapitelAngebote(z,ich,aktiv,fehler,geraet,senden,
+                                        sofortAntworten = netzZug?.wartetImZeitspiel != true) {
                                         handelspartner=null
                                         handelsseite=Handelsseite.INNEN
                                     }

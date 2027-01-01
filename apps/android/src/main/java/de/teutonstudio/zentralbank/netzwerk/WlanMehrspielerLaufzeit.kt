@@ -208,6 +208,7 @@ object WlanMehrspielerLaufzeit {
         anmeldungen: List<SpielerAnmeldungDto>,
         betrachteterSpieler: String = anmeldungen.firstOrNull()?.spielerName.orEmpty(),
         auswahl: String? = null,
+        zeitspiel: ZeitSitzung? = null,
     ): Boolean {
         client = null
         _zustand.value = _zustand.value.copy(
@@ -221,7 +222,7 @@ object WlanMehrspielerLaufzeit {
         )
         return runCatching {
             require(anmeldungen.isNotEmpty()) { "Bitte mindestens einen Spieler zuordnen." }
-            val neuerClient = WlanSpielClient(endpunkt)
+            val neuerClient = WlanSpielClient(endpunkt, zeitspiel)
             val stand = neuerClient.stand()
             val namen = anmeldungen.map { it.spielerName.trim() }
             require(stand != null || auswahl == null) { "Der Gastgeber unterstützt keinen Spielstandabgleich." }
@@ -296,7 +297,11 @@ object WlanMehrspielerLaufzeit {
                     aktuellerClient.beobachten(sitzung.sessionToken, sitzung.spielerId)
                 }
                 val aktionen = async {
-                    aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId, bewegungenAlsAuswahl = true)
+                    // Im Zeitspiel gibt es fremde Züge nur als bestätigte Momentaufnahme.
+                    if (aktuellerClient.nurLesen) ErlaubteAktionenDto(
+                        spielId = sitzung.spielId, spieler = sitzung.spielerId,
+                        aktionen = emptyList(), revision = beobachtung.await().revision,
+                    ) else aktuellerClient.erlaubteAktionen(sitzung.sessionToken, sitzung.spielerId, bewegungenAlsAuswahl = true)
                 }
                 val arbeitsbereich = async {
                     arbeitsbereichSperre.withLock {
@@ -395,6 +400,7 @@ object WlanMehrspielerLaufzeit {
         erwarteteRevision: Long? = null,
     ): Boolean {
         val aktuellerClient = client ?: return false
+        if (aktuellerClient.nurLesen) return false
         val stand = _zustand.value
         val sitzung = stand.sitzung ?: return false
         val revision = erwarteteRevision ?: stand.erlaubteAktionen?.revision
@@ -411,7 +417,9 @@ object WlanMehrspielerLaufzeit {
                     ),
                 )
             }
-            if (gesendet) aktualisieren()
+            // Nach der Übergabe lädt die ZeitspielActivity den bestätigten Stand.
+            // Eine weitere Beobachtung der alten Sitzung würde verworfen.
+            if (gesendet && !aktuellerClient.nurLesen) aktualisieren()
             gesendet
         } catch (abbruch: CancellationException) {
             throw abbruch
@@ -430,6 +438,7 @@ object WlanMehrspielerLaufzeit {
         erwarteteRevision: Long? = null,
     ) {
         val aktuellerClient = client ?: return
+        if (aktuellerClient.nurLesen) return
         val sitzung = _zustand.value.sitzung ?: return
         val revision = erwarteteRevision ?: _zustand.value.beobachtung?.revision ?: return
         runCatching {
@@ -452,6 +461,7 @@ object WlanMehrspielerLaufzeit {
 
     suspend fun arbeitsbereichSpeichern(eventSchemaVersion: Int, inhalt: JsonElement) {
         val aktuellerClient = client ?: return
+        if (aktuellerClient.nurLesen) return
         val sitzung = _zustand.value.sitzung ?: return
         runCatching {
             val gespeichert = arbeitsbereichSperre.withLock {

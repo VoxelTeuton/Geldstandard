@@ -140,6 +140,7 @@ internal fun globusVorschlag(anzahl: Int) = KartenKatalog.familien.single { it.i
 internal class SpielanlageEntwurf(
     val gastgeber: Gastgeber? = null,
     vorbelegteKarte: KartenVorlage? = null,
+    val zeitversetzt: Boolean = false,
 ) {
     var seite by mutableStateOf(SpielanlageSeite.SPIELER)
         private set
@@ -179,7 +180,8 @@ internal class SpielanlageEntwurf(
         }
     }
 
-    val spielerGueltig get() = gastgeber?.gueltig ?: aktivePlaetze.all { namensfehler(it) == null }
+    val spielerGueltig get() = gastgeber?.gueltig ?: (aktivePlaetze.all { namensfehler(it) == null } &&
+        (!zeitversetzt || aktivePlaetze.count { it.botProfil == null } >= 2))
 
     var fairnessModus by mutableStateOf(false)
     var ausstattung by mutableStateOf(Startausstattung())

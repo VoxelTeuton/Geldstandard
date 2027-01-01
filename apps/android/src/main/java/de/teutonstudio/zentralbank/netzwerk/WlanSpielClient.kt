@@ -39,7 +39,10 @@ data class WlanEndpunkt(
 
 class WlanSpielClient(
     private val endpunkt: WlanEndpunkt,
+    private val zeitspiel: ZeitSitzung? = null,
 ) {
+    internal val nurLesen get() = zeitspiel?.nurLesen == true
+
     private val json = Json {
         classDiscriminator = "art"
         encodeDefaults = true
@@ -168,10 +171,11 @@ class WlanSpielClient(
     ): T {
         val internet = endpunkt.host.contains("#partie=")
         val direkt = endpunkt.host.startsWith("direkt:")
-        if (internet || direkt || endpunkt.host.startsWith("bt:")) {
+        if (zeitspiel != null || internet || direkt || endpunkt.host.startsWith("bt:")) {
             val kopf = token?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
             val anfrage = NetzwerkAnfrage(methode, pfad, kopf, inhalt)
-            val antwort = if (internet) InternetGast.anfragen(endpunkt.host, anfrage)
+            val antwort = if (zeitspiel != null) zeitspiel.bearbeiten(anfrage)
+                else if (internet) InternetGast.anfragen(endpunkt.host, anfrage)
                 else if (direkt) DirektNetz.anfragen(endpunkt.host, anfrage)
                 else BluetoothSpiel.anfragen(endpunkt.host, anfrage)
             if (antwort.status !in 200..299) {

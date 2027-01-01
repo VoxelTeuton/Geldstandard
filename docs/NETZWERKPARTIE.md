@@ -1,5 +1,9 @@
 # Gemeinsam über verschiedene Netze spielen
 
+Für Partien mit längeren Pausen gibt es einen eigenen Modus
+[Zeitversetztes Netzwerkspiel](ZEITSPIEL.md) mit Push-Benachrichtigungen.
+Die folgende Anleitung beschreibt das gemeinsame Live-Spiel.
+
 Das Gastgebergerät führt die Partie und speichert ihren Fortschritt.
 Über einen Spielcode verbindet ihr euch direkt aus der Android-App. Ihr
 braucht weder eine weitere App noch einen eigenen Server. Lasst die App
@@ -58,11 +62,15 @@ legt ihr die Gerätezuordnung beim ersten gemeinsamen Beitritt fest. Wählt
 vorher die gewünschten Plätze. Danach sind die Spielerplätze an ihre Geräte
 gebunden und ihr könnt das Original nur gemeinsam weiterspielen.
 
+* Unter **Aktive Partien** siehst du die Runde und wer am Zug ist. Eigene
+  Züge erscheinen farbig hervorgehoben unter **Deine Züge**. Als Gast
+  siehst du den zuletzt bestätigten Stand, bis du dich wieder verbindest.
 * Das Gastgebergerät speichert den Spielverlauf. Öffne **Fortsetzen** oder
-  **Spielstände → Als Netzwerkpartie fortsetzen**. Wähle wieder deinen Platz.
+  wähle unter **Aktive Partien** bei deinem Spiel **Hosten**. Wähle wieder deinen Platz.
   In getrennten WLANs erstellst du nach dem Neustart einen neuen Spielcode.
-* Als Gast öffnest du **Spiel beitreten → Gespeicherte Teilnahmen** und wählst
-  die Partie aus. Der Name ist vorgegeben. Gib ein eventuell vergebenes
+* Als Gast tippst du unter **Aktive Partien** direkt auf das Spiel oder wählst
+  es unter **Spiel beitreten → Gespeicherte Teilnahmen** aus. Der Name ist
+  vorgegeben. Gib ein eventuell vergebenes
   Spielerpasswort wieder ein. Verbinde dich über den neuen Code oder die
   WLAN-Suche. Dein Tablet hat deine letzte bestätigte Spielansicht gespeichert.
   Sie bleibt dem Gastgeber und deiner Rolle zugeordnet.

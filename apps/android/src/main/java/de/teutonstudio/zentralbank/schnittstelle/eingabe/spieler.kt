@@ -56,7 +56,7 @@ internal fun SpielerEinrichtung(entwurf: SpielanlageEntwurf) {
                             )
                         }
                     }
-                    Text(when (entwurf.besetzung) {
+                    Text(if (entwurf.zeitversetzt) "Du übernimmst den ersten menschlichen Platz. Für jeden weiteren Menschen erhältst du eine eigene Einladung. Bots spielen automatisch." else when (entwurf.besetzung) {
                         Besetzung.MENSCHEN -> "Gebt das Gerät nach jedem Zug weiter."
                         Besetzung.GEGEN_BOTS -> "Du spielst auf Platz 1 gegen die Bots."
                         Besetzung.ZUSCHAUEN -> "Schau zu, wie die Bots gegeneinander spielen."
@@ -75,7 +75,7 @@ internal fun SpielerEinrichtung(entwurf: SpielanlageEntwurf) {
         val plaetze: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier.padding(if (breit) 22.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (host == null) {
-                    Text("Spieler am Tisch", style = MaterialTheme.typography.titleLarge)
+                    Text(if (entwurf.zeitversetzt) "Spieler und Bots" else "Spieler am Tisch", style = MaterialTheme.typography.titleLarge)
                     entwurf.aktivePlaetze.forEachIndexed { index, platz ->
                         SpielerZeile(index, platz, entwurf.namensfehler(platz))
                     }

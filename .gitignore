@@ -6,6 +6,10 @@
 */build/
 /opencode.json
 local.properties
+google-services.json
+*firebase-adminsdk*.json
+.dev.vars*
+.wrangler/
 build/
 apps/web/dist/
 apps/web/node_modules/

@@ -10,24 +10,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.datenbank.GameViewModel
 import de.teutonstudio.zentralbank.datenbank.Spiel
 import de.teutonstudio.zentralbank.fachlogik.modell.ZugPhase
+import de.teutonstudio.zentralbank.netzwerk.NetzwerkSpeicher
+import de.teutonstudio.zentralbank.netzwerk.netzwerkOrdner
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogRahmen
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.zeigeSpieler
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.HandelDialog
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.Titel
+import de.teutonstudio.zentralbank.schnittstelle.kategorien.AktivePartien
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.Hauptmenü
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.LebensraeumeVerwalten
 import de.teutonstudio.zentralbank.schnittstelle.kategorien.SpielErstellen
@@ -41,8 +50,25 @@ import de.teutonstudio.zentralbank.spielbrett.rememberNachtFortschritt
 import de.teutonstudio.zentralbank.spielui.EventDatenseite
 import de.teutonstudio.zentralbank.spielui.SpielEventReducer
 import de.teutonstudio.zentralbank.spielui.collectAsReferenzState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun Screen.navigiere(navController: NavHostController): () -> Unit = { navController.navigate(route = this.route) }
+
+@Composable
+private fun GameViewModel.gespeichertePartien(netzwerk: Boolean): List<SpielstandUebersicht> {
+    val spiele = spielstaende.collectAsReferenzState().value
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(emptyList<SpielstandUebersicht>(), lifecycle, spiele, netzwerk) {
+        // Beim Hosten kann sich die Bindung ändern, auch wenn Room keinen neuen Stand meldet.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = withContext(Dispatchers.IO) {
+                NetzwerkSpeicher(context.netzwerkOrdner).spielstaende(spiele, netzwerk)
+            }
+        }
+    }.value
+}
 
 internal data class PasswortAnfrage(
     val spielerNamen: List<String>,
@@ -74,6 +100,7 @@ sealed class Screen(val route: String) {
     object Lernen: Screen(route = "lernen")
     object NewGame: Screen(route = "new_game")
     object LoadGame: Screen(route = "load_game")
+    object AktivePartien: Screen(route = "aktive_partien")
     object Lebensraeume: Screen(route = "lebensraeume")
     object Vorlagen: Screen(route = "vorlagen")
     object Spielstaende: Screen(route = "spielstaende")
@@ -123,6 +150,7 @@ fun Navigation(viewModel: GameViewModel) {
                     Screen.NewGame.navigiere(navController),
                     Screen.LoadGame.navigiere(navController),
                     Screen.Lebensraeume.navigiere(navController),
+                    beiAktivePartien = Screen.AktivePartien.navigiere(navController),
                     beiVorlagen = Screen.Vorlagen.navigiere(navController),
                     beiLernen = Screen.Lernen.navigiere(navController),
                     letzte = remember(spielstaende) {
@@ -188,13 +216,21 @@ fun Navigation(viewModel: GameViewModel) {
                 )
             }
 
+            composable(route = Screen.AktivePartien.route) {
+                AktivePartien(
+                    gastgeber = viewModel.gespeichertePartien(netzwerk = true),
+                    beiLoeschen = viewModel.vernichteSpiel,
+                    beiAbbruch = { navController.popBackStack() },
+                )
+            }
+
             composable(route = Screen.Spielstaende.route) {
                 SpielstaendeVerwalten(
                     beiAbbruch = { navController.popBackStack() },
                     beiLoeschen = viewModel.vernichteSpiel,
                     beiNeustart = { id -> viewModel.spielNeuStarten(id, Screen.Game.navigiere(navController)) },
                     laedt = viewModel.spielstartLaeuft.collectAsReferenzState().value,
-                    spielstaende = viewModel.spielstaende.collectAsReferenzState().value,
+                    spielstaende = viewModel.gespeichertePartien(netzwerk = false),
                 )
             }
 
@@ -203,7 +239,7 @@ fun Navigation(viewModel: GameViewModel) {
                     { navController.popBackStack() },
                     viewModel.ladeSpiel,
                     Screen.Game.navigiere(navController),
-                    viewModel.spielstaende.collectAsReferenzState().value,
+                    viewModel.gespeichertePartien(netzwerk = false),
                     beiVerwalten = Screen.Spielstaende.navigiere(navController),
                     importieren = viewModel::spielImportieren,
                     exportieren = viewModel::spielExportieren,

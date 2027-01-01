@@ -54,7 +54,7 @@ private fun Handelsposten(z: SpielZustand, partner: SpielerId?, name: String, zu
 
 @Composable
 internal fun KapitelAngebote(z: SpielZustand, ich: SpielerId, aktiv: Boolean, fehler: String,
-                             geraet: List<String>?, senden: (Auftrag)->Unit, neu: ()->Unit) {
+                             geraet: List<String>?, senden: (Auftrag)->Unit, sofortAntworten: Boolean = true, neu: ()->Unit) {
     val k=requireNotNull(z.kapitel)
     val angebote=remember(k.angebote,ich,k.standard) {
         k.angebote.filter { g -> g.angebot.vorgang==ANGEBOT && k.standard.erlaubtWarenhandel(g.angebot) &&
@@ -79,7 +79,7 @@ internal fun KapitelAngebote(z: SpielZustand, ich: SpielerId, aktiv: Boolean, fe
         Tauschvertrag(z,ich,vertrag,gemeinsam,{ gespraech=null },buchen=::buche)
     } else if (g!=null) {
         val eigen=g.von==ich
-        val erlaubt=aktiv || !eigen && z.darfTauschAntworten(ich,g)
+        val erlaubt=aktiv || sofortAntworten && !eigen && z.darfTauschAntworten(ich,g)
         val start=Tauschgespraech(g.gegenangebot(),bezug=g,annahme=true)
         val sicht=if (eigen) g.angebot else start.entwurf
         AlertDialog(onDismissRequest={ nummer=null },title={ Text(name(g)) },

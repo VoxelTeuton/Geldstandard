@@ -64,27 +64,38 @@ fun SpielZustand.standortbewertung(id: SpielerId): Standortbewertung? {
 
 /** Auch nach einem frei gewählten Bauplatz müssen alle übrigen Betriebe noch Platz finden. */
 private fun Spielkarte.vervollstaendige(
-    e: KartenEcke, belegt: Set<KartenFeld>, fehlt: List<BauteilTyp>, innenBevorzugt: Boolean = true,
+    e: KartenEcke, belegt: Set<KartenFeld>, fehlt: List<BauteilTyp>,
 ): Startplatz? {
-    val frei = ringFelder(e).filter { it in landNachPosition && it !in belegt && !istTeichfeld(it) }
-        .sortedBy { vorkommenAn(it) in setOf(VorkommensArt.LEHM,VorkommensArt.GOLD) }
-    if (frei.size < fehlt.size) return null
+    val felder = ringFelder(e).filter { it in landNachPosition && it !in belegt && !istTeichfeld(it) }
+    if (felder.size < fehlt.size) return null
+    // Beide Reihenfolgen sind stabil. Bei Gleichstand entscheidet die bisherige Feldreihenfolge.
+    val (normal, rohstoff) = felder.partition {
+        val art = vorkommenAn(it)
+        art != VorkommensArt.LEHM && art != VorkommensArt.GOLD
+    }
+    val frei = normal + rohstoff
+    val (innen, aussen) = frei.partition { e.ring(it) <= 1 }
+    val nachRing = innen + aussen
     val plan = mutableMapOf<BauteilTyp,KartenFeld>()
     val speziell = listOf(LEHMINE, ACKERBAU, FOERSTER).filter { it in fehlt }
-    fun belegen(i: Int): Boolean {
+    // Die Eignung hängt nur von der Karte ab. Beim Ausprobieren der Kombinationen
+    // ändert sich nur noch, welche dieser Kandidaten gerade belegt sind.
+    val kandidaten = speziell.map { typ ->
+        val auswahl = if (typ == LEHMINE) frei else nachRing
+        auswahl.filter { geeignet(typ, it) }.ifEmpty { return null }
+    }
+    fun belegen(i: Int, nurInnen: Boolean): Boolean {
         val typ = speziell.getOrNull(i) ?: return true
-        val kandidaten = if (typ==ACKERBAU || typ==FOERSTER) frei.sortedBy { e.ring(it) } else frei
-        for (f in kandidaten) {
-            if (f in plan.values || !geeignet(typ,f)) continue
-            if (innenBevorzugt && typ==ACKERBAU && e.ring(f)>1) continue
+        for (f in kandidaten[i]) {
+            if (f in plan.values) continue
+            if (nurInnen && typ == ACKERBAU && f !in innen) break
             plan[typ] = f
-            if (belegen(i+1)) return true
+            if (belegen(i+1, nurInnen)) return true
             plan.remove(typ)
         }
         return false
     }
-    if (!belegen(0)) return if (innenBevorzugt && ACKERBAU in fehlt)
-        vervollstaendige(e,belegt,fehlt,innenBevorzugt=false) else null
+    if (!belegen(0, true) && (ACKERBAU !in fehlt || !belegen(0, false))) return null
     val rest = (frei - plan.values.toSet()).iterator()
     return Startplatz(e,fehlt.associateWith { plan[it] ?: rest.next() })
 }

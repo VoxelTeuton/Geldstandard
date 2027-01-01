@@ -14,6 +14,6 @@ dependencies {
     implementation(project(":adapters:protocol-json"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    testImplementation(project(":adapters:persistence-json"))
+    implementation(project(":adapters:persistence-json"))
     testImplementation(libs.junit)
 }

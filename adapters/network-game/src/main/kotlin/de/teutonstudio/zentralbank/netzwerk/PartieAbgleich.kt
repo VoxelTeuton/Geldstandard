@@ -131,15 +131,22 @@ class PartieAbgleich(private val ordner: File, private val zeit: () -> Long = { 
     companion object {
         private const val FRIST = 45_000L
         fun datei(ordner: File, spielId: Long) = File(ordner, "host-$spielId.json")
+        fun partienkennung(ordner: File, spielId: Long): String {
+            val stand = Json.decodeFromString<Bindung>(datei(ordner, spielId).readText()).stand
+            check(stand.spielId == spielId)
+            return stand.partie
+        }
     }
 }
 
-fun File.atomarSchreiben(text: String) {
+fun File.atomarSchreiben(text: String) = atomarSchreiben(text.toByteArray())
+
+internal fun File.atomarSchreiben(daten: ByteArray) {
     val ordner = requireNotNull(parentFile)
     ordner.mkdirs()
     val tmp = File.createTempFile("stand-", ".tmp", ordner)
     try {
-        tmp.outputStream().use { it.write(text.toByteArray()); it.fd.sync() }
+        tmp.outputStream().use { it.write(daten); it.fd.sync() }
         Files.move(tmp.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } finally {
         tmp.delete()

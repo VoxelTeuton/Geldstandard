@@ -45,10 +45,22 @@ data class SpielstandUebersicht(
     val ladeFehler: String? = null,
     val alleinspiel: Boolean = false,
     val hatRundeNull: Boolean = true,
+    val spielerAmZug: String? = null,
+    val beendet: Boolean = false,
 ) {
     val istLadbar: Boolean
         get() = ladeFehler == null
 }
+
+fun SpielZustand.spielstandUebersicht(id: Long, hatRundeNull: Boolean) = SpielstandUebersicht(
+    id = id,
+    spielerNamen = spieler.map { it.name },
+    runde = angezeigteRunde,
+    alleinspiel = alleinspiel,
+    hatRundeNull = hatRundeNull,
+    spielerAmZug = if (ergebnis == null) spieler.firstOrNull { it.id == aktiverSpieler }?.name else null,
+    beendet = ergebnis != null,
+)
 
 /** Verweis auf die bei einer Annahme tatsächlich bestätigte Ereignisfolge. */
 @Serializable
@@ -95,16 +107,39 @@ data class GespeichertesSpiel(
 
     internal val mitGeprueftenSeewegen by lazy { pruefeArchivSeewege() }
 
+    // Pro Spielstand genau eine Vorlage. Sie gehört weder zum Dateiformat noch zur
+    // Datenklasse (copy/equals). Zwei verschiedene Verläufe können dieselbe Revision haben.
+    @kotlinx.serialization.Transient
+    @Volatile private var vorlage: SpielAblauf? = null
+
+    @Synchronized
+    private fun ablauf(): SpielAblauf {
+        val vorhanden = vorlage
+        if (vorhanden != null && vorhanden.hatVerlauf(ereignisse)) return vorhanden
+        return SpielAblauf(startzustand, ereignisse).also { vorlage = it }
+    }
+
+    internal fun merkeAblauf(ablauf: SpielAblauf) {
+        check(ablauf.startzustand === startzustand && ablauf.hatVerlauf(ereignisse))
+        vorlage = ablauf.kopieFuerSitzung()
+    }
+
+    // Ein Beleg oder ein privater Arbeitsbereich ändert den fachlichen Verlauf nicht.
+    fun mitMetadaten(
+        arbeitsbereiche: Map<String, SpielerArbeitsbereichDatensatz> = this.arbeitsbereiche,
+        auftraege: Map<String, Auftragsbeleg> = this.auftraege,
+    ) = copy(arbeitsbereiche = arbeitsbereiche, auftraege = auftraege).also { it.vorlage = vorlage }
+
     fun sitzung(engine: de.teutonstudio.zentralbank.fachlogik.engine.SpielEngine = de.teutonstudio.zentralbank.fachlogik.engine.StandardSpielEngine(automatischenProzugBeginnen = false)): SpielSitzung =
         mitGeprueftenSeewegen.run {
-            SpielSitzung(startzustand, ereignisse, engine, planungen, einigungen, planungsRevision, auftraege, herkunft)
+            SpielSitzung(ablauf().kopieFuerSitzung(), engine, planungen, einigungen, planungsRevision, auftraege, herkunft)
         }.also { sitzung ->
             arbeitsbereiche["__bot_laufzeit_v1"]?.let {
                 sitzung.botFortschritt = kotlinx.serialization.json.Json.decodeFromJsonElement(BotFortschritt.serializer(), it.inhalt)
             }
         }
 
-    fun aktuellerZustand(): SpielZustand = mitGeprueftenSeewegen.run { SpielAblauf(startzustand, ereignisse).zustand }
+    fun aktuellerZustand(): SpielZustand = mitGeprueftenSeewegen.ablauf().zustand
 
     /** Die abgeschlossenen Züge werden nach ihrem ursprünglichen Ereignisverlauf rekonstruiert. */
     fun fuerAktuelleWaffenstillstandsregeln(): GespeichertesSpiel {
@@ -197,14 +232,7 @@ data class GespeichertesSpiel(
             return SpielstandUebersicht(id, startzustand.spieler.map { it.name }, runde, fehler,
                 hatRundeNull = runCatching { neustart() }.isSuccess)
         }
-        val zustand = aktuellerZustand()
-        return SpielstandUebersicht(
-            id = id,
-            spielerNamen = zustand.spieler.map { spieler -> spieler.name },
-            runde = zustand.angezeigteRunde,
-            alleinspiel = zustand.alleinspiel,
-            hatRundeNull = startzustand.istNeustartbasis,
-        )
+        return aktuellerZustand().spielstandUebersicht(id, startzustand.istNeustartbasis)
     }
 
     fun kompatibilitaetsFehler(): String? = when {
