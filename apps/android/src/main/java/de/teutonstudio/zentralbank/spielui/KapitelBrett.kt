@@ -806,7 +806,7 @@ internal fun KapitelBrett(
                         }
                     }
                 }
-            } else BoxWithConstraints(Modifier.fillMaxSize().padding(frei)) {
+            } else Box(Modifier.fillMaxSize().padding(frei)) {
                 val entwurf = strecke
                 if (marsch!=null) {
                     Surface(Modifier.align(Alignment.BottomCenter).testTag("marschleiste"),color=Tannengruen,contentColor=Elfenbein) {

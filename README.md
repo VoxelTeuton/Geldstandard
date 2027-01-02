@@ -5,6 +5,10 @@ einen autoritativen JVM-Server und Headless-Simulationen. Die maßgeblichen
 Fachtypen liegen in `core/domain`; Android-, HTTP- und Persistenzdetails liegen
 außerhalb des Kerns.
 
+Auf dem Tablet braucht Geldstandard **Android 12 (API 31) oder neuer** und
+OpenGL ES 3.0. Android 12L wird ebenfalls unterstützt. Eine separate
+Java-Installation ist auf dem Gerät nicht nötig.
+
 Voraussetzung ist JDK 17. Für den Android-Build werden zusätzlich das Android
 SDK mit API 37, das NDK, Rust 1.94.0 und cargo-ndk 4.1.2 benötigt. Die
 [Anleitung zur 3D-Engine](engine/README.md) beschreibt Einrichtung, Tests und

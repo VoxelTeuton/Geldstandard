@@ -5,7 +5,7 @@ Jedes Gerät braucht dieselbe Spielversion und dieselbe Worker-Adresse. Eine
 eigene Domain, ein laufendes Gastgebergerät und der bisherige Relay-Dienst
 werden für diesen Modus nicht gebraucht.
 
-Die beiden Android-APKs im GitHub-Release 3.7.0 sind bereits eingerichtet.
+Die beiden Android-APKs im GitHub-Release 3.7.1 sind bereits eingerichtet.
 Sie nutzen für neue MK3-Partien GS2. Wer diese APKs verwendet, kann direkt
 mit [Spielen und prüfen](#spielen-und-prüfen) beginnen.
 

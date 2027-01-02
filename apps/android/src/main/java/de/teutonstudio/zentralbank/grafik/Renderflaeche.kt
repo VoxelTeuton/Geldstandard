@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -413,11 +414,11 @@ internal fun RustScene(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) = loop.power(c)
         }
-        context.registerReceiver(receiver, IntentFilter().apply {
+        ContextCompat.registerReceiver(context, receiver, IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        }, Context.RECEIVER_NOT_EXPORTED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         val pm = context.getSystemService(PowerManager::class.java)
         val thermal = PowerManager.OnThermalStatusChangedListener { loop.power(context) }
         val displays = context.getSystemService(DisplayManager::class.java)

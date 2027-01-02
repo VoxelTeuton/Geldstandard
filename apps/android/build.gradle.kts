@@ -15,6 +15,7 @@ plugins {
 }
 
 val uiPerformanceTest = providers.gradleProperty("uiPerformanceTest").orNull == "true"
+val androidMinSdk = libs.versions.androidMinSdk.get().toInt()
 val rustAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 val geldstandard = providers.gradleProperty("geldstandard").orNull == "true"
 val mitPush = file("google-services.json").isFile &&
@@ -56,9 +57,9 @@ android {
         manifestPlaceholders["zeitPush"] = mitPush.toString()
         applicationId = if (geldstandard) "de.teutonstudio.geldstandard" else "de.teutonstudio.zentralbank"
         ndk { abiFilters += rustAbis }
-        minSdk = 33
+        minSdk = androidMinSdk
         targetSdk = 33
-        versionCode = 12
+        versionCode = 13
         versionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -167,11 +168,12 @@ val rustEngine = tasks.register<RustEngineTask>("rustEngine") {
     workingDir(rootProject.file("engine"))
     inputs.files(fileTree(workingDir) { include("src/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml") })
     inputs.property("abis", rustAbis)
+    inputs.property("minSdk", androidMinSdk)
     inputs.property("ndk", rustNdk ?: "sdk")
     if (rustNdk != null) environment("ANDROID_NDK_HOME", rustNdk)
     jniLibs.set(layout.buildDirectory.dir("generated/rustJni"))
     commandLine(
-        listOf("cargo", "ndk", "--platform", "33") +
+        listOf("cargo", "ndk", "--platform", androidMinSdk.toString()) +
             rustAbis.flatMap { listOf("-t", it) } +
             listOf("-o", jniLibs.get().asFile.absolutePath, "build", "--release", "--locked")
     )

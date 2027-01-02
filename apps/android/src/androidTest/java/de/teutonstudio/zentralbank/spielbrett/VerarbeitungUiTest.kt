@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.gebaeudeKatalogziel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -37,7 +38,7 @@ class VerarbeitungUiTest {
                     val punkte = karten.keys.mapIndexed { i, ort ->
                         ort to GebaeudeAnker(Offset(constraints.maxWidth * (i + 1) / 4f, constraints.maxHeight * .5f), 12f)
                     }.toMap()
-                    GebaeudeAnzeigen(mutableStateOf(punkte), PaddingValues(), emptyMap(),
+                    GebaeudeAnzeigen(rememberUpdatedState(punkte), PaddingValues(), emptyMap(),
                         karten.filter { (ort, karte) -> filter.zeigt(ort, karte.katalog?.eintrag?.id) },
                         emptyMap(), emptyList(), {}, { false }, {}, Modifier.fillMaxSize(), filter, karten)
                 }
@@ -76,7 +77,7 @@ class VerarbeitungUiTest {
                     val aktiv = LocalVerarbeitung.current
                     if (aktiv != null) BoxWithConstraints(Modifier.fillMaxSize()) {
                         val punkt = GebaeudeAnker(Offset(constraints.maxWidth * .5f, constraints.maxHeight * .5f), 12f)
-                        GebaeudeAnzeigen(mutableStateOf(mapOf(ort to punkt)), rand, mapOf(ort to aktiv.single()),
+                        GebaeudeAnzeigen(rememberUpdatedState(mapOf(ort to punkt)), rand, mapOf(ort to aktiv.single()),
                             emptyMap(), emptyMap(), rezepte, {
                                 geplant += it
                                 grenzen.value = grenzen.value.copy(benutzt = geplant.size)

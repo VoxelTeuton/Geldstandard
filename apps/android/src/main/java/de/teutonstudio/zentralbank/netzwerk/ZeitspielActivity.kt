@@ -2,13 +2,10 @@ package de.teutonstudio.zentralbank.netzwerk
 
 import android.Manifest
 import android.app.NotificationManager
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -189,13 +186,14 @@ private fun ZeitMenue(
         if (arbeitet == null) zurUebersicht()
     }
 
-    val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { erlaubt ->
+    fun pushFreigabe(erlaubt: Boolean) {
         push = erlaubt
         if (erlaubt) {
             ZeitAuftrag.planen(context)
             id?.let { aktualisieren(it) }
         } else hinweis = "Du kannst den Zugstatus auch ohne Benachrichtigungen abrufen."
     }
+    val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), ::pushFreigabe)
 
     LaunchedEffect(anforderung,brett == null,arbeitet == null,entwurf == null) {
         if (arbeitet != null || entwurf != null) return@LaunchedEffect
@@ -303,7 +301,16 @@ private fun ZeitMenue(
             hinweis?.let { Text(it) }
             when {
                 !ZeitPushDienst.vorhanden -> Text("Diese App-Version hat keine Push-Konfiguration. Du kannst den Stand manuell abrufen.")
-                !push -> OutlinedButton(onClick = { erlaubnis.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                !push -> OutlinedButton(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        erlaubnis.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+                        context.zugmeldungenAktivieren()
+                        pushFreigabe(true)
+                    } else {
+                        hinweis = "Bitte erlaube Benachrichtigungen für diese App in den Android-Einstellungen."
+                    }
+                }) {
                     Text("Bei meinem Zug benachrichtigen")
                 }
                 stand?.push == false -> Text("Der Spielservice hat noch keine FCM-Versandberechtigung.")
@@ -420,8 +427,6 @@ private fun ZeitBlatt(titel: String, zurueck: () -> Unit, inhalt: @Composable Co
 }
 
 private fun Context.einladungKopieren(text: String) {
-    val clip = ClipData.newPlainText("Private Spieleinladung",text)
-    clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true) }
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    privatKopieren("Private Spieleinladung", text)
     Toast.makeText(this,"Persönliche Einladung kopiert",Toast.LENGTH_SHORT).show()
 }

@@ -25,7 +25,9 @@ cd ..
 ```
 
 Der Gradle-Task `:apps:android:rustEngine` baut mit der festen Versionsauswahl
-aus `Cargo.lock` für API 33. Beide APK-Varianten verwenden optimierten
+aus `Cargo.lock` für Android 12 (API 31). Die Mindestversion für App,
+Room und NDK steht in `gradle/libs.versions.toml` unter `androidMinSdk`.
+Beide APK-Varianten verwenden optimierten
 Rust-Code. Die nativen Bibliotheken für ARM64, ARMv7, x86-64 und x86 landen
 in der generierten JNI-Quelle des Android-Moduls. Änderungen an Shadern
 lösen denselben Build aus. Ein eigener Materialcompiler entfällt.

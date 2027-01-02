@@ -1,5 +1,6 @@
 [versions]
 agp = "9.3.0"
+androidMinSdk = "31"
 fragmentKtx = "1.8.9"
 grid = "2.1.0"
 coreKtx = "1.18.0"

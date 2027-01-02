@@ -3,8 +3,6 @@ package de.teutonstudio.zentralbank.netzwerk
 import de.teutonstudio.zentralbank.fachlogik.kapitel.brauchtFreigabe
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.SpielerPasswortDialog
-import android.content.pm.PackageManager
-import android.os.Build
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import de.teutonstudio.zentralbank.anwendung.SpielstandUebersicht
 import de.teutonstudio.zentralbank.protokoll.SpielerAnmeldungDto
 import de.teutonstudio.zentralbank.protokoll.zuDto
@@ -142,13 +139,12 @@ internal fun WlanMehrspielerBildschirm(
     }
 
     fun mitWlanBerechtigung(aktion: () -> Unit) {
-        val bereitsErlaubt = ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) ==
-            PackageManager.PERMISSION_GRANTED
-        if (bereitsErlaubt) {
+        val fehlend = context.fehlendeWlanBerechtigung()
+        if (fehlend == null) {
             aktion()
         } else {
             nachBerechtigung = aktion
-            permissionLauncher.launch(WLAN_BERECHTIGUNG)
+            permissionLauncher.launch(fehlend)
         }
     }
 
@@ -531,7 +527,6 @@ private fun anmeldungen(namenText: String, passwoerterText: String): List<Spiele
     return namen.mapIndexed { index, name -> SpielerAnmeldungDto(name, passwoerter[index]) }
 }
 
-private const val WLAN_BERECHTIGUNG = "android.permission.NEARBY_WIFI_DEVICES"
 private const val AKTUALISIERUNGSINTERVALL_MS = 1_500L
 
 @Composable

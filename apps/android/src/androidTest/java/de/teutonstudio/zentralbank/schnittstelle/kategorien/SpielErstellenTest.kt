@@ -22,8 +22,10 @@ import de.teutonstudio.zentralbank.datenbank.toZahlungsmittel
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.netzwerk.*
 import de.teutonstudio.zentralbank.daten.RoomSpielPersistenz
+import de.teutonstudio.zentralbank.daten.zuordnung.zuSpielZustand
 import de.teutonstudio.zentralbank.fachlogik.generierung.KartenRessourcen
-import de.teutonstudio.zentralbank.fachlogik.start.SpielVorlagen
+import de.teutonstudio.zentralbank.fachlogik.kapitel.grundwaren
+import de.teutonstudio.zentralbank.fachlogik.kapitel.startgebaeude
 import de.teutonstudio.zentralbank.protokoll.LobbySpielerAendernDto
 import kotlinx.coroutines.runBlocking
 import de.teutonstudio.zentralbank.schnittstelle.theme.CZBTheme
@@ -234,6 +236,19 @@ class SpielErstellenTest {
     }
 }
 
+private fun pruefeRohstoffstart(stand: SpielZustand) {
+    assertTrue(stand.mk3)
+    assertEquals(Spielabschnitt.RUNDE_NULL, stand.spielabschnitt)
+    assertEquals(Basispunkte.NULL, stand.leitzins)
+    assertEquals(grundwaren.associateWith { 1 }, stand.warenkorb)
+    assertEquals(3, stand.spieler.size)
+    for (spieler in stand.spieler) {
+        assertEquals(Geld.NULL, spieler.geldkonto)
+        assertEquals(mapOf(Rohstoff.NAHRUNG to 6), spieler.rohstoffe)
+        assertEquals(startgebaeude.associateWith { 1 }, stand.rundeNullRestbestand?.get(spieler.id))
+    }
+}
+
 class LokaleSpielanlageTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
@@ -287,21 +302,25 @@ class LokaleSpielanlageTest {
         e.wirtschaftEntwurf = e.wirtschaft.copy(leitzins = "2,75", ziel = "1,5")
         e.uebernehmen()
         e.vorgeschlagen(KartenRessourcen.vorlage(requireNotNull(e.vorschlagDatei)))
-        compose.runOnIdle { e.starten { modell.erstelleSpiel(e.spielDaten(it), e::abgeschlossen) } }
+        // Die Wirtschaftsdaten gehören zum Entwurf. MK3 beginnt mit dem Rohstoffstandard.
+        val spiel = e.spielDaten(requireNotNull(e.karte))
+        val entwurf = spiel.zuSpielZustand()
+        assertEquals(listOf(100L, 150L, 100L).map(Geld::mark), entwurf.spieler.map { it.geldkonto })
+        assertTrue(entwurf.spieler.all { it.rohstoffe == e.ausstattung.rohstoffe.gemeinsam })
+        assertEquals(Basispunkte(275), entwurf.leitzins)
+        assertEquals(Basispunkte(150), entwurf.geldpolitik.inflationsziel)
+        compose.runOnIdle { e.starten { modell.erstelleSpiel(spiel, e::abgeschlossen) } }
         compose.waitUntil(15000) { e.seite == SpielanlageSeite.FERTIG && modell.spielstaende.value.any { name in it.spielerNamen } }
         val id = modell.spielstaende.value.single { name in it.spielerNamen }.id
         try {
+            val vorLaden = requireNotNull(modell.spielZustand.value)
             val geladen = AtomicBoolean(false)
             compose.runOnIdle { modell.ladeSpiel(id) { geladen.set(true) } }
             compose.waitUntil(15000) { geladen.get() }
             val stand = requireNotNull(modell.spielZustand.value)
-            assertEquals(Spielabschnitt.RUNDE_NULL, stand.spielabschnitt)
-            assertEquals(listOf(100L, 150L, 100L).map(Geld::mark), stand.spieler.map { it.geldkonto })
+            assertEquals(vorLaden, stand)
+            pruefeRohstoffstart(stand)
             assertEquals(SpielerSteuerung.BOT, stand.spieler[1].steuerung)
-            assertTrue(stand.spieler.all { it.rohstoffe == e.ausstattung.rohstoffe.gemeinsam })
-            assertEquals(listOf(5, 5, 5), stand.rundeNullFreieWirtschaftseinheiten.values.toList())
-            assertEquals(Basispunkte(275), stand.leitzins)
-            assertEquals(Basispunkte(150), stand.geldpolitik.inflationsziel)
         } finally {
             compose.runOnIdle { modell.vernichteSpiel(id) }
             compose.waitUntil(10000) { modell.spielstaende.value.none { it.id == id } }
@@ -328,12 +347,13 @@ class LokaleSpielanlageTest {
             inflationsziel = 2f,
             normaleAbweichung = .5f,
             starkeAbweichung = 2f,
-            karte = KartenVorlage(id = "passworttest", name = "Passworttest").alsSpielkarte(),
+            karte = KartenRessourcen.vorlage(requireNotNull(SpielanlageEntwurf().vorschlagDatei)).alsSpielkarte(),
         )
         val anlageErfolgreich = AtomicReference<Boolean>()
         compose.runOnIdle { modell.erstelleSpiel(spiel, anlageErfolgreich::set) }
         compose.waitUntil(10_000) { anlageErfolgreich.get() != null }
         assertEquals(true, anlageErfolgreich.get())
+        compose.waitUntil(10_000) { modell.spielstaende.value.any { name in it.spielerNamen } }
         val id = modell.spielstaende.value.single { name in it.spielerNamen }.id
         try {
             val geladen = AtomicBoolean(false)
@@ -368,7 +388,7 @@ class WlanSpielanlageTest {
         val test = InstrumentationRegistry.getInstrumentation()
         val context = test.targetContext
         org.junit.Assume.assumeTrue(context.packageName.endsWith(".uitest"))
-        test.uiAutomation.grantRuntimePermission(context.packageName, "android.permission.NEARBY_WIFI_DEVICES")
+        context.fehlendeWlanBerechtigung()?.let { test.uiAutomation.grantRuntimePermission(context.packageName, it) }
         val ablage = RoomSpielPersistenz.oeffnen(context).spielAblage
         try {
             compose.onNodeWithText("Dein Spielername").performTextReplacement("Anna")
@@ -395,20 +415,22 @@ class WlanSpielanlageTest {
             compose.waitUntil(15000) { WlanLobbyLaufzeit.zustand.value.spielEndpunkt != null }
             val id = requireNotNull(WlanLobbyLaufzeit.zustand.value.spielEndpunkt).spielId
             val stand = requireNotNull(runBlocking { ablage.spielLaden(id) }).startzustand
-            val standard = SpielVorlagen.FREIER_AUFBAU
-            assertEquals(Spielabschnitt.RUNDE_NULL, stand.spielabschnitt)
-            assertEquals(standard.leitzins, stand.leitzins)
-            assertEquals(standard.warenkorb, stand.warenkorb)
-            assertEquals(3, stand.spieler.size)
-            assertTrue(stand.spieler.all { it.geldkonto == standard.startGuthaben && it.rohstoffe == standard.startRohstoffe })
-            assertTrue(stand.spieler.all { stand.rundeNullRestbestand?.get(it.id) == standard.startBauteile })
-            assertEquals(listOf(5, 5, 5), stand.rundeNullFreieWirtschaftseinheiten.values.toList())
-            compose.waitUntil(10000) { WlanMehrspielerLaufzeit.zustand.value.sitzung != null }
+            pruefeRohstoffstart(stand)
+            compose.waitUntil(10000) {
+                val status = WlanMehrspielerLaufzeit.zustand.value
+                status.sitzung != null || status.fehler != null
+            }
+            val status = WlanMehrspielerLaufzeit.zustand.value
+            assertNotNull(status.fehler, status.sitzung)
         } finally {
             val id = WlanLobbyLaufzeit.zustand.value.spielEndpunkt?.spielId
             WlanMehrspielerLaufzeit.verbindungVerlassen()
             WlanLobbyLaufzeit.stoppeHost()
-            if (id != null) runBlocking { ablage.spielLoeschen(id) }
+            if (id != null) {
+                runBlocking { ablage.spielLoeschen(id) }
+                // Die nächste Testpartie kann dieselbe freie Spielnummer bekommen.
+                PartieAbgleich.datei(context.netzwerkOrdner, id).delete()
+            }
         }
     }
 }

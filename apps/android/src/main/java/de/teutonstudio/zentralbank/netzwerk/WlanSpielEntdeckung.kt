@@ -1,9 +1,20 @@
 package de.teutonstudio.zentralbank.netzwerk
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import java.nio.charset.StandardCharsets
+
+// Android 12 und 12L erlauben die NSD-Suche ohne Laufzeitberechtigung.
+internal fun Context.fehlendeWlanBerechtigung(): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    return Manifest.permission.NEARBY_WIFI_DEVICES.takeUnless {
+        checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+    }
+}
 
 /** Android-NSD/mDNS für automatische Lobby- und Spieleerkennung im selben WLAN. */
 class WlanSpielEntdeckung(context: Context) : AutoCloseable {

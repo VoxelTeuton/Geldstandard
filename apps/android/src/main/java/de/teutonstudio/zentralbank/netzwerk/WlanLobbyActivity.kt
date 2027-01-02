@@ -3,7 +3,6 @@ package de.teutonstudio.zentralbank.netzwerk
 import android.content.Intent
 import de.teutonstudio.zentralbank.schnittstelle.eingabe.bezeichnung
 import de.teutonstudio.zentralbank.fachlogik.modell.BotProfil
-import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -39,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -150,11 +148,8 @@ private fun WlanSpielErstellenBildschirm(
     val context = LocalContext.current
     val anfrage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), gruendung::berechtigung)
     PartieEinrichtung(gruendung.entwurf, beiZurueck, gruendung.fehler) {
-        if (!gruendung.host.wlanFreigabe || ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) == PackageManager.PERMISSION_GRANTED) {
-            gruendung.berechtigung(true)
-        } else {
-            anfrage.launch(WLAN_BERECHTIGUNG)
-        }
+        val fehlend = if (gruendung.host.wlanFreigabe) context.fehlendeWlanBerechtigung() else null
+        if (fehlend == null) gruendung.berechtigung(true) else anfrage.launch(fehlend)
     }
 }
 
@@ -541,10 +536,10 @@ private fun lokaleNetzwerkBerechtigung(): ((() -> Unit) -> Unit) {
         if (erlaubt) aktion?.invoke()
     }
     return { aktion ->
-        val erlaubt = ContextCompat.checkSelfPermission(context, WLAN_BERECHTIGUNG) == PackageManager.PERMISSION_GRANTED
-        if (erlaubt) aktion() else {
+        val fehlend = context.fehlendeWlanBerechtigung()
+        if (fehlend == null) aktion() else {
             ausstehend = aktion
-            launcher.launch(WLAN_BERECHTIGUNG)
+            launcher.launch(fehlend)
         }
     }
 }
@@ -552,7 +547,6 @@ private fun lokaleNetzwerkBerechtigung(): ((() -> Unit) -> Unit) {
 private fun basispunkteText(wert: Int): String =
     "${wert / 100},${kotlin.math.abs(wert % 100).toString().padStart(2, '0')} %"
 
-private const val WLAN_BERECHTIGUNG = "android.permission.NEARBY_WIFI_DEVICES"
 private const val AKTUALISIERUNGSINTERVALL_MS = 1_500L
 
 @Composable

@@ -11,7 +11,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = 33
+        minSdk = libs.versions.androidMinSdk.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -1,8 +1,8 @@
 package de.teutonstudio.zentralbank.netzwerk
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Context
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +14,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
+
+internal fun Context.privatKopieren(titel: String, text: String) {
+    val clip = ClipData.newPlainText(titel, text)
+    // ClipDescription.EXTRA_IS_SENSITIVE ist erst ab API 33 als Konstante verfügbar.
+    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+}
 
 @Composable
 internal fun InternetWege(host: WlanSpielHost) {
@@ -82,11 +89,7 @@ internal fun DirektDialog(
                         if (status.bereit || status.gaeste > 0) {
                             Text(code.text, fontFamily = FontFamily.Monospace)
                             OutlinedButton(onClick = {
-                                val clip = ClipData.newPlainText("Spielcode", code.text)
-                                clip.description.extras = PersistableBundle().apply {
-                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                                }
-                                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                                context.privatKopieren("Spielcode", code.text)
                                 kopiert = true
                             }) { Text(if (kopiert) "Kopiert" else "Code kopieren") }
                             Text("Gib den Code nur privat weiter. Lass das Spiel geöffnet.")

@@ -1,11 +1,18 @@
-# Geldstandard 3.7.0
+# Geldstandard 3.7.1
+
+## Neu in 3.7.1
+
+Geldstandard unterstützt jetzt auch Android 12 und 12L. Das Spielbrett
+benötigt weiterhin OpenGL ES 3.0. Auf älteren Tablets könnt ihr wieder
+Spielstände anlegen und die Runde wechseln. Installiert dieselbe APK-Variante
+wie bisher als Update, damit ihr eure Spielstände weiterverwenden könnt.
 
 ## Neu in 3.7.0
 
 Im zeitversetzten Netzwerkspiel könnt ihr persönliche Handelsangebote direkt
 annehmen, ablehnen oder mit einem Gegenangebot beantworten. Dafür öffnen
 beide Spieler ihre GS2-Partie gleichzeitig. Aktualisiert vor dem ersten
-Direkthandel alle Geräte der Partie auf 3.7.0.
+Direkthandel alle Geräte der Partie auf 3.7.0 oder neuer.
 
 Beim Bauen entfällt die zweite Berechnung der Karte. Während eines
 Ereignisdialogs pausiert die Darstellung des Spielbretts. Auf dem Globus

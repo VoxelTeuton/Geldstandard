@@ -888,8 +888,8 @@ class Spieler(
         neuGebaut:Map<Bauteil,Int>,
         neuKontrolle:Map<Wirtschaftsregionen,Int>
     ) {
-        gebaut.addLast(neuGebaut)
-        kontrolle.addLast(neuKontrolle)
+        gebaut.add(neuGebaut)
+        kontrolle.add(neuKontrolle)
         cache.add(baueCache(cache.size,cache))
     }
 

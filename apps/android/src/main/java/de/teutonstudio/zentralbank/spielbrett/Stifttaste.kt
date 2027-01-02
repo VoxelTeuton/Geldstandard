@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielbrett
 
+import android.os.Build
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -71,7 +72,8 @@ internal fun rememberStifttaste(oeffnen: (Offset) -> Unit): Stifttaste {
             }
         }
         val tasten = View.OnUnhandledKeyEventListener { _, e ->
-            (e.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY || e.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                (e.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY || e.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY) &&
                 e.repeatCount == 0 && stift.druecken(e.action == KeyEvent.ACTION_DOWN)
         }
         view.addOnUnhandledKeyEventListener(tasten)

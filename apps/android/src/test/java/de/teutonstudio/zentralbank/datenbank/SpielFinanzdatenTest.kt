@@ -14,6 +14,19 @@ class SpielFinanzdatenTest {
     private val clara = Spieler("Clara", emptyMap())
 
     @Test
+    fun startguthabenWirdSchonInRundeNullUndNachRundenwechselGespeichert() {
+        val spiel = neuesSpiel(anna to 100.toZahlungsmittel(), bernd to 50.toZahlungsmittel())
+
+        val start = spiel.zuSpeicherDaten().second.filterIsInstance<AnleiheDaten>()
+        assertEquals(mapOf("Anna" to 0, "Bernd" to 0), start.associate { it.emittent to it.emittiert })
+
+        spiel.beginneNaechsteRunde()
+        val folgerunde = spiel.zuSpeicherDaten().second
+        assertEquals(listOf(0, 1), folgerunde.filterIsInstance<RundeDaten>().map { it.index })
+        assertEquals(start, folgerunde.filterIsInstance<AnleiheDaten>())
+    }
+
+    @Test
     fun auslandHandeltKeineAnleihenUndGeschaeftsbankKeineRohstoffe() {
         val spiel = neuesSpiel(
             anna to 100.toZahlungsmittel(),

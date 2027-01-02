@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.app.NotificationCompat
 import de.teutonstudio.zentralbank.BuildConfig
@@ -27,9 +28,19 @@ internal fun Context.zeitArchiv(): ZeitArchiv {
     return ZeitArchiv(File(noBackupFilesDir,"zeitspiel/${java.net.URI(adresse).authority}"),ZeitHttp(adresse))
 }
 
-internal fun Context.benachrichtigungenErlaubt() =
-    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
-        getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+// Android 12 hat keinen Systemdialog für Push. Die Registrierung bleibt freiwillig.
+internal fun Context.zugmeldungenAktivieren() {
+    getSharedPreferences("zeitspiel", Context.MODE_PRIVATE).edit().putBoolean("zugmeldungen", true).apply()
+}
+
+internal fun Context.benachrichtigungenErlaubt(): Boolean {
+    val freigegeben = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    } else {
+        getSharedPreferences("zeitspiel", Context.MODE_PRIVATE).getBoolean("zugmeldungen", false)
+    }
+    return freigegeben && getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+}
 
 internal fun Context.zeitToken(): String? =
     if (benachrichtigungenErlaubt()) ZeitPushDienst.token(this) else ""
