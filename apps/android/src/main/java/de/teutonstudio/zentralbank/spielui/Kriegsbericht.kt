@@ -189,6 +189,7 @@ internal fun Kriegsbericht(z: SpielZustand, ich: SpielerId, zeilen: List<Bericht
         else Kriegserklaerung(z,zeile.szene,zurueck)
         return
     }
+    BrettBeiEreignisPausieren()
     Dialog(schliessen,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.widthIn(max=680.dp).fillMaxWidth(.94f).heightIn(max=716.dp)
             .testTag("kriegsbericht"),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {

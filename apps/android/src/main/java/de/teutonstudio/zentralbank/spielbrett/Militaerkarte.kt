@@ -234,31 +234,42 @@ private fun frachtlinien(
     }
 }
 
-/** Eine Ecke mit zwei Nachbarn liegt auf einer durchgehenden Front. Drei Mittelungen
- * unterdrücken das Gittermuster, Enden und Verzweigungen bleiben an ihrem Ort. */
+private fun BrettPunkt.raum() = Kugelpunkt(x.toDouble(), 0.0, z.toDouble())
+
 internal fun grenzlinien(
     geometrie: SpielbrettGeometrie,
     kanten: List<FrontKante>,
-): Map<KartenKante, List<BrettPunkt>> {
+): Map<KartenKante, List<BrettPunkt>> = frontboegen(kanten, GRUNDDREIECK_SEITENLAENGE.toDouble(),
+    { requireNotNull(geometrie.punkt(it)).raum() },
+    { geometrie.dreieck(it.zu3DPosition()).mittelpunkt.raum() },
+).mapValues { (_, pfad) -> pfad.map { BrettPunkt(it.x.toFloat(), it.z.toFloat()) } }
+
+/** Eine Ecke mit zwei Nachbarn liegt auf einer durchgehenden Front. Drei Mittelungen
+ * unterdrücken das Gittermuster, Enden und Verzweigungen bleiben an ihrem Ort. */
+internal fun frontboegen(
+    kanten: List<FrontKante>,
+    seite: Double,
+    ort: (KartenEcke) -> Kugelpunkt,
+    zentrum: (KartenFeld) -> Kugelpunkt,
+): Map<KartenKante, List<Kugelpunkt>> {
     val anschluss = mutableMapOf<KartenEcke, MutableList<FrontKante>>()
-    fun ort(ecke: KartenEcke) = requireNotNull(geometrie.punkt(ecke))
     fun FrontKante.gegenueber(ecke: KartenEcke) = if (kante.anfang == ecke) kante.ende else kante.anfang
     val versatz = kanten.associateWith { rand ->
         val (a, b) = rand.kante
         anschluss.getOrPut(a) { mutableListOf() } += rand
         anschluss.getOrPut(b) { mutableListOf() } += rand
-        val mitte = (ort(a) + ort(b)) * .5f
-        val innen = geometrie.dreieck(rand.innen.zu3DPosition()).mittelpunkt
-        (innen - mitte) * if (rand.kontakt) .21f else .045f
+        val mitte = (ort(a) + ort(b)) * .5
+        val innen = zentrum(rand.innen)
+        (innen - mitte) * if (rand.kontakt) .21 else .045
     }
-    var punkte = anschluss.keys.associateWith(::ort)
+    var punkte = anschluss.keys.associateWith(ort)
     repeat(3) {
         punkte = anschluss.mapValues { (ecke, arme) ->
             val p = punkte.getValue(ecke)
             if (arme.size != 2) p else {
                 val a = punkte.getValue(arme[0].gegenueber(ecke))
                 val b = punkte.getValue(arme[1].gegenueber(ecke))
-                p * .5f + (a + b) * .25f
+                p * .5 + (a + b) * .25
             }
         }
     }
@@ -266,25 +277,25 @@ internal fun grenzlinien(
         val p = ort(ecke)
         val delta = punkte.getValue(ecke) - p
         // Auch sehr kleine eingeschlossene Gebiete müssen sichtbar bleiben.
-        val grenze = GRUNDDREIECK_SEITENLAENGE * .42f
-        val mitte = p + delta * (grenze / maxOf(grenze, kotlin.math.hypot(delta.x, delta.z)))
+        val grenze = seite * .42
+        val mitte = p + delta * (grenze / maxOf(grenze, delta.laenge()))
         val abstand = when (arme.size) {
-            1 -> if (arme[0].kontakt) versatz.getValue(arme[0]) else BrettPunkt(0f, 0f)
-            2 -> (versatz.getValue(arme[0]) + versatz.getValue(arme[1])) * .5f
-            else -> BrettPunkt(0f, 0f)
+            1 -> if (arme[0].kontakt) versatz.getValue(arme[0]) else Kugelpunkt(0.0,0.0,0.0)
+            2 -> (versatz.getValue(arme[0]) + versatz.getValue(arme[1])) * .5
+            else -> Kugelpunkt(0.0,0.0,0.0)
         }
         mitte + abstand
     }
     // Die Bögen treffen einander tangential in der Mitte zweier geglätteter Stützpunkte.
-    fun halb(rand: FrontKante, ecke: KartenEcke, mitMitte: Boolean): List<BrettPunkt> {
+    fun halb(rand: FrontKante, ecke: KartenEcke, mitMitte: Boolean): List<Kugelpunkt> {
         val p = knoten.getValue(ecke)
         val nachbar = anschluss.getValue(ecke).singleOrNull { it != rand } ?: return listOf(p)
-        val q = (p + knoten.getValue(nachbar.gegenueber(ecke))) * .5f
-        val r = (p + knoten.getValue(rand.gegenueber(ecke))) * .5f
+        val q = (p + knoten.getValue(nachbar.gegenueber(ecke))) * .5
+        val r = (p + knoten.getValue(rand.gegenueber(ecke))) * .5
         val schritte = if (mitMitte) 4 else 3
         return (0..schritte).map { i ->
-            val t = .5f + i / 8f
-            val u = 1f - t
+            val t = .5 + i / 8.0
+            val u = 1.0 - t
             (q * (u * u) + r * (t * t)) + p * (2 * t * u)
         }
     }
@@ -296,7 +307,7 @@ internal fun grenzlinien(
 
 /** Folge am Endpunkt der Kante dem nächsten Rand desselben Landstücks.
  * So bleiben auch zwei Abschnitte mit einer gemeinsamen Ecke getrennt. */
-private fun randwege(felder: Set<KartenFeld>): List<List<Pair<KartenEcke,KartenEcke>>> = buildList {
+internal fun randwege(felder: Set<KartenFeld>): List<List<Pair<KartenEcke,KartenEcke>>> = buildList {
     val weiter = mutableMapOf<Pair<KartenEcke,KartenEcke>, KartenEcke>()
     for (feld in felder) {
         val ecken = feld.ecken()

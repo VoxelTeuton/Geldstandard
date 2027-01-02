@@ -26,7 +26,7 @@ class DisplayLebenszyklusTest {
                         val engine = remember { Engine() }
                         val camera = remember { CameraNode() }
                         val loader = remember { ModelLoader(activity) }
-                        RustScene(Modifier.fillMaxSize(),engine,loader,camera,true,g%2 == 0,
+                        RustScene(Modifier.fillMaxSize(),engine,loader,camera,{ true },g%2 == 0,
                             onFrame = { events[g].countDown() }) {
                             CubeNode(Size(2f),MaterialInstance(Shader.LIT,Color.Red))
                         }

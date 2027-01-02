@@ -5,7 +5,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import okhttp3.*
 
-/** Nur während das Wartebrett sichtbar ist. Push und manueller Abruf
+/** Nur während das Spielbrett sichtbar ist. Push und manueller Abruf
  * bleiben bei einem unterbrochenen oder fehlenden WebSocket verfügbar. */
 internal object ZeitDirekt {
     private val http by lazy {
@@ -18,6 +18,8 @@ internal object ZeitDirekt {
         adresse: String = BuildConfig.ZEITSPIEL_WORKER,
         client: OkHttpClient = http,
         bereit: () -> Unit = {},
+        handel: ZeitHandel? = null,
+        beiBuchung: () -> Unit = {},
         aktualisieren: () -> Unit,
     ) {
         require(adresse.startsWith("https://"))
@@ -28,12 +30,18 @@ internal object ZeitDirekt {
             val ende = CompletableDeferred<Unit>()
             val socket = client.newWebSocket(anfrage, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    synchronized(ende) {
+                        if (ende.isCompleted) return
+                        handel?.verbinden { webSocket.send(it) }
+                    }
                     bereit()
                     // Auch den Zeitraum zwischen letztem HTTP-Abruf und Verbindungsaufbau abdecken.
                     aktualisieren()
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    if (text == "fertig") aktualisieren()
+                    if (text.startsWith("H1:")) {
+                        if (!ende.isCompleted && runCatching { handel?.empfangen(text) }.getOrNull() == true) beiBuchung()
+                    } else if (text == "fertig") aktualisieren()
                     else runCatching { empfang.annehmen(text) }.getOrNull()?.let { webSocket.send(it) }
                 }
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -47,6 +55,10 @@ internal object ZeitDirekt {
             try {
                 ende.await()
             } finally {
+                synchronized(ende) {
+                    ende.complete(Unit)
+                    handel?.trennen()
+                }
                 socket.cancel()
             }
             delay(pause)

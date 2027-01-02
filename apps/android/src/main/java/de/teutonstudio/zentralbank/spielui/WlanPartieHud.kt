@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.netzwerk.ZeitHandel
 import de.teutonstudio.zentralbank.schnittstelle.theme.SpielHinweis
 import de.teutonstudio.zentralbank.R
 import de.teutonstudio.zentralbank.fachlogik.modell.KartenKante
@@ -144,13 +145,14 @@ fun WlanPartieHud(
     beiBewegungskosten: suspend (Set<String>, Long, KartenKante) -> BewegungsKosten? = { _, _, _ -> null },
     beiBewegungsZiele: suspend (Set<String>, Long) -> List<SpielAktion> = { _, _ -> error("Keine Verbindung zur Bewegungsprüfung.") },
     zeitspielAktualisieren: (() -> Unit)? = null,
+    zeithandel: ZeitHandel? = null,
 ) {
     val beobachtung = ui.beobachtung ?: run {
         SpielUiBildschirm(ui, beiAktion, modifier)
         return
     }
     val netzZug = beobachtung.netzwerkZug(planAntwort?.takeIf { it.revision == ui.revision }?.plan, ui.zugVeraltet)
-        .copy(zeitspielAktualisieren = zeitspielAktualisieren)
+        .copy(zeitspielAktualisieren = zeitspielAktualisieren, zeithandel = zeithandel)
     ZugwechselHinweis(netzZug, beobachtung.betrachtenderSpieler)
     beobachtung.kapitelspiel?.let { stand ->
         KapitelSpiel(stand, beobachtung.betrachtenderSpieler, { beiAktion(SpielInteraktionsKatalog.zuordnen(it)) },

@@ -422,8 +422,18 @@ export class ZeitVerteiler {
     return new Response(null,{status:ok?204:202});
   }
   webSocketMessage(ws,text) {
-    const offen=this.offen.get(text);
     const [slot]=this.ctx.getTags(ws);
+    // H1 trägt ausschließlich verschlüsselte persönliche Handelsnachrichten.
+    // Im Ausgang steht das Ziel, im Eingang der authentifizierte Absender.
+    if (typeof text!=="string" || text.length>65541) return;
+    if (text.startsWith("H1:")) {
+      const ziel=text[3];
+      if (ziel===slot || !/^H1:[0-6]:[A-Za-z0-9_-]{40,65536}$/.test(text)) return;
+      const partner=this.ctx.getWebSockets(ziel)[0];
+      if (partner) partner.send("H1:"+slot+":"+text.slice(5));
+      return;
+    }
+    const offen=this.offen.get(text);
     if (!offen || offen.kontakte.get(slot)!==ws) return;
     offen.kontakte.delete(slot);
     if (!offen.kontakte.size) offen.fertig();

@@ -1,4 +1,17 @@
-# Geldstandard 3.6.0
+# Geldstandard 3.7.0
+
+## Neu in 3.7.0
+
+Im zeitversetzten Netzwerkspiel könnt ihr persönliche Handelsangebote direkt
+annehmen, ablehnen oder mit einem Gegenangebot beantworten. Dafür öffnen
+beide Spieler ihre GS2-Partie gleichzeitig. Aktualisiert vor dem ersten
+Direkthandel alle Geräte der Partie auf 3.7.0.
+
+Beim Bauen entfällt die zweite Berechnung der Karte. Während eines
+Ereignisdialogs pausiert die Darstellung des Spielbretts. Auf dem Globus
+zeigen geschwungene Frontlinien und Schraffuren das Niemandsland.
+Im Rohstoffstandard lassen sich zwei eigene Marktplätze über Ritter mit
+Kutschen verbinden.
 
 ## Zeitversetztes Netzwerkspiel
 

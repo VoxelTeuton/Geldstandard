@@ -221,7 +221,7 @@ internal fun Kapitelstand.ringfahrzeuge(ort: Fahrtziel): List<Ringfahrzeug> {
         if (fahrt==null) Ringfahrzeug(mittel,i+1)
         else fahrt.gegenstelle(ort.id)?.let {
             val ziel = requireNotNull(fahrtziel(it))
-            Ringfahrzeug(mittel,i+1,ziel,zuleitung=ziel.besitzer==ort.besitzer && fahrt.nach in handelsbruecken)
+            Ringfahrzeug(mittel,i+1,ziel,zuleitung=istZuleitung(fahrt))
         }
     }
     val kutschen = fahrzeuge(Fahrzeug.KUTSCHE)
@@ -791,7 +791,7 @@ internal fun KapitelBrett(
                                 when (handelsseite) {
                                     Handelsseite.ARCHIV -> KapitelHandelsarchiv(z,ich)
                                     Handelsseite.ANGEBOTE -> KapitelAngebote(z,ich,aktiv,fehler,geraet,senden,
-                                        sofortAntworten = netzZug?.wartetImZeitspiel != true) {
+                                        sofortAntworten = netzZug?.wartetImZeitspiel != true || netzZug.zeithandel != null) {
                                         handelspartner=null
                                         handelsseite=Handelsseite.INNEN
                                     }
@@ -894,7 +894,7 @@ internal fun KapitelBrett(
                                     wahl!=null && zuleitung -> "Tippe auf einen eigenen Marktplatz, Steg oder angeschlossenen Ritter."
                                     zuleitung && fahrzeuge.isEmpty() -> "Keine freie Kutsche. Tippe auf „Kutsche bauen“."
                                     zuleitung -> "Wähle eine freie Kutsche für die Verbindung zu Ritter № ${start.id}."
-                                    wahl!=null && start is Truppe -> "Tippe auf einen eigenen Ritter oder Außenbetrieb."
+                                    wahl!=null && start is Truppe -> "Tippe auf einen zweiten eigenen Marktplatz, einen Ritter oder einen Außenbetrieb."
                                     wahl!=null -> "Tippe auf einen eigenen Ritter, Steg, Marktplatz oder Außenbetrieb."
                                     start is Truppe -> "Ritter № ${start.id} · Handelsbrücke · 1 Ring mit Faktor 1"
                                     else -> "${start.titel()} · Über + baust du Fahrzeuge und stellst Truppen auf."

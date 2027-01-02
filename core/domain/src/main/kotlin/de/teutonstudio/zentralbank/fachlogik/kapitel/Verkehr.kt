@@ -77,10 +77,14 @@ internal fun Kapitelstand.netz(start: Bau, mitBaulagern: Boolean): Set<Int> {
     do {
         vorher=erreichbar.size
         for(f in fahrten) {
-            if(f.von !in erreichbar && f.nach !in erreichbar) continue
-            if (f.nach in handelsbruecken || f.von in handelsbruecken) continue
-            val a=bau(f.von)
-            val b=bau(f.nach)
+            if(f.mittel==KUTSCHE && standard==FIAT) continue
+            // Ein Ritter vermittelt zu seinem Markt. Zuleitungen bleiben damit
+            // am selben Ort, erst die Fahrt zum zweiten Markt verbindet Lager.
+            val von=handelsbruecken[f.von]?.standort?.id ?: f.von
+            val nach=handelsbruecken[f.nach]?.standort?.id ?: f.nach
+            if (von==nach || von !in erreichbar && nach !in erreichbar) continue
+            val a=bau(von)
+            val b=bau(nach)
             if(b.ecke==null || a.besitzer!=start.besitzer || b.besitzer!=start.besitzer) continue
             // Die Kutsche kann zuletzt über Geländefelder ausweichen.
             if (a.imBau || b.imBau) {
@@ -88,7 +92,6 @@ internal fun Kapitelstand.netz(start: Bau, mitBaulagern: Boolean): Set<Int> {
                 if (a.imBau && a.id!=start.id && b.id !in erreichbar ||
                     b.imBau && b.id!=start.id && a.id !in erreichbar) continue
             }
-            if(f.mittel==KUTSCHE && standard==FIAT) continue
             if(f.mittel==BAHN && (!a.modern || !b.modern || !a.versorgt || !b.versorgt)) continue
             if(f.mittel!=KUTSCHE && (blockiert(a) || blockiert(b) || streckeGesperrt(f,a.besitzer))) continue
             erreichbar+=a.id
@@ -196,7 +199,7 @@ internal fun Buchung.fahrtBeenden(a: Auftrag, mittel: Fahrzeug) {
         "Diese Verbindung besteht nicht mehr."
     }
     if (ziel.besitzer!=s) return trenneHandelslinien { f,_ -> f==fahrt }
-    if (fahrt.nach in k.handelsbruecken) return trenneHandelsbruecken(setOf(fahrt.nach))
+    if (k.istZuleitung(fahrt)) return trenneHandelsbruecken(setOf(fahrt.nach))
     k = k.copy(fahrten=k.fahrten-fahrt,erinnerungen=k.erinnerungen.filterNot(::passt))
     fuhrpark(mittel,1)
 }
@@ -223,7 +226,6 @@ internal fun Buchung.verbinden(a: Auftrag) {
     require(standard!=FIAT || ort is Bau && ort.modern)
     if (ort is Truppe) {
         require(ort.id in k.handelsbruecken) { "Verbinde den Ritter zuerst mit einem Marktplatz oder einem angeschlossenen Ritter." }
-        require(ziel is Truppe || ziel.feld!=null || partnerziel!=null) { "Wähle einen Ritter oder Außenbetrieb." }
     }
     var weg=emptyList<KartenKante>()
     val ersatz: Fahrt?
@@ -242,9 +244,11 @@ internal fun Buchung.verbinden(a: Auftrag) {
             reich(reich.copy(offen=reich.offen-ziel.id))
         }
     } else {
-        if (ziel is Truppe) {
-            require(ziel.ecke!=e) { "Wähle einen Ritter auf einer anderen Ecke." }
-            require(partnerziel!=null || ziel.id !in k.handelsbruecken) { "Dieser Ritter hat bereits eine Zuleitung." }
+        if (ort is Truppe || ziel is Truppe) {
+            require(ziel.ecke!=e) { "Wähle ein Ziel auf einer anderen Ecke." }
+            require(partnerziel!=null || k.handelsstandort(ort)?.id!=k.handelsstandort(ziel)?.id) {
+                "Der Ritter ist bereits mit diesem Standort verbunden."
+            }
         }
         val beideHaefen=ort is Bau && ziel is Bau && ort.hafen && ziel.hafen
         val vorhanden = k.fahrten.filter { it.gegenstelle(ort.id)==ziel.id }

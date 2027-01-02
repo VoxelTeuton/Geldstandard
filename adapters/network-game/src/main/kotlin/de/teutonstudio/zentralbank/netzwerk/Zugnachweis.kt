@@ -4,6 +4,7 @@ import de.teutonstudio.zentralbank.adapter.json.ArbeitsspeicherSpielAblage
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielZustand
+import de.teutonstudio.zentralbank.fachlogik.kapitel.handelsbezug
 import de.teutonstudio.zentralbank.protokoll.*
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
@@ -20,6 +21,12 @@ import kotlinx.serialization.json.*
 @Serializable
 internal data class ZeitSignatur(val publicKey: String, val privat: String) {
     companion object {
+        fun gueltig(text: String, sig: String, publicKey: String) = Signature.getInstance("SHA256withECDSA").run {
+            initVerify(KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(publicKey.bytes())))
+            update(text.toByteArray())
+            verify(sig.bytes())
+        }
+
         fun neu(): ZeitSignatur {
             val paar = KeyPairGenerator.getInstance("EC").apply {
                 initialize(ECGenParameterSpec("secp256r1"))
@@ -45,11 +52,7 @@ internal data class Zugnachweis(
     fun text(id: String) = "GS2/$id/$rev/$slot/$turn/$prev/$hash/$snapshot/${blob.zeitHash()}"
 
     fun pruefen(id: String, publicKey: String) {
-        val ok = Signature.getInstance("SHA256withECDSA").run {
-            initVerify(KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(publicKey.bytes())))
-            update(text(id).toByteArray())
-            verify(sig.bytes())
-        }
+        val ok = ZeitSignatur.gueltig(text(id), sig, publicKey)
         check(ok) { "Die Unterschrift der Zugübergabe ist ungültig." }
     }
 }
@@ -104,8 +107,11 @@ internal fun ZeitZugang.nachweis(
     } else {
         require(vorher.revision + 1 == rev && vorher.spiel.amZug() == platz)
         val befehle = spiel.auftraege.filterKeys { it !in vorher.spiel.auftraege }.map { (id, beleg) ->
-            require(beleg.spieler == vorher.spiel.menschen[platz].id)
-            ZeitBefehl(id, requireNotNull(beleg.basis), beleg.aktion as SpielAktion.Kapitel)
+            val aktion = beleg.aktion as SpielAktion.Kapitel
+            require(beleg.spieler == aktion.spieler)
+            require(beleg.spieler == vorher.spiel.menschen[platz].id ||
+                (id.startsWith(HANDELSBELEG) && aktion.auftrag.handelsbezug != null))
+            ZeitBefehl(id, requireNotNull(beleg.basis), aktion)
         }.sortedBy { it.basis }
         require(befehle.isNotEmpty() && befehle.first().basis == vorher.spiel.revision)
         paket.befehle(befehle, rev, ziel)
@@ -117,20 +123,30 @@ internal fun ZeitZugang.nachweis(
 
 // Wie beim lokalen Spielen auch Eigentümer, aktive Phase, Belege und Botlauf prüfen.
 // Der Absender liefert ausschließlich Befehle, niemals die zu buchenden Ergebnisse.
-internal fun LokalerStand.anwenden(zug: Zugnachweis, befehle: List<ZeitBefehl>): GespeichertesSpiel = runBlocking {
+internal fun LokalerStand.anwenden(
+    zug: Zugnachweis, befehle: List<ZeitBefehl>, partie: String, teilnehmer: Map<Int, String>,
+): GespeichertesSpiel = runBlocking {
     require(zug.rev == revision + 1 && zug.prev == hash && zug.slot == spiel.amZug())
     require(befehle.isNotEmpty() && befehle.map { it.id }.distinct().size == befehle.size)
-    val spieler = spiel.menschen[zug.slot]
+    val menschen = spiel.menschen
     val ablage = ArbeitsspeicherSpielAblage()
     ablage.spielSpeichern(spiel)
     val dienst = SpielNetzwerkDienst(ablage)
-    val sitzung = dienst.beitreten(0, SpielBeitretenAnfrageDto(spielerName = spieler.name))
+    val tokens = mutableMapOf<Int, String>()
     var stand = spiel
     for (befehl in befehle) {
-        require(stand.amZug() == zug.slot && befehl.aktion.spieler == spieler.id)
+        require(stand.amZug() == zug.slot)
+        val platz = menschen.indexOfFirst { it.id == befehl.aktion.spieler }
+        require(platz >= 0)
+        if (platz != zug.slot) {
+            stand.pruefeHandelsbeleg(partie, revision, platz, requireNotNull(teilnehmer[platz]), befehl)
+        }
+        val token = tokens.getOrPut(platz) {
+            dienst.beitreten(0, SpielBeitretenAnfrageDto(spielerName = menschen[platz].name)).sessionToken
+        }
         require(befehl.id.isNotBlank() && befehl.id == befehl.id.trim() && befehl.id !in stand.auftraege)
         require(befehl.basis == stand.revision)
-        dienst.aktionAusfuehren(0, sitzung.sessionToken, AktionAusfuehrenAnfrageDto(
+        dienst.aktionAusfuehren(0, token, AktionAusfuehrenAnfrageDto(
             aktion = befehl.aktion.zuDto(), commandId = befehl.id, expectedRevision = befehl.basis))
         stand = requireNotNull(ablage.spielLaden(0))
     }

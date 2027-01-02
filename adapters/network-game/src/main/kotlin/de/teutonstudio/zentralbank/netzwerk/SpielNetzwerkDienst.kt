@@ -72,6 +72,7 @@ class SpielNetzwerkDienst(
     private val engine: SpielEngine = StandardSpielEngine(automatischenProzugBeginnen = false),
     ersteSpielId: Long = 1,
     private val abgleich: PartieAbgleich? = null,
+    private val nurKapitelkarte: Boolean = false,
 ) {
     private val json = Json { encodeDefaults = true }
     private data class Sitzung(
@@ -345,7 +346,8 @@ class SpielNetzwerkDienst(
             beobachtung = BeobachtungsAuswertung.fuerSpieler(zustand, spieler,
                 planSitzung.zustand.zugStatus?.takeIf { it.spieler == spieler }?.prozug,
                 mitZwischenpreisen = mitZwischenpreisen, mitBankdetails = mitBankdetails, mitMilitaer = mitMilitaer,
-                mitGeldfluessen = mitKapitalverlauf, mitLagerplan = mitLagerplan).copy(
+                mitGeldfluessen = mitKapitalverlauf, mitLagerplan = mitLagerplan,
+                mitKartenbeobachtung = !nurKapitelkarte || zustand.kapitel == null).copy(
                     rueckblick = if (mitRueckblick) planSitzung.rueckblickFuer(spieler) else null,
                     fremdeVertraege = planSitzung.vorschauZustand.fremdeVertraegeFuer(spieler),
                     handelsbelege = planSitzung.vorschauZustand.belegeFuer(spieler),

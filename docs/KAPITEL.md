@@ -432,6 +432,13 @@ zur Grube. Du kannst auch einen weiteren Ritter als Ziel wählen. Jeder
 Abschnitt braucht eine freie Kutsche. Die Erträge gehen ins Lagernetz des
 ursprünglichen Standorts.
 
+Du kannst mit einer zweiten Kutsche auch den angeschlossenen Ritter und
+einen weiteren eigenen Marktplatz verbinden. Wähle die beiden Enden in
+beliebiger Reihenfolge. Die erste Zuleitung bestimmt weiterhin, zu welchem
+Marktplatz der Ritter gehört. Auch zwei Ritter mit je eigener Zuleitung
+können die Lager ihrer Marktplätze verbinden. Beendest du diese Fahrt,
+bleiben die beiden Zuleitungen bestehen.
+
 Marschiert ein beteiligter Ritter oder wird er angegriffen, entfallen sein
 Ring und seine Fahrten, auch wenn er den Kampf gewinnt. Abgetrennte Ritter
 verlieren ebenfalls ihren Ring. Die betroffenen Kutschen sind sofort wieder

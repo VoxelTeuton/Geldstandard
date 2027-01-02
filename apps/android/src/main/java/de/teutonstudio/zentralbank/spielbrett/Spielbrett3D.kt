@@ -56,7 +56,7 @@ import de.teutonstudio.zentralbank.fachlogik.modell.SpielerId
 import de.teutonstudio.zentralbank.fachlogik.planung.GeplanteBewegung
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogDialog
 import de.teutonstudio.zentralbank.schnittstelle.ausgabe.KatalogZiel
-import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
+import de.teutonstudio.zentralbank.spielui.spielbrettAktiv
 import kotlin.math.max
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
@@ -962,7 +962,7 @@ private fun SpielbrettSzene.Zeichnen() {
             opaque = true,
             continuous = wasser != null || bewegteEffekte,
             moving = { bewegteEffekte || verkehr.hatVerkehr },
-            isRendering = spielebeneSichtbar() && vorschauBereit && vorschauAktiv?.value != false,
+            isRendering = { spielbrettAktiv() && vorschauBereit && vorschauAktiv?.value != false },
             modifier = Modifier
                 .matchParentSize()
                 .onSizeChanged { groesse -> ansichtsGroesse = groesse }

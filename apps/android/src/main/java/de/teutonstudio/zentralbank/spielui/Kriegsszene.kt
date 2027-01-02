@@ -229,6 +229,7 @@ internal fun Brandmeldung(z: SpielZustand, m: Kriegsmeldung, schliessen: ()->Uni
 @Composable
 private fun Konfliktdialog(z: SpielZustand, m: Kriegsmeldung, titel: String, text: String,
                            schliessen: ()->Unit, erklaeren: (()->Unit)?) {
+    BrettBeiEreignisPausieren()
     Dialog(schliessen,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.widthIn(max=760.dp).fillMaxWidth(.94f).heightIn(max=760.dp),
             shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {

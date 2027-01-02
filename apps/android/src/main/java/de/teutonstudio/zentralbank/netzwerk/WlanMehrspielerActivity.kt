@@ -101,6 +101,7 @@ internal fun WlanMehrspielerBildschirm(
     beiZurueck: () -> Unit,
     zeitversetzt: Boolean = false,
     zeitspielAktualisieren: (() -> Unit)? = null,
+    zeithandel: ZeitHandel? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -212,6 +213,7 @@ internal fun WlanMehrspielerBildschirm(
         WlanPartieHud(
             ui = spielUiZustand,
             zeitspielAktualisieren = zeitspielAktualisieren,
+            zeithandel = zeithandel,
             beiAktion = { interaktion ->
                 if (zustand.sitzung.spielerIds.size > 1 && interaktion.aktion.brauchtPasswort()) {
                     passwortFreigabeStarten(interaktion.aktion)

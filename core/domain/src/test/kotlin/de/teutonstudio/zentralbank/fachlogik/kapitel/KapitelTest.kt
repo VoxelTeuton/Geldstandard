@@ -86,7 +86,10 @@ class KapitelTest {
     @Test fun replay() {
         val start=erstelleSchnellspiel(42)
         val s=start.spieler.first().id
-        val sicht=BeobachtungsAuswertung.fuerSpieler(start,s).kapitelspiel!!
+        val voll=BeobachtungsAuswertung.fuerSpieler(start,s)
+        assertNotNull(voll.karte)
+        assertEquals(voll.copy(karte=null), BeobachtungsAuswertung.fuerSpieler(start,s,mitKartenbeobachtung=false))
+        val sicht=voll.kapitelspiel!!
         assertFalse(sicht.karte!!.vorkommen.any { it.art in setOf(VorkommensArt.KOHLE,VorkommensArt.EISENERZ) })
         val engine=StandardSpielEngine()
         var z=start

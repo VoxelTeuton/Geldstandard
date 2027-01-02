@@ -4,6 +4,9 @@ import de.teutonstudio.zentralbank.adapter.json.ArbeitsspeicherSpielAblage
 import de.teutonstudio.zentralbank.anwendung.GespeichertesSpiel
 import de.teutonstudio.zentralbank.anwendung.angezeigteRunde
 import de.teutonstudio.zentralbank.fachlogik.modell.SpielerSteuerung
+import de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion
+import de.teutonstudio.zentralbank.protokoll.AktionAusfuehrenAnfrageDto
+import de.teutonstudio.zentralbank.protokoll.zuDto
 import de.teutonstudio.zentralbank.protokoll.SpielBeitretenAnfrageDto
 import java.io.File
 import java.util.UUID
@@ -296,7 +299,8 @@ class ZeitPartie internal constructor(private val datei: File, private val netz:
             datei.sichern(neu)
             val vorschau = requireNotNull(neu.vorschau)
             return@synchronized ZeitBlick(this, neu, spiel, vorschau.namen,
-                vorschau.amZug, status.keys.keys.sorted(), status.push)
+                vorschau.amZug, status.keys.keys.sorted(), status.push,
+                if (vorschau.amZug < 0) null else Handelszugang(neu, status.keys) { abgleich.teilnehmer(neu) })
         }
         fun senden(op: String, daten: JsonObjectBuilder.() -> Unit = {}) =
             netz.senden(z.id,op,z.geraet,buildJsonObject {
@@ -346,6 +350,7 @@ class ZeitBlick internal constructor(
     private val partie: ZeitPartie, private val zugang: ZeitZugang,
     private val spiel: GespeichertesSpiel, val namen: List<String>,
     val amZug: Int, val angemeldet: List<Int>, val push: Boolean,
+    private val handel: Handelszugang? = null,
 ) {
     val id get() = zugang.id
     val revision get() = zugang.revision
@@ -354,7 +359,7 @@ class ZeitBlick internal constructor(
     val name get() = namen[platz]
     val runde = requireNotNull(zugang.vorschau).runde
     fun einladung(nr: Int) = zugang.einladung(nr)
-    fun spielen(beiUebergabe: () -> Unit = {}) = ZeitSitzung(spiel,platz,amZug,zugang.revision) { neu,vorschau ->
+    fun spielen(beiUebergabe: () -> Unit = {}) = ZeitSitzung(spiel,platz,amZug,zugang.revision,handel) { neu,vorschau ->
         partie.sichern(zugang.revision,neu,vorschau)
         if (vorschau != null && vorschau.amZug != platz) beiUebergabe()
     }
@@ -364,16 +369,45 @@ class ZeitBlick internal constructor(
 class ZeitSitzung internal constructor(
     spiel: GespeichertesSpiel, private val platz: Int, private val zug: Int,
     private val basis: Long = 0,
+    private val handelszugang: Handelszugang? = null,
     private val sichern: (GespeichertesSpiel,ZeitVorschau?) -> Unit,
 ) {
     private val ablage = ArbeitsspeicherSpielAblage()
-    private val router = SpielNetzwerkRouter(SpielNetzwerkDienst(ablage),0,false)
+    // Der lokale Client zeichnet Kapitel aus der gefilterten Kapitelsicht.
+    // Die zweite Karte braucht er nur in klassischen Partien.
+    private val router = SpielNetzwerkRouter(SpielNetzwerkDienst(ablage, nurKapitelkarte = true),0,false)
     private val fertig = MutableStateFlow(false)
     val uebergabe = fertig.asStateFlow()
     val nurLesen get() = platz != zug || fertig.value
     private val name = spiel.menschen[platz].name
 
     init { runBlocking { ablage.spielSpeichern(spiel) } }
+
+    val handel = handelszugang?.let { ZeitHandel(it, spiel, zug, ::handelsantwort) }
+
+    @Synchronized
+    private fun handelsantwort(von: Int, key: String, id: String, aktion: SpielAktion.Kapitel) {
+        check(!nurLesen)
+        runBlocking {
+            val alt = requireNotNull(ablage.spielLaden(0))
+            val befehl = ZeitBefehl(id, alt.revision, aktion)
+            alt.pruefeHandelsbeleg(requireNotNull(handelszugang).z.id, basis, von, key, befehl)
+            require(id !in alt.auftraege)
+            // Getrennte Sitzung für die Gegenpartei. Erst nach erfolgreichem
+            // Speichern wird die Buchung auch im laufenden Spiel sichtbar.
+            val probe = ArbeitsspeicherSpielAblage()
+            probe.spielSpeichern(alt)
+            val dienst = SpielNetzwerkDienst(probe, nurKapitelkarte = true)
+            val token = dienst.beitreten(0, SpielBeitretenAnfrageDto(spielerName = alt.menschen[von].name))
+            dienst.aktionAusfuehren(0, token.sessionToken, AktionAusfuehrenAnfrageDto(
+                aktion = aktion.zuDto(), commandId = id, expectedRevision = alt.revision))
+            val neu = requireNotNull(probe.spielLaden(0))
+            check(neu.amZug() == platz)
+            sichern(neu, neu.vorschau(basis))
+            ablage.spielSpeichern(neu)
+            handel?.aktualisieren(neu)
+        }
+    }
 
     @Synchronized
     fun bearbeiten(anfrage: NetzwerkAnfrage): NetzwerkAntwort {
@@ -396,6 +430,7 @@ class ZeitSitzung internal constructor(
             val vorschau = if (ziel == "actions") neu.vorschau(basis) else null
             sichern(neu,vorschau)
             if (vorschau != null && vorschau.amZug != platz) fertig.value = true
+            else if (vorschau != null) handel?.aktualisieren(neu)
             return antwort
         } catch (e: Exception) {
             runBlocking { ablage.spielSpeichern(vorher) }

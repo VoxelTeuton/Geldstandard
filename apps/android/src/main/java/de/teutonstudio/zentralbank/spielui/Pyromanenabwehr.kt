@@ -34,6 +34,7 @@ internal fun Pyromanenabwehr(z: SpielZustand, pyro: Truppe, ritter: Int?, schlie
         if (a?.bestaetigt==true) z.kriegserklaerung(ich,pyro.besitzer)
         else Kriegsmeldung(ich,pyro.besitzer,Kriegsanlass.ERKLAERUNG)
     }
+    BrettBeiEreignisPausieren()
     Dialog(schliessen,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.widthIn(max=760.dp).fillMaxWidth(.94f).heightIn(max=760.dp),
             shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {

@@ -186,6 +186,13 @@ class KapitelStartmenueTest {
         assertEquals(Auftrag(Vorgang.VERBINDEN,1,2,fahrzeug=Fahrzeug.KUTSCHE,fahrzeugNr=2),zuleitung)
         tue(zuleitung)
         assertTrue(z.kapitel!!.hatKutschenring(ritter))
+        val zweiter=markt.copy(id=4,ecke=KartenEcke(20,0))
+        val beide=z.copy(kapitel=z.kapitel!!.copy(bauten=k.bauten+zweiter,nummer=5))
+        val anschluss=beide.kapitel!!.fahrtauftrag(Fahrtwahl(Fahrzeug.KUTSCHE,1),zweiter,ritter)
+        val netz=KapitelRegeln.schritt(beide,beide.auftrag(anschluss)).zustand
+        assertEquals(setOf(1,4),netz.kapitel!!.netz(markt))
+        assertFalse(netz.kapitel!!.ringfahrzeuge(zweiter).single { it.ziel==ritter }.zuleitung)
+        assertEquals(2,netz.kapitelbrett().kantenObjekte.count { it.istKapitelFahrt })
         val ring=z.kapitelbrett().wirtschaftsringe.single { it.standort==ritter.ecke }
         assertEquals(1,ring.faktor)
         assertEquals(angrenzendeFelder(ritter.ecke).toSet(),ring.felder.toSet())

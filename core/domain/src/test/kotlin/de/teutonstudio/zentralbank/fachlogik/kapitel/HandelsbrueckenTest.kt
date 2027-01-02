@@ -37,6 +37,53 @@ class HandelsbrueckenTest {
     private fun SpielZustand.fahrt(von: Int,nach: Int,nr: Int) =
         tue(Auftrag(VERBINDEN,von,nach,fahrzeug=KUTSCHE,fahrzeugNr=nr))
 
+    @Test fun zweiterMarktVerbindetBeideLagerInBeidenBuchungsrichtungen() {
+        val zweiter=markt.copy(id=9,ecke=KartenEcke(24,0))
+        val k=start.kapitel!!
+        val z=start.copy(kapitel=k.copy(bauten=k.bauten+zweiter,truppen=listOf(ritter)))
+        assertThrows(IllegalArgumentException::class.java) { z.fahrt(1,9,1) }
+        val erste=z.fahrt(1,2,1)
+        for (verbunden in listOf(erste.fahrt(2,9,2),erste.fahrt(9,2,2))) {
+            val stand=verbunden.kapitel!!
+            assertEquals(setOf(1,9),stand.netz(markt))
+            assertEquals(setOf(1,9),stand.netz(zweiter))
+            assertEquals(markt,stand.zugang(acker))
+            assertTrue(stand.istZuleitung(stand.fahrten.first()))
+            assertFalse(stand.istZuleitung(stand.fahrten.last()))
+            assertThrows(IllegalArgumentException::class.java) { verbunden.fahrt(9,2,3) }
+            val getrennt=verbunden.tue(Auftrag(KUTSCHENFAHRT_BEENDEN,9,2)).kapitel!!
+            assertEquals(erste.kapitel!!.fahrten,getrennt.fahrten)
+            assertEquals(setOf(1),getrennt.netz(markt))
+            assertEquals(2,getrennt.reiche.getValue(a).frei[KUTSCHE])
+            val marsch=verbunden.tue(Auftrag(MARSCH,2,ecke=KartenEcke(10,0))).kapitel!!
+            assertTrue(marsch.fahrten.isEmpty())
+            assertEquals(3,marsch.reiche.getValue(a).frei[KUTSCHE])
+        }
+    }
+
+    @Test fun ritterketteUndZweiGetrennteZuleitungenKoennenMaerkteVerbinden() {
+        val zweiter=markt.copy(id=9,ecke=KartenEcke(36,0))
+        val k=start.kapitel!!
+        val z=start.copy(kapitel=k.copy(bauten=k.bauten+zweiter)).fahrt(1,2,1)
+        val kette=z.fahrt(2,3,2)
+        assertThrows(IllegalArgumentException::class.java) { kette.fahrt(3,1,3) }
+        val lang=kette.fahrt(9,3,3).kapitel!!
+        assertEquals(markt,lang.handelsbruecken.getValue(3).standort)
+        assertEquals(setOf(1,9),lang.netz(markt))
+        val getrennt=z.fahrt(9,3,2)
+        val verbunden=getrennt.fahrt(2,3,3)
+        val stand=verbunden.kapitel!!
+        assertEquals(setOf(1,9),stand.netz(zweiter))
+        assertEquals(zweiter,stand.handelsbruecken.getValue(3).standort)
+        val geladen=Json.decodeFromString(Kapitelstand.serializer(),Json.encodeToString(Kapitelstand.serializer(),stand))
+        assertEquals(stand.handelsbruecken,geladen.handelsbruecken)
+        assertEquals(getrennt.kapitel!!.fahrten,verbunden.tue(Auftrag(KUTSCHENFAHRT_BEENDEN,2,3)).kapitel!!.fahrten)
+        val abbau=verbunden.tue(Auftrag(KUTSCHENFAHRT_BEENDEN,1,2)).kapitel!!
+        assertEquals(setOf(3),abbau.handelsbruecken.keys)
+        assertEquals(setOf(9),abbau.netz(zweiter))
+        assertEquals(2,abbau.reiche.getValue(a).frei[KUTSCHE])
+    }
+
     @Test fun ringUndZweiteKutscheLiefernZumMarkt() {
         assertNull(start.kapitel!!.zugang(acker))
         assertThrows(IllegalArgumentException::class.java) { start.fahrt(1,4,1) }

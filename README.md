@@ -78,6 +78,10 @@ Unter **Zeitversetztes Netzwerkspiel** gründest du eine Partie oder trittst
 per Einladung bei. Unter **Aktive Partien** neben **Spielstände** öffnest
 du deine zeitversetzten Partien wieder. Dort siehst du die Runde und wer
 am Zug ist. Deine Züge stehen farbig hervorgehoben ganz oben.
+Wenn beide Spieler das Brett einer GS2-Partie online geöffnet haben, können
+sie persönliche Handelsangebote sofort beantworten. Die Ware steht nach
+der Bestätigung noch im laufenden Zug zur Verfügung. Dafür müssen alle
+Mitspieler auf Version 3.7.0 oder neuer aktualisieren.
 Die App übergibt den Stand beim Zugwechsel und kann den
 nächsten Spieler per Push benachrichtigen. Dafür braucht die App eine
 konfigurierte Worker-Adresse. [Einrichtung, Spielablauf und Grenzen](docs/ZEITSPIEL.md)

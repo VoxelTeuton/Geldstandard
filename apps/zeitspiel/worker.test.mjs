@@ -2,7 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { database } from "./test-sqlite.mjs";
 import { createHash, randomBytes, randomUUID, sign, generateKeyPairSync } from "node:crypto";
-import worker from "./worker.mjs";
+import worker, { ZeitVerteiler } from "./worker.mjs";
+
+test("Direkthandel erreicht nur das Ziel und verwendet den authentifizierten Absender",()=>{
+  const empfang=[[],[],[]];
+  const sockets=empfang.map(liste=>({send:text=>liste.push(text)}));
+  const relay=new ZeitVerteiler({
+    getTags:ws=>[String(sockets.indexOf(ws))],
+    getWebSockets:slot=>sockets.slice(Number(slot),Number(slot)+1)
+  });
+  const blob=key();
+  for (const text of ["H1:0:"+blob,"H1:3:"+blob,"H1:1:0:"+blob,"H1:1:kurz","H1:1:"+"a".repeat(65537),new ArrayBuffer(8)]) {
+    relay.webSocketMessage(sockets[0],text);
+  }
+  assert.deepEqual(empfang,[[],[],[]]);
+  relay.webSocketMessage(sockets[0],"H1:2:"+blob);
+  assert.deepEqual(empfang,[[],[],["H1:0:"+blob]]);
+  relay.webSocketMessage(sockets[2],"H1:0:"+blob);
+  assert.deepEqual(empfang,[["H1:2:"+blob],[],["H1:0:"+blob]]);
+});
 
 const key=()=>randomBytes(32).toString("base64url");
 const digest=s=>createHash("sha256").update(s).digest("base64url");

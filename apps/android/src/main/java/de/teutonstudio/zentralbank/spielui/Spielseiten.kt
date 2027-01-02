@@ -37,6 +37,7 @@ internal fun rememberSpielseiten(
 /** Dialoge liegen in eigenen Fenstern. Nur das vorderste Fenster bietet die Spielleisten an. */
 internal class Spielebene {
     var kinder by mutableIntStateOf(0)
+    var ereignisse by mutableIntStateOf(0)
 }
 
 internal class Spielleisten(
@@ -55,6 +56,20 @@ internal val LocalVonUnten = compositionLocalOf { false }
  * seitlichen Zugplan oder einer kleinen Rückfrage bleibt das Brett sichtbar. */
 @Composable
 internal fun spielebeneSichtbar() = (LocalSpielleisten.current?.ebene?.kinder ?: 0) == 0
+
+/** Ereignisdialoge haben ein eigenes Fenster. Das Brett behält sein letztes Bild,
+ * während die 3D-Szene des Dialogs weiterläuft. */
+@Composable
+internal fun spielbrettAktiv() = spielebeneSichtbar() && (LocalSpielleisten.current?.ebene?.ereignisse ?: 0) == 0
+
+@Composable
+internal fun BrettBeiEreignisPausieren() {
+    val ebene = LocalSpielleisten.current?.ebene ?: return
+    DisposableEffect(ebene) {
+        ebene.ereignisse++
+        onDispose { ebene.ereignisse-- }
+    }
+}
 
 @Composable
 internal fun Spielseiten.Zusatzinhalt(

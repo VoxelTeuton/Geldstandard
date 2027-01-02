@@ -32,11 +32,13 @@ object BeobachtungsAuswertung {
         mitMilitaer: Boolean = false,
         mitGeldfluessen: Boolean = false,
         mitLagerplan: Boolean = false,
+        mitKartenbeobachtung: Boolean = true,
     ): SpielBeobachtung {
         require(zustand.spieler.any { it.id == spieler }) { "Unbekannter Spieler: ${spieler.wert}." }
         if (zustand.kapitel != null) {
             val sicht = zustand.kapitelsicht(spieler)
-            return fuerSpieler(sicht.copy(kapitel = null), spieler).copy(kapitelspiel = sicht, regelVersion = zustand.regelVersion)
+            return fuerSpieler(sicht.copy(kapitel = null), spieler, mitKartenbeobachtung = mitKartenbeobachtung)
+                .copy(kapitelspiel = sicht, regelVersion = zustand.regelVersion)
         }
         val karte = zustand.karte
         val netzKarte = zustand.karteMitHandelswegen()
@@ -117,7 +119,9 @@ object BeobachtungsAuswertung {
                     InflationswertBeobachtung(werte.runde, inflation)
                 }
             },
-            karte = karte?.let { kartenBeobachtung(zustand, it, requireNotNull(erreichbarkeit), spieler, wirtschaft, handelslinien) },
+            karte = if (mitKartenbeobachtung && karte != null) {
+                kartenBeobachtung(zustand, karte, requireNotNull(erreichbarkeit), spieler, wirtschaft, handelslinien)
+            } else null,
             angebote = alleAngebote(zustand, spieler),
             kriege = zustand.konflikte.sortedBy { it.id.wert },
             friedensvertraege = zustand.friedensvertraege.sortedBy { it.id.wert },

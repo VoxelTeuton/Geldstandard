@@ -52,13 +52,44 @@ class KugelLandschaftTest {
             Truppe(1,a,Fahrzeug.RITTER,kante.anfang), Truppe(2,b,Fahrzeug.RITTER,kante.ende)))
         val z = SpielZustand(spieler=listOf(Spieler(a,"Anna",farbe=SpielerFarbe.BLAU),
             Spieler(b,"Bert",farbe=SpielerFarbe.ORANGE)), kapitel=k)
-        val front = boden.kugelfront(modell, MilitaerLage.kapitel(z))
+        val front = boden.kugelfront(modell, MilitaerLage.kapitel(z)).linien
         assertEquals(setOf(z.kapitelfarbe(a), z.kapitelfarbe(b)), front.map { it.farbe }.toSet())
         assertTrue(front.pfadnetz().hatFront)
         val auge = Kugelnetz.punkt(kante.anfang) * (netz.radius * 2.0)
         assertTrue(front.all { it.sichtbar(auge) && !it.sichtbar(auge * -1.0) })
         val frieden = z.copy(kapitel=k.copy(kriege=emptyList()))
-        assertTrue(boden.kugelfront(modell, MilitaerLage.kapitel(frieden)).isEmpty())
+        assertEquals(Kugelfront(), boden.kugelfront(modell, MilitaerLage.kapitel(frieden)))
+    }
+
+    @Test fun frontboegenUndSchraffurTeilenDenRandAuchUeberIkosaederkanten() {
+        val a = SpielerId("A")
+        val b = SpielerId("B")
+        val ort = netz.feld(0).ecken().first()
+        val felder = KartenHexagon(ort, 8).felder()
+        val andere = KartenHexagon(ort, 4).felder().flatMap { it.ecken() }.maxBy { (Kugelnetz.punkt(it)-Kugelnetz.punkt(ort)).laenge() }
+        val modell = Spielbrett3DModell(hex, felder.map { land(it, GelaendeTyp.EBENE) })
+        val boden = Kugelboden(netz, modell.auflagen)
+        val k = Kapitelstand(kriege=listOf(Krieg(a,b)), truppen=listOf(
+            Truppe(1,a,Fahrzeug.RITTER,ort), Truppe(2,b,Fahrzeug.RITTER,andere)))
+        val lage = MilitaerLage.kapitel(SpielZustand(spieler=listOf(Spieler(a,"Anna"), Spieler(b,"Bert")), kapitel=k))
+        val verlauf = frontverlaeufe(modell,lage.kriege,0,null,k,boden.land.keys).single()
+        val front = boden.kugelfront(modell,lage)
+        assertTrue(front.schraffur.isNotEmpty())
+        assertEquals(verlauf.niemandsland.size,front.schraffur.size)
+        assertTrue(front.linien.size > verlauf.grenzen.size)
+        val auge = Kugelnetz.punkt(ort) * (netz.radius*2.0)
+        val rand = front.schraffur.flatMap { it.rand }.toSet()
+        assertTrue(front.linien.count { it.a in rand && it.b in rand } > verlauf.grenzen.size)
+        assertTrue(front.schraffur.all { it.sichtbar(auge) && !it.sichtbar(auge * -1.0) })
+        val kanten = front.schraffur.flatMap { (_,punkte) ->
+            (punkte + punkte.first()).zipWithNext { a,b -> setOf(a,b) }
+        }.groupingBy { it }.eachCount()
+        val linien = front.linien.map { setOf(it.a,it.b) }.toSet()
+        val luecken = kanten.filter { (kante,n) -> n==1 && kante !in linien }
+        assertTrue(luecken.isEmpty())
+        for (p in rand) assertEquals(netz.radius.toDouble(), p.laenge(), 1e-6)
+        assertEquals(front.linien.pfadnetz().anzahl + front.schraffur.sumOf { it.rand.size },
+            front.linien.pfadnetz(front.schraffur).anzahl)
     }
 
     @Test fun truppenringErgaenztDenGemeinsamenFrachtwegAufDemGlobus() {

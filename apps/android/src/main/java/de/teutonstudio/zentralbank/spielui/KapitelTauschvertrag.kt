@@ -7,6 +7,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import de.teutonstudio.zentralbank.netzwerk.ZeitHandel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -14,6 +20,44 @@ import de.teutonstudio.zentralbank.fachlogik.kapitel.*
 import de.teutonstudio.zentralbank.fachlogik.kapitel.Vorgang.*
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.schnittstelle.theme.*
+
+/** Auf dem Wartebrett bleiben Karte und Zugplan beim letzten bestätigten Stand.
+ * Nur die persönlichen Handelsnachrichten werden live aktualisiert. */
+@Composable
+internal fun ZeitHandel.ansicht(z: SpielZustand, ich: SpielerId): SpielZustand {
+    val stand by sicht.collectAsState()
+    return remember(z, stand, ich) {
+        val k = requireNotNull(z.kapitel)
+        val uebrige = k.angebote.filterNot { z.darfTauschAntworten(ich, it) }
+        z.copy(kapitel = k.copy(angebote = uebrige + stand.angebote, handelsantworten = stand.antworten))
+    }
+}
+
+@Composable
+internal fun ZeitHandel.antwortfunktion(): (Auftrag) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sendet by remember(this) { mutableStateOf(false) }
+    if (sendet) {
+        BrettBeiEreignisPausieren()
+        AlertDialog(onDismissRequest = {}, title = { Text("Handelsantwort wird bestätigt …") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) }, confirmButton = {})
+    }
+    return { a ->
+        if (!sendet) {
+            sendet = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { antworten(a) }
+                sendet = false
+                if (!ok) {
+                    Toast.makeText(context, "Antwort nicht bestätigt. Bitte unter Handelsangebote prüfen.", Toast.LENGTH_LONG).show()
+                } else if (a.vorgang == ANGEBOT) {
+                    Toast.makeText(context, "Gegenangebot übermittelt.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
 
 /** Ein signiertes Angebot öffnet sich auch auf dem gerade wartenden Gerät. */
 @Composable
@@ -27,6 +71,7 @@ internal fun Handelsdialog(z: SpielZustand, ich: SpielerId, geraet: List<String>
         val partner = if (antwort.von==ich) antwort.an else antwort.von
         val name = z.spieler.first { it.id==partner }.name
         val ok = { quittiert=quittiert+antwort.angebot }
+        BrettBeiEreignisPausieren()
         AlertDialog(onDismissRequest=ok,title={ Text("Handel mit $name") },
             text={ Text(if (antwort.angenommen) "Unterschrieben und abgerechnet." else "Handel abgelehnt.") },
             confirmButton={ TextButton(ok) { Text("OK") } })
@@ -46,6 +91,7 @@ internal fun Handelsdialog(z: SpielZustand, ich: SpielerId, geraet: List<String>
         Tauschvertrag(z,ich,blatt,z.aktiverSpieler==ich && g.von.wert in geraet,{ vertrag=null },buchen=::beantworten)
         return
     }
+    BrettBeiEreignisPausieren()
     AlertDialog(onDismissRequest={ gesehen=gesehen+g.id },
         title={ Text(if (g.angebot.antwortAuf==null) "Handelsangebot von $name" else "Gegenangebot von $name") },
         text={ Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {

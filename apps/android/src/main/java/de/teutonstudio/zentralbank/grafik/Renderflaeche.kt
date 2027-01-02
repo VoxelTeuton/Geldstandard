@@ -15,7 +15,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CompletableFuture
 import kotlin.math.*
 
 /** Only this thread touches the EGL window or native renderer. */
@@ -111,6 +111,13 @@ internal class DragClock {
     }
 }
 
+/** A replacement surface may arrive while the previous EGL thread is still closing.
+ * Only the worker of this attachment reads or writes its window. */
+private class RenderTarget(val surface: Surface, val texture: Boolean) {
+    var window: Window? = null
+    val closed = CompletableFuture<Unit>()
+}
+
 /** A single packet is in flight. Static scenes do not post another callback.
  * A slow GPU can drop a frame but cannot grow the queue. */
 private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreographer.FrameCallback {
@@ -119,8 +126,7 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     private val ui = Handler.createAsync(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
-    private var window: Window? = null
-    private var surface: Surface? = null
+    private var target: RenderTarget? = null
     private var retry = true
     private var generation = 0
     private var packet = Packet()
@@ -150,16 +156,18 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     var active = false
     var resumed = false
 
-    fun attach(surface: Surface, view: View, width: Int, height: Int) {
+    fun attach(surface: Surface, view: View, width: Int, height: Int): RenderTarget {
         detach()
         val worker = HandlerThread("Brett3D").apply { start() }
         thread = worker
         handler = Handler(worker.looper)
-        this.surface = surface
+        val attached = RenderTarget(surface, view is TextureView)
+        target = attached
         retry = true
         engine.restore()
         initial = 2
         resize(view,width,height)
+        return attached
     }
     fun resize(view: View, width: Int, height: Int) {
         display = view.display
@@ -191,7 +199,8 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
     fun updateHz() {
         displayHz = display?.refreshRate?.takeIf { it in 20f..360f } ?: 60f
     }
-    fun detach() {
+    fun detach(attachment: RenderTarget? = target) {
+        if (attachment !== target) return
         stopScheduling()
         dragUntil = 0L
         restoreBuffer()
@@ -199,16 +208,17 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         generation++
         val h = handler ?: return
         handler = null
-        surface = null
+        val old = checkNotNull(target)
+        target = null
         display = null
-        val done = CountDownLatch(1)
         h.post {
-            try { window?.close(); window = null } finally { done.countDown() }
+            try { old.window?.close() } finally { old.closed.complete(Unit) }
         }
         thread?.quitSafely()
         thread = null
-        // SurfaceHolder requires that no drawing can occur after surfaceDestroyed.
-        done.await()
+        // SurfaceHolder owns its surface and requires drawing to stop before return.
+        // TextureView transfers ownership to the listener instead.
+        if (!old.texture) old.closed.join()
         running = false
         packet = Packet()
     }
@@ -338,11 +348,11 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
         val delta=Position(camera.position.x-camera.target.x, camera.position.y-camera.target.y, camera.position.z-camera.target.z)
         a[47]=sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z)
         val version = generation
-        val target = checkNotNull(surface)
+        val target = checkNotNull(this.target)
         worker.post {
             val ok = try {
-                if (target.isValid) {
-                    val w = window ?: Window(target).also { window = it }
+                if (target.surface.isValid) {
+                    val w = target.window ?: Window(target.surface).also { target.window = it }
                     frame.render()
                     w.swap()
                 } else false
@@ -351,8 +361,8 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
                 false
             }
             if (!ok) {
-                window?.close()
-                window = null
+                target.window?.close()
+                target.window = null
             }
             ui.post complete@{
                 if (version != generation) return@complete
@@ -371,7 +381,7 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
                     // avoid spinning on a lost window or a persistent GL failure.
                     packet = Packet()
                     engine.restore()
-                    if (retry && target.isValid) {
+                    if (retry && target.surface.isValid) {
                         retry = false
                         wake()
                     }
@@ -385,7 +395,7 @@ private class FrameLoop(val engine: Engine, val camera: CameraNode) : Choreograp
 @Composable
 internal fun RustScene(
     modifier: Modifier, engine: Engine, modelLoader: ModelLoader,
-    cameraNode: CameraNode, isRendering: Boolean, texture: Boolean,
+    cameraNode: CameraNode, isRendering: @Composable () -> Boolean, texture: Boolean,
     opaque: Boolean = false, continuous: Boolean = false, moving: () -> Boolean = { false },
     dragRate: DragRate = DragRate.DEFAULT, onTouchEvent: ((MotionEvent) -> Boolean)? = null, onFrame: (Long) -> Unit = {},
     content: @Composable SceneScope.() -> Unit,
@@ -429,8 +439,10 @@ internal fun RustScene(
             loop.detach()
         }
     }
+    // Read visibility here. A dialog can pause the loop without recomposing the board.
+    val active = isRendering()
     SideEffect {
-        loop.active = isRendering
+        loop.active = active
         loop.continuous = continuous
         loop.dragRate = dragRate
         loop.tick = onFrame
@@ -443,22 +455,27 @@ internal fun RustScene(
             val view = if (texture) TextureView(ctx).apply {
                 isOpaque = opaque
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    private var window: Surface? = null
+                    private var attached: RenderTarget? = null
                     override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
-                        window = Surface(t).also { loop.attach(it,this@apply,w,h) }
+                        attached = loop.attach(Surface(t),this@apply,w,h)
                     }
                     override fun onSurfaceTextureSizeChanged(t: SurfaceTexture,w: Int,h: Int) = loop.resize(this@apply,w,h)
                     override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean {
-                        loop.detach()
-                        window?.release()
-                        window = null
-                        return true
+                        val old = attached ?: return true
+                        attached = null
+                        loop.detach(old)
+                        // onDispose may already have queued or completed the shutdown.
+                        old.closed.thenRun {
+                            old.surface.release()
+                            t.release()
+                        }
+                        return false
                     }
                     override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
                 }
             } else SurfaceView(ctx).apply {
                 holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(h: SurfaceHolder) = loop.attach(h.surface,this@apply,width,height)
+                    override fun surfaceCreated(h: SurfaceHolder) { loop.attach(h.surface,this@apply,width,height) }
                     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, height: Int) = loop.resize(this@apply,w,height)
                     override fun surfaceDestroyed(h: SurfaceHolder) = loop.detach()
                 })

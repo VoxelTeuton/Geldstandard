@@ -73,7 +73,7 @@ class SpielbrettModelleRenderTest {
                         } }
                         LaunchedEffect(modelle) { modelle.laden(context, SpielbrettModellAsset.entries.toSet()) }
                         val geladen = SpielbrettModellAsset.entries.all { modelle.verfuegbar(it) }
-                        RustScene(androidx.compose.ui.Modifier.fillMaxSize(), engine, loader, kamera, true, true,
+                        RustScene(androidx.compose.ui.Modifier.fillMaxSize(), engine, loader, kamera, { true }, true,
                             onFrame = { if (geladen) fertig.set(nummer) }) {
                             SpielbrettModellAsset.entries.forEachIndexed { index, asset ->
                                 key(asset) {

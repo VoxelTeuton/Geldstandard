@@ -172,10 +172,12 @@ internal fun ModellSzene(
     val bereit = schrittweise || assets.all(modelle::verarbeitet)
     Box(modifier) {
         val anlauf = if (vorschau != null) remember(engine) { mutableIntStateOf(2) } else null
-        if (bereit) RustScene(
+        // Im Dialog kann Android die Textur schon während des Modellladens anlegen.
+        // Die erste Zeichnung wartet wie bisher auf die vollständige Auswahl.
+        if (bereit || vorschau == null) RustScene(
             modifier = Modifier.fillMaxSize(),
             texture = true,
-            isRendering = spielebeneSichtbar() && vorschau?.aktiv?.value != false,
+            isRendering = { bereit && spielebeneSichtbar() && vorschau?.aktiv?.value != false },
             onFrame = {
                 if (anlauf != null && anlauf.intValue > 0 && assets.all(modelle::verarbeitet)) anlauf.intValue--
             },
@@ -184,7 +186,7 @@ internal fun ModellSzene(
             modelLoader = modelLoader,
             cameraNode = kamera,
         ) {
-            darstellung(modelle)
+            if (bereit) darstellung(modelle)
         }
         vordergrund(modelle, bereit && (anlauf == null || anlauf.intValue == 0))
     }

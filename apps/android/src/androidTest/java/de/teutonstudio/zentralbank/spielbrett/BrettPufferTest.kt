@@ -38,7 +38,7 @@ class BrettPufferTest {
                 a.setContent {
                     val engine = remember { Engine() }
                     val loader = remember { ModelLoader(a) }
-                    RustScene(Modifier.fillMaxSize(), engine, loader, kamera, true, false,
+                    RustScene(Modifier.fillMaxSize(), engine, loader, kamera, { true }, false,
                         dragRate = DragRate.BOARD, onTouchEvent = { true }, onFrame = { bereit.countDown() }) {
                         CubeNode(Size(2f), MaterialInstance(Shader.LIT, Color.Red))
                     }

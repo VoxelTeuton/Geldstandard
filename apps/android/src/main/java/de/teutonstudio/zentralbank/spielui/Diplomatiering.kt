@@ -138,6 +138,7 @@ internal fun Vertragsdialog(z: SpielZustand, v: Vertragsangebot, senden: (Auftra
             "$angebot Euer Krieg und eure gegenseitigen Belagerungen enden bei Annahme."
         }
     }
+    BrettBeiEreignisPausieren()
     AlertDialog(onDismissRequest={},title={ Text("Angebot von $name") },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(frage)

@@ -51,7 +51,9 @@ class ZeitspielAndroidTest {
                 listOf(SpielerAnmeldungDto(blick.name,"")),zeitspiel=lokal))
             assertNull(lauf.zustand.value.fehler)
             assertFalse(lauf.zustand.value.gemeinsam)
-            assertNotNull(lauf.zustand.value.beobachtung)
+            val aktiv = requireNotNull(lauf.zustand.value.beobachtung).beobachtung
+            assertNull(aktiv.karte)
+            assertNotNull(aktiv.kapitelspiel?.karte)
             val platz = start.startvorschlag()!!
             val schritte = listOf(Auftrag(Vorgang.BAU,bau=BauteilTyp.BAHNHOF,ecke=platz.ecke)) +
                 platz.felder.map { (typ,feld) -> Auftrag(Vorgang.BAU,bau=typ,feld=feld) } + Auftrag(Vorgang.ENDE)
@@ -78,6 +80,7 @@ class ZeitspielAndroidTest {
             assertEquals(blick.name, sicht.betrachtenderSpieler.wert)
             assertEquals(uebergeben.namen[1], sicht.kapitelspiel!!.aktiverSpieler!!.wert)
             assertNotNull(sicht.kapitelspiel!!.karte)
+            assertNull(sicht.karte)
             assertTrue(sichtbar.erlaubteAktionen!!.aktionen.isEmpty())
             assertFalse(lauf.aktionAusfuehren(start.auftrag(Auftrag(Vorgang.ENDE)).zuDto()))
             lauf.arbeitsbereichSpeichern(1, JsonNull)

@@ -242,7 +242,7 @@ private fun ZeitMenue(
                 }
             }
         } else if (status.sitzung != null && status.verbundenMit?.host == "zeit:$kennung") {
-            if (wartet) {
+            if (session.handel != null || wartet) {
                 val lifecycle = LocalLifecycleOwner.current.lifecycle
                 LaunchedEffect(session,lifecycle) {
                     // Beim Öffnen wurde der Stand gerade abgerufen. Danach reichen Rückkehr und Push.
@@ -250,8 +250,11 @@ private fun ZeitMenue(
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         launch(Dispatchers.IO) {
                             val empfang = archiv.partie(kennung).direktEmpfang() ?: return@launch
-                            ZeitDirekt.zuhoeren(empfang) { zeitspielHinweise.tryEmit(kennung) }
+                            ZeitDirekt.zuhoeren(empfang, handel = session.handel, beiBuchung = {
+                                launch { if (lauf.zustand.value.verbundenMit?.host == "zeit:$kennung") lauf.aktualisieren() }
+                            }) { if (wartet) zeitspielHinweise.tryEmit(kennung) }
                         }
+                        if (!wartet) return@repeatOnLifecycle
                         if (!neuGeoeffnet) wartezugAktualisieren(session)
                         neuGeoeffnet = false
                         zeitspielHinweise.collect { if (it == kennung) wartezugAktualisieren(session) }
@@ -263,6 +266,7 @@ private fun ZeitMenue(
                     brettSchliessen()
                     if (!wartet) zurUebersicht()
                 },zeitversetzt = true,
+                    zeithandel = session.handel,
                     zeitspielAktualisieren = if (wartet) ({ wartezugAktualisieren(session,manuell=true) }) else null)
             }
         }
@@ -305,7 +309,7 @@ private fun ZeitMenue(
                 stand?.push == false -> Text("Der Spielservice hat noch keine FCM-Versandberechtigung.")
             }
             if (kennung == null) {
-                Text("Ihr spielt nacheinander. Nur für die Übergabe und den Abruf braucht ihr eine Internetverbindung.")
+                Text("Ihr spielt nacheinander. Sind beide Spielbretter online geöffnet, könnt ihr persönliche Handelsangebote sofort beantworten. Sonst bleiben sie für die Zugübergabe gespeichert.")
                 Button(onClick = { entwurf = SpielanlageEntwurf(zeitversetzt = true); fehler = null }) {
                     Text("Neue Partie gründen")
                 }

@@ -59,8 +59,13 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
     var fehler by remember(ich,z.zugStatus?.zugId) { mutableStateOf("") }
     val modell = remember(z.karte,z.zugStatus?.zugId,z.spieler.map { Triple(it.id,it.farbe,it.rohstoffe) },k.bauten,k.fahrten,k.offeneGleise,k.truppen,k.standard,k.kriege,k.erinnerungen,k.goldfelder) { z.kapitelbrett() }
     var abriss by remember(ich,z.zugStatus?.zugId,aktiv,k.bauten,k.reiche[ich]?.pausierteBauten,k.fahrten,k.offeneGleise) { mutableStateOf<Auftrag?>(null) }
+    val handel = netzZug?.zeithandel?.takeIf { wartet }
+    val ansicht = handel?.ansicht(z, ich) ?: z
+    val antworten = handel?.antwortfunktion()
     val buchen: (Auftrag)->Unit = { a ->
-        if (!aktiv && wlan && !wartet && k.angebote.any { g -> z.darfTauschAntworten(ich,g) &&
+        if (antworten != null && a.handelsbezug != null) {
+            antworten(a)
+        } else if (!aktiv && wlan && !wartet && k.angebote.any { g -> z.darfTauschAntworten(ich,g) &&
                 a.handelsbezug==g.id }) {
             // Der Host kennt auch die verbindlich geplanten Erträge des Gegenübers.
             senden(SpielAktion.Kapitel(ich,requireNotNull(z.zugStatus).zugId,a))
@@ -99,7 +104,7 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
     if (plan!=null && plan.hinweis==null) LaunchedEffect(meldungen,prefix) {
         bestaetigt=bestaetigt.filter { !it.startsWith(prefix) || it in meldungen }
     }
-    KapitelBrett(z,ich,aktiv,modell,plan,fehler,{ fehler="" },ausfuehren,verlassen,allein,wechseln,wechsel,netzZug,botMenue,seiten) { zeigen ->
+    KapitelBrett(ansicht,ich,aktiv,modell,plan,fehler,{ fehler="" },ausfuehren,verlassen,allein,wechseln,wechsel,netzZug,botMenue,seiten) { zeigen ->
         if (Rundenwechsel(rueckblick, aktiv && (netzZug==null || netzZug.eigenerZug),
                 lokal=netzZug==null, zeigen=zeigen)) return@KapitelBrett
         // Die Reform kann die Partie unmittelbar beenden. Dann gibt es keinen Zug
@@ -167,8 +172,10 @@ internal fun KapitelSpiel(z: SpielZustand, ich: SpielerId, senden: (SpielAktion)
                 return@KapitelBrett
             }
         }
-        // Live-Partien erlauben sofortige Antworten, Zeitpartien erst im eigenen Zug.
-        if (wartet) return@KapitelBrett
+        if (wartet) {
+            if (handel != null) Handelsdialog(ansicht, ich, emptyList(), ausfuehren)
+            return@KapitelBrett
+        }
         if (wlan && z.ergebnis==null) Handelsdialog(z,ich,wechseln,ausfuehren)
         val angebot=k.vertraege.firstOrNull { it.an==ich }
         if (aktiv && angebot!=null && k.reiche[ich]?.aufrufe.isNullOrEmpty()) Vertragsdialog(z,angebot,ausfuehren)
@@ -234,6 +241,7 @@ internal fun AllianzDialog(z: SpielZustand, ich: SpielerId, senden: (Auftrag) ->
     var gelesen by rememberSaveable(ich.wert, reich.verdraengt) { mutableStateOf(false) }
     if (!gelesen && reich.verdraengt.isNotEmpty()) {
         val mitglieder = k.allianzGegen(ich)
+        BrettBeiEreignisPausieren()
         AlertDialog(
             onDismissRequest = { gelesen = true },
             title = { Text("Die Internationale Gemeinschaft ist entsetzt über deinen Genozid") },
@@ -256,6 +264,7 @@ internal fun AllianzDialog(z: SpielZustand, ich: SpielerId, senden: (Auftrag) ->
     if (z.ergebnis != null) return
     val gegner = name(aufruf.angreifer)
     val partner = k.allianzGegen(aufruf.angreifer).filter { k.feinde(ich,it) && !k.allianzkrieg(ich,it) }
+    BrettBeiEreignisPausieren()
     AlertDialog(
         onDismissRequest = {},
         title = { Text("Allianz gegen $gegner") },

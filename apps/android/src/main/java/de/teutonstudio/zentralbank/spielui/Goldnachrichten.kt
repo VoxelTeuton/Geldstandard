@@ -42,6 +42,7 @@ internal fun Goldnachrichten(
         meldungen.size==1 && grube!=null -> "${grube.name} erschöpft"
         else -> "Erschöpfte Goldvorkommen"
     }
+    BrettBeiEreignisPausieren()
     AlertDialog(onDismissRequest=schliessen, title={ Spieltext(titel) },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             if (grube!=null) key(grube.id) {

@@ -34,6 +34,7 @@ internal fun Kapitelwechsel(k: Kapitelstand, ich: SpielerId, weiter: () -> Unit)
 private fun KapitelDialog(k: Kapitelstand, ich: SpielerId, weiter: () -> Unit) {
     val fiat = k.standard==Standard.FIAT
     val akzent = if (fiat) Rot else Gold
+    BrettBeiEreignisPausieren()
     Dialog(onDismissRequest=weiter, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         val rahmen = Modifier.widthIn(max=1120.dp).fillMaxWidth(.96f)
         Surface(rahmen.testTag("kapitelwechsel"),shape=RoundedCornerShape(22.dp),

@@ -25,7 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.teutonstudio.zentralbank.fachlogik.modell.*
 import de.teutonstudio.zentralbank.fachlogik.planung.Laufgrenze
-import de.teutonstudio.zentralbank.spielui.spielebeneSichtbar
+import de.teutonstudio.zentralbank.spielui.spielbrettAktiv
 import kotlin.math.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -261,15 +261,16 @@ internal fun SpielbrettSzene.Kugelbrett() {
     val lage = militaer
     val front = if (boden != null && lage != null && lage.kriege.isNotEmpty() &&
         (lage.hatKapitelkrieg || ebenen?.militaerisch == true)) key(boden, lage) {
-        produceState<List<Kugellinie>>(emptyList(), modell) {
+        produceState(Kugelfront(), modell) {
             value = withContext(Dispatchers.Default) { boden.kugelfront(modell, lage) }
         }.value
-    } else emptyList()
+    } else Kugelfront()
     val linien = remember(wege, marschwege, entwurf, markiert, ebenen, front) {
-        if (wege == null || boden == null) emptyList() else front + boden.kugellinien(modell,marschwege,entwurf,markiert,wege,ebenen)
+        if (wege == null || boden == null) emptyList() else front.linien + boden.kugellinien(modell,marschwege,entwurf,markiert,wege,ebenen)
     }
     val sichtbar = linien.filter { it.sichtbar(blick.auge) }
-    val pfade = remember(sichtbar) { sichtbar.pfadnetz() }
+    val schraffur = front.schraffur.filter { it.sichtbar(blick.auge) }
+    val pfade = remember(sichtbar, schraffur) { sichtbar.pfadnetz(schraffur) }
     val fahrweg = if (eingabeAktiv && strecke == null) verkehr.markiert else null
     val fahrmarkierung = fahrweg?.let { remember(it, blick.auge) { it.markierung(blick.auge) } }
     val griff = with(LocalDensity.current) { 22.dp.toPx() }
@@ -288,7 +289,7 @@ internal fun SpielbrettSzene.Kugelbrett() {
                 continuous = true,
                 dragRate = DragRate.GLOBE,
                 moving = { bewegteModelle || verkehr.hatVerkehr },
-                isRendering = spielebeneSichtbar() && vorschauAktiv?.value != false,
+                isRendering = { spielbrettAktiv() && vorschauAktiv?.value != false },
 
                 // Nachgeladene Gebirge dürfen den Weltursprung nicht verschieben.
                 engine = engine, modelLoader = loader,

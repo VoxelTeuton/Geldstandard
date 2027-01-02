@@ -50,6 +50,19 @@ internal class ZeitPaket(private val id: String, geheimnis: String) {
             updateAAD("$format/$id/$revision/$platz".toByteArray())
         }
 
+    fun handel(text: String, rev: Long, von: Int, an: Int): String {
+        val iv = ByteArray(12).also(zufall::nextBytes)
+        val daten = cipher(Cipher.ENCRYPT_MODE, iv, rev, an, "GS2-Handel/$von").doFinal(text.toByteArray())
+        return (iv + daten).kodiert()
+    }
+
+    fun handelLesen(blob: String, rev: Long, von: Int, an: Int): String {
+        require(blob.length in 40..65536)
+        val daten = blob.bytes()
+        return cipher(Cipher.DECRYPT_MODE, daten.copyOf(12), rev, an, "GS2-Handel/$von")
+            .doFinal(daten, 12, daten.size-12).decodeToString()
+    }
+
     fun befehle(liste: List<ZeitBefehl>, rev: Long, platz: Int): String {
         val text = zeitJson.encodeToString(liste).toByteArray()
         require(text.size <= MAX_BEFEHLE)

@@ -58,7 +58,10 @@ internal class Pfadnetz(val hatFront: Boolean = false) {
     }
 
     fun schraffur(ecken: List<BrettPunkt>) {
-        val punkte = ecken.map { it.pfadPosition(LinienArt.GRENZE.hoehe) }
+        schraffurFlaeche(ecken.map { it.pfadPosition(LinienArt.GRENZE.hoehe) })
+    }
+
+    fun schraffurFlaeche(punkte: List<Position>) {
         viereck(PfadForm.SCHRAFFUR, Color(0x2440342C), punkte.first(), Position(), 0f, 0f, punkte)
     }
 

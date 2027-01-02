@@ -74,6 +74,11 @@ internal class LokalerAbgleich(private val datei: File, private val netz: ZeitTr
         return s
     }
 
+    // Ein Mitspieler kann erst nach dem Öffnen des Zugbretts beitreten.
+    fun teilnehmer(z: ZeitZugang): Map<Int, String> = z.status("abgleich").also {
+        check(it.rev == z.revision && it.turn == z.platz)
+    }.keys
+
     fun vorschau(z: ZeitZugang): ZeitZugang {
         val s = z.status("abgleich")
         val alt = requireNotNull(z.vorschau)
@@ -123,7 +128,7 @@ internal class LokalerAbgleich(private val datei: File, private val netz: ZeitTr
                 (s.rettung && zug.rev == s.rev && zug.hash == s.hash)))
             paket.lesen(zug.blob, zug.rev, zug.turn)
         } else {
-            requireNotNull(alt).anwenden(zug, paket.befehle(zug))
+            requireNotNull(alt).anwenden(zug, paket.befehle(zug), z.id, s.keys)
         }
         check(spiel.menschen.size == s.count && spiel.amZug() == zug.turn && zug.rev <= s.rev)
         check(spiel.zustandsHash() == zug.hash) { "Die Berechnung des empfangenen Zugs weicht ab." }

@@ -173,12 +173,13 @@ private fun KapitelVerkehr(z: SpielZustand,s: SpielerId,aktiv: Boolean,senden: (
         val start=orte.firstOrNull { it.id==von } ?: orte.first()
         Auswahl("Von",orte,start,Fahrtziel::titel,{ von=it.id })
         var nach by remember(start.id) { mutableStateOf<Int?>(null) }
+        val standort=k.handelsstandort(start)?.id
         val ziele=eigene.filter { !it.zerstoert && it.id!=start.id && when {
-            start is Truppe -> it.feld!=null
+            start is Truppe -> it.id!=standort
             alt -> true
             it.feld!=null -> k.fahrten.none { f -> f.mittel==Fahrzeug.LKW && f.nach==it.id } && k.ringOrt(it)==null
             else -> start is Bau && start.hafen && it.modern && it.hafen
-        } } + ritter.filter { it.id!=start.id && it.id !in k.handelsbruecken } + partnerziele
+        } } + ritter.filter { it.id!=start.id && k.handelsstandort(it)?.id!=standort } + partnerziele
         val ziel=ziele.find { it.id==nach }
         Auswahl("Nach",ziele,ziel,::titel,{ nach=it.id })
         if (ziel!=null) {
@@ -233,7 +234,7 @@ private fun KapitelTruppen(z: SpielZustand,s: SpielerId,aktiv: Boolean,angreifen
         Spieltext("Der Pyromane zieht für 1 Nahrung je Kante. Er kann einmal einen unbewachten Betrieb ohne Kriegserklärung in Brand setzen.")
     else Spieltext("Der Pyromane setzt bis zu sechs unbewachte fremde Gebäude an seiner Ecke in Brand. Kriegsschiffe fahren für 1 Schweröl je Seekante.")
     if (Fahrzeug.RITTER in k.truppentypen)
-        Spieltext("Ein Ritter schützt bis zu sechs eigene Gebäude an seiner Ecke. Verbinde ihn per Kutsche mit dem Marktplatz. Über „Kutschen“ am Ritter erreichst du weitere Ritter und Betriebe.")
+        Spieltext("Ein Ritter schützt bis zu sechs eigene Gebäude an seiner Ecke. Verbinde ihn per Kutsche mit dem Marktplatz. Über „Kutschen“ am Ritter erreichst du einen zweiten Marktplatz, weitere Ritter und Betriebe.")
     if(aktiv && ort!=null) {
         Auswahl("Aufstellen",orte,ort,Bau::titel,{ id=it.id })
         for (typ in k.truppentypenAm(ort)) Button({ aufstellen(ort,typ) },Modifier.testTag("rekrutieren-${typ.name}")) {

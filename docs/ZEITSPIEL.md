@@ -5,7 +5,7 @@ Jedes Gerät braucht dieselbe Spielversion und dieselbe Worker-Adresse. Eine
 eigene Domain, ein laufendes Gastgebergerät und der bisherige Relay-Dienst
 werden für diesen Modus nicht gebraucht.
 
-Die beiden Android-APKs im GitHub-Release 3.6.0 sind bereits eingerichtet.
+Die beiden Android-APKs im GitHub-Release 3.7.0 sind bereits eingerichtet.
 Sie nutzen für neue MK3-Partien GS2. Wer diese APKs verwendet, kann direkt
 mit [Spielen und prüfen](#spielen-und-prüfen) beginnen.
 
@@ -131,8 +131,22 @@ der APK, in den Projektdateien oder im Chat.
 - Nach **Zug erfolgreich übergeben** siehst du das Brett aus deiner
   Perspektive. Auch wenn du eine laufende Partie öffnest, während jemand
   anders am Zug ist, kannst du die Karte bewegen, dein Reich ansehen
-  und Angebote lesen. Aktionen und Handelsantworten sind wieder möglich,
-  sobald du selbst am Zug bist.
+  und Angebote lesen. Bauen und die übrigen Zugaktionen bleiben der Person
+  am Zug vorbehalten.
+- **Direkthandel in GS2** setzt auf allen Geräten Version 3.7.0 oder neuer voraus.
+  Die bisherigen APKs aus Release 3.6.0 können die neuen Handelsbelege bei
+  der Übergabe noch nicht prüfen. Öffnet beide dieselbe Partie. Wer am Zug
+  ist, wählt im Inlandshandel eine Person und unterschreibt das Angebot.
+  Auf dem Wartebrett kann die andere Person sofort unterschreiben, ablehnen
+  oder ein Gegenangebot machen. Ein geschlossener Dialog lässt sich unter
+  **Handelsangebote** wieder öffnen. Mit der Bestätigung ist die Ware im
+  laufenden Zug verfügbar. Die Karte auf dem Wartebrett zeigt weiterhin den
+  letzten übergebenen Stand.
+- Wenn ein Gerät offline ist, bleibt das Angebot im Entwurf. Öffnen beide
+  ihre Bretter vor dem Zugende wieder, werden die offenen persönlichen
+  Angebote erneut abgeglichen. Andernfalls gilt der bisherige Weg über die
+  Zugübergabe und die Laufzeit des Angebots. Ohne Bestätigung ist eine
+  Antwort noch ungewiss. Prüfe den Eingang vor einem neuen Angebot.
 - Die Zuganzeige oben zeigt, wer gerade spielt. Tippe auf den Kreispfeil
   in der Anzeige, um den letzten übergebenen Stand abzurufen. Bei einer
   Zugmeldung und bei der Rückkehr zum offenen Brett aktualisiert sich
@@ -166,6 +180,15 @@ und atomar ersetzt. Der bereits berechnete Zustandshash gilt nur für den
 unverändert zurückgelesenen, selbst signierten Entwurf. Nach einem Neustart
 oder einer Dateiänderung berechnet die App ihn vor dem Versand neu.
 Empfangene Züge werden unabhängig davon vollständig geprüft.
+
+Für den Direkthandel vermittelt das Durable Object zwischen den beiden
+geöffneten Brettern verschlüsselte Nachrichten. Den Absender bestimmt es
+aus dem authentifizierten WebSocket. Es speichert keine Handelsangebote.
+Das Gerät am Zug prüft die Antwort am aktuellen lokalen Stand und speichert
+die Buchung vor der Bestätigung. Die Auftragskennung enthält die
+Gerätesignatur der antwortenden Person über Partie, Übergaberevision,
+Platz, Angebot und Antwort. Beim Nachspielen wird sie mit dem registrierten
+öffentlichen Schlüssel erneut geprüft. Fremde Bauaufträge bleiben gesperrt.
 
 1. Beim Beitritt erhalten die Mitspieler den verschlüsselten Startstand.
    Die Einladung enthält den gemeinsamen Spielschlüssel und den Fingerabdruck

@@ -9,6 +9,7 @@ import de.teutonstudio.zentralbank.protokoll.*
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -119,10 +120,10 @@ class ZeitspielTest {
         val fremd = de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.Kapitel(
             spiel.menschen[1].id, 1, auftrag)
         val befehl = ZeitBefehl("test", 0, fremd)
-        assertThrows(IllegalArgumentException::class.java) { stand.anwenden(zug, listOf(befehl)) }
+        assertThrows(IllegalArgumentException::class.java) { stand.anwenden(zug, listOf(befehl), zugang.id, stand.keys) }
         assertThrows(IllegalArgumentException::class.java) {
             stand.anwenden(zug.copy(prev = "andere Basis"), listOf(befehl.copy(
-                aktion = fremd.copy(spieler = spiel.menschen[0].id))))
+                aktion = fremd.copy(spieler = spiel.menschen[0].id))), zugang.id, stand.keys)
         }
         assertEquals(stand.hash, spiel.zustandsHash())
     }
@@ -235,7 +236,9 @@ class ZeitspielTest {
     @Test fun zweiGeraeteMitEchtemWorkerNeustartUndVerlorenerBestaetigung() = workerTest(false)
     @Test fun lokaleStaendeMitEchtemWorkerNeustartUndVerlorenerBestaetigung() = workerTest(true)
 
-    private fun workerTest(lokal: Boolean) {
+    @Test fun direkthandelVorUebergabeMitNeustartUndErneuterPruefung() = workerTest(true, direkt = true)
+
+    private fun workerTest(lokal: Boolean, direkt: Boolean = false) {
         val script = File("../../apps/zeitspiel/test-bridge.mjs")
         assertTrue(script.absolutePath,script.isFile)
         val node = runCatching { ProcessBuilder("node","-e","require('node:sqlite')").start().waitFor() }.getOrNull()
@@ -274,13 +277,83 @@ class ZeitspielTest {
             val sitzung = blick.spielen()
             assertTrue(runCatching { sitzung.anmelden(gast.name) }.isFailure)
             val token = sitzung.anmelden(blick.name)
-            val schritt = sitzung.bearbeiten(aktion(token,Auftrag(Vorgang.FREIGEBEN,1,geben=Rohstoff.BRETTER,menge=2)))
+            var revision = token.revision
+            if (direkt) {
+                val aktiv = requireNotNull(sitzung.handel)
+                val wartesitzung = gast.spielen()
+                val gastToken = wartesitzung.anmelden(gast.name)
+                val wartet = requireNotNull(wartesitzung.handel)
+                val angebot = Auftrag(Vorgang.ANGEBOT, partner=SpielerId(gastToken.spielerId),
+                    geben=Rohstoff.BRETTER, nehmen=Rohstoff.ZIEGEL, unterschrift="AA")
+                fun buchen(a: Auftrag) {
+                    val r = sitzung.bearbeiten(aktion(token.copy(revision = revision), a))
+                    assertEquals(r.inhalt, 200, r.status)
+                    revision++
+                }
+                var letzte = ""
+                var gebucht = 0
+                // Der Anbieter erhält den öffentlichen Schlüssel erst beim ersten Kontakt.
+                buchen(angebot)
+                fun verbinden() = wartet.verbinden { text ->
+                    assertTrue(text.startsWith("H1:0:"))
+                    letzte = text.replaceFirst("H1:0:", "H1:1:")
+                    if (aktiv.empfangen(letzte)) gebucht++
+                    true
+                }
+                verbinden()
+                assertTrue(wartet.sicht.value.angebote.isEmpty())
+                aktiv.verbinden { text ->
+                    assertTrue(text.startsWith("H1:1:"))
+                    wartet.empfangen(text.replaceFirst("H1:1:", "H1:0:"))
+                    true
+                }
+                val g = wartet.sicht.value.angebote.single()
+                assertEquals(angebot, g.angebot)
+                // Diese lokale Änderung darf die Unterschrift weder entwerten noch verloren gehen.
+                buchen(Auftrag(Vorgang.FREIGEBEN, 1, geben=Rohstoff.NAHRUNG, menge=1))
+                assertEquals(409, wartesitzung.bearbeiten(aktion(gastToken, Auftrag(Vorgang.ENDE))).status)
+                assertFalse(runBlocking { wartet.antworten(Auftrag(Vorgang.ENDE)) })
+                assertTrue(runBlocking { wartet.antworten(Auftrag(Vorgang.ANNEHMEN, g.id, unterschrift="BB")) })
+                revision++
+                assertTrue(wartet.sicht.value.antworten.single().angenommen)
+                assertTrue(wartet.sicht.value.angebote.isEmpty())
+                assertFalse(aktiv.empfangen(letzte))
+                // Auch mit dem gemeinsamen Spielschlüssel kann der Zugspieler
+                // die unterzeichnete Antwort nicht auf ein anderes Angebot übertragen.
+                val zugang = zeitJson.decodeFromString<ZeitZugang>(File(ordner, "$id.json").readText())
+                val paket = ZeitPaket(id, zugang.schluessel)
+                val antwort = zeitJson.parseToJsonElement(paket.handelLesen(letzte.substringAfterLast(':'), 0, 1, 0)).jsonObject
+                assertEquals(1, gebucht)
+                buchen(angebot)
+                wartet.trennen()
+                assertTrue(wartet.sicht.value.angebote.isEmpty())
+                verbinden()
+                val zweites = wartet.sicht.value.angebote.single()
+                val geaendert = zeitJson.decodeFromJsonElement(
+                    de.teutonstudio.zentralbank.fachlogik.aktion.SpielAktion.Kapitel.serializer(), antwort.getValue("aktion"))
+                    .copy(auftrag = Auftrag(Vorgang.ANNEHMEN, zweites.id, unterschrift="BB"))
+                val fremd = JsonObject(antwort + ("aktion" to zeitJson.encodeToJsonElement(geaendert)))
+                assertFalse(aktiv.empfangen("H1:1:" + paket.handel(fremd.toString(), 0, 1, 0)))
+                assertEquals(zweites, wartet.sicht.value.angebote.single())
+                assertTrue(runBlocking { wartet.antworten(Auftrag(Vorgang.HANDEL_ABLEHNEN, zweites.id)) })
+                revision++
+                assertFalse(wartet.sicht.value.antworten.last().angenommen)
+                buchen(angebot)
+                val drittes = wartet.sicht.value.angebote.single()
+                assertTrue(runBlocking { wartet.antworten(drittes.gegenangebot().copy(unterschrift="BB")) })
+                revision++
+                assertEquals(3, gebucht)
+                assertTrue(wartet.sicht.value.angebote.isEmpty())
+                assertFalse(sitzung.uebergabe.value)
+                assertEquals(0, uebergaben)
+            }
+            val schritt = sitzung.bearbeiten(aktion(token.copy(revision = revision),Auftrag(Vorgang.FREIGEBEN,1,geben=Rohstoff.BRETTER,menge=2)))
             assertEquals(schritt.inhalt,200,schritt.status)
             // App während eines noch nicht abgeschlossenen Zugs schließen und erneut öffnen.
             var geplant = 0
             val weiter = ZeitArchiv(ordner,transport).partie(id).abrufen().spielen { geplant++ }
             val neu = weiter.anmelden(blick.name)
-            assertEquals(1,neu.revision)
+            assertEquals(revision + 1,neu.revision)
             val ende = aktion(neu,Auftrag(Vorgang.ENDE))
             val ergebnis = weiter.bearbeiten(ende)
             assertEquals(ergebnis.inhalt,200,ergebnis.status)

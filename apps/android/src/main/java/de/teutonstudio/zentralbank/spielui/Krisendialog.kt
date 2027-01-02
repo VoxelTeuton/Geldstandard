@@ -51,6 +51,7 @@ internal fun Krisendialog(
     aktionen: @Composable RowScope.() -> Unit = {},
     inhalt: @Composable ColumnScope.() -> Unit
 ) {
+    BrettBeiEreignisPausieren()
     Dialog(schliessen,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.widthIn(max=744.dp).fillMaxWidth(.94f).testTag(tag),
             shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {

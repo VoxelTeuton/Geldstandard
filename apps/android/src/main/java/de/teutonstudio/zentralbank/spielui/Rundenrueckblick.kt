@@ -68,6 +68,7 @@ internal fun Rundenwechsel(bericht: Rundenrueckblick?, bereit: Boolean, lokal: B
     if (!bereit || bericht==null || bericht.zuege.isEmpty()) return false
     val kennung="${bericht.zugId}:${bericht.spieler.wert}"
     if (gelesen==kennung) return false
+    BrettBeiEreignisPausieren()
     key(kennung) {
         var uebergeben by rememberSaveable { mutableStateOf(false) }
         if (lokal && !uebergeben && bericht.zuege.any { !it.bot && it.spieler!=bericht.spieler }) {

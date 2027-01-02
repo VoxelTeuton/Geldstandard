@@ -12,7 +12,12 @@ fun Kapitelstand.fahrtziel(id: Int): Fahrtziel? = bauten.find { it.id==id }
 internal fun Kapitelstand.berechneHandelsbruecken(): Map<Int,Handelsbruecke> {
     if (fahrten.isEmpty() || standard==Standard.FIAT || truppen.none { it.mittel==RITTER }) return emptyMap()
     val ritter=truppen.filter { it.mittel==RITTER }.associateBy { it.id }
-    val linien=fahrten.filter { it.mittel==KUTSCHE && it.nach in ritter }.groupBy { it.von }
+    // Die erste eigene Fahrt zum Ritter ist seine Zuleitung. Spätere Querverbindungen
+    // dürfen weder sein Lager wechseln noch beim Lösen den ganzen Ast abtrennen.
+    val linien=fahrten.filter { f ->
+        val ziel=ritter[f.nach]
+        f.mittel==KUTSCHE && ziel!=null && fahrtziel(f.von)?.besitzer==ziel.besitzer
+    }.distinctBy { it.nach }.groupBy { it.von }
     if (linien.isEmpty()) return emptyMap()
     val offen=ArrayDeque<Handelsbruecke>()
     val aktiv=linkedMapOf<Int,Handelsbruecke>()
@@ -32,6 +37,11 @@ internal fun Kapitelstand.berechneHandelsbruecken(): Map<Int,Handelsbruecke> {
         anschliessen(vorher.standort,vorher)
     }
     return aktiv
+}
+
+fun Kapitelstand.istZuleitung(f: Fahrt): Boolean {
+    val bruecke=handelsbruecken[f.nach] ?: return false
+    return f.mittel==KUTSCHE && f.von==(bruecke.vorher?.ritter?.id ?: bruecke.standort.id)
 }
 
 fun Kapitelstand.ritterring(b: Bau): Handelsbruecke? = handelsbruecken.values.firstOrNull {

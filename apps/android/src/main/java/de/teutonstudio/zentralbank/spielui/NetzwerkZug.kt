@@ -1,5 +1,6 @@
 package de.teutonstudio.zentralbank.spielui
 
+import de.teutonstudio.zentralbank.netzwerk.ZeitHandel
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ internal data class NetzwerkZug(
     val zugId: Long? = null,
     val eigenerZug: Boolean = false,
     val zeitspielAktualisieren: (() -> Unit)? = null,
+    val zeithandel: ZeitHandel? = null,
 ) {
     val wartetImZeitspiel get() = zeitspielAktualisieren != null
 }

@@ -617,17 +617,29 @@ class KapitelSzenenTest {
 
     @Test fun forstunfallOhneBaustoffeLaesstSichOhneBuchungSchliessen() {
         val stand=forstunfall(emptyMap())
-        var geschlossen=false
+        var geschlossen by mutableStateOf(false)
+        val ebene=Spielebene()
         compose.mainClock.autoAdvance=false
         compose.setContent {
             CZBTheme(darkTheme=false) {
-                ForstunfallDialog(stand,stand.kapitel!!.bau(7),{ geschlossen=true },{ fail("Keine Buchung erwartet") })
+                val leisten=Spielleisten({}, {}, rememberSpielseiten(a), ebene)
+                CompositionLocalProvider(LocalSpielleisten provides leisten) {
+                    if (!geschlossen) ForstunfallDialog(stand,stand.kapitel!!.bau(7),{ geschlossen=true },{ fail("Keine Buchung erwartet") })
+                }
             }
         }
         warte(hasTestTag("forstszene"))
+        compose.runOnIdle {
+            assertEquals(1,ebene.ereignisse)
+            assertEquals(0,ebene.kinder)
+        }
         compose.onNodeWithText("Neu bauen").assertIsNotEnabled()
         compose.onNodeWithText("Später").performClick()
-        compose.runOnIdle { assertTrue(geschlossen) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle {
+            assertTrue(geschlossen)
+            assertEquals(0,ebene.ereignisse)
+        }
     }
 
     private fun naturkrise(art: Naturgefahr, gebaeude: List<BauteilTyp>, vorrat: Map<Rohstoff,Int>): SpielZustand {
